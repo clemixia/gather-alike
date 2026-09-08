@@ -6,7 +6,18 @@ import { AvatarRenderer } from '../AvatarRenderer';
 import { DEFAULT_AVATAR } from '../types';
 import { getFurnitureType, type FurnitureInstance } from '../furniture';
 import { getHouseLayout, findFreeSpot, type HouseLayout } from '../layouts';
-import { preloadCharacterAssets, createCharacterAnimations, INPUT_TO_COMPASS, type CompassDirection } from '../assets';
+import {
+  preloadCharacterAssets,
+  preloadHouseAssets,
+  prepareHouseTextures,
+  createCharacterAnimations,
+  INPUT_TO_COMPASS,
+  WALL_H_TILES,
+  WALL_V_TILES,
+  type CompassDirection,
+  preloadFurnitureAssets,
+  prepareFurnitureTextures
+} from '../assets';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
@@ -25,6 +36,9 @@ interface RemotePlayer {
   currentAvatar: AvatarConfig;
   compass: CompassDirection; // Tracks which way the partner is facing for animations
 }
+
+// 1 = PNG's natural pixel size · 0.5 = half · 1.5 = bigger
+const FURNITURE_SCALE = 1;
 
 export default class MainScene extends Phaser.Scene {
   // Player
@@ -49,7 +63,8 @@ export default class MainScene extends Phaser.Scene {
   private currentRoom: Room | null = null;
   private currentLayout: HouseLayout | null = null;
   private currentRooms: Room[] = [];
-  private worldFloor: Phaser.GameObjects.Rectangle | null = null;
+  private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
+  private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private worldRoomLabels: Phaser.GameObjects.Text[] = [];
 
   // Remote players
@@ -87,6 +102,8 @@ export default class MainScene extends Phaser.Scene {
 
   preload() {
     preloadCharacterAssets(this);
+    preloadHouseAssets(this);
+    preloadFurnitureAssets(this);
   }
 
   init(data: MainSceneConfig) {
@@ -123,6 +140,8 @@ export default class MainScene extends Phaser.Scene {
 
   create() {
     createCharacterAnimations(this);
+    prepareHouseTextures(this);
+    prepareFurnitureTextures(this);
     this.buildWorld();
 
     const spawnX = this.currentLayout?.spawn.x ?? 400;
@@ -130,6 +149,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Local player avatar
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
+    this.localAvatar.setDepth(6);
     this.localNameText = this.add
       .text(spawnX, spawnY - 54, this.localAvatarConfig.name, { // -54 fits 48px sprites better
         fontSize: '12px',
@@ -204,13 +224,17 @@ export default class MainScene extends Phaser.Scene {
     });
   }
 
-  private buildWorld() {
+    private buildWorld() {
     const layout = this.currentLayout;
     if (!layout) return;
 
+    // Clear previous visuals
     if (this.worldFloor) {
       this.worldFloor.destroy();
+      this.worldFloor = null;
     }
+    this.worldWallVisuals.forEach((v) => v.destroy());
+    this.worldWallVisuals = [];
     this.worldRoomLabels.forEach((label) => label.destroy());
     this.worldRoomLabels = [];
     if (this.walls) {
@@ -219,17 +243,32 @@ export default class MainScene extends Phaser.Scene {
       this.walls = this.physics.add.staticGroup();
     }
 
-    // Floor
-    this.worldFloor = this.add.rectangle(
-      layout.width / 2,
-      layout.height / 2,
-      layout.width,
-      layout.height,
-      layout.floorColor
-    );
+    const floorKey = `floor-${layout.id}`;
+    const wallHKey = `wall-h-${layout.id}`;
+    const wallVKey = `wall-v-${layout.id}`;
+
+    // ─── Floor: tiled PNG (fallback: flat color) ───
+    if (this.textures.exists(floorKey)) {
+      this.textures.get(floorKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      this.worldFloor = this.add.tileSprite(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width,
+        layout.height,
+        floorKey
+      );
+    } else {
+      this.worldFloor = this.add.rectangle(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width,
+        layout.height,
+        layout.floorColor
+      );
+    }
     this.worldFloor.setDepth(-10);
 
-    // Room emoji labels
+    // ─── Room emoji labels ───
     for (const room of layout.rooms) {
       if (room.emoji) {
         const cx = room.bounds.x + room.bounds.width / 2;
@@ -243,10 +282,29 @@ export default class MainScene extends Phaser.Scene {
       }
     }
 
-    // Walls
+    // ─── Walls: invisible physics + orientation-aware tiled visual ───
     for (const wall of layout.walls) {
-      const wallRect = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor);
-      this.walls.add(wallRect);
+      const body = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, 0x000000, 0);
+      this.walls.add(body);
+
+        const isHorizontal = wall.w >= wall.h;
+    const key = isHorizontal ? wallHKey : wallVKey;
+    if (this.textures.exists(key)) {
+      const tex = this.textures.get(key);
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      // Visual size adapts to the prepared texture → always full & continuous
+      const src = tex.source[0];
+      // Repeat the tile 2–3 times across the thickness → real stacked walls!
+      const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
+      const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
+      this.worldWallVisuals.push(
+        this.add.tileSprite(wall.x, wall.y, vw, vh, key)
+      );
+    } else {
+        this.worldWallVisuals.push(
+          this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor)
+        );
+      }
     }
   }
 
@@ -446,6 +504,7 @@ export default class MainScene extends Phaser.Scene {
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
+      avatar.setDepth(6)  
       const nameText = this.add
         .text(pos.x, pos.y - 28, pos.avatar?.name ?? '💕', {
           fontSize: '12px',
@@ -607,50 +666,80 @@ export default class MainScene extends Phaser.Scene {
     this.rebuildFurnitureCollision();
   }
 
-  private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
-    const type = getFurnitureType(item.type);
-    if (!type) {
-      const container = this.add.container(item.x, item.y);
-      const text = this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5);
-      container.add([text]);
-      container.setDepth(5);
-      container.setData('type', item.type);
-      container.setData('furnitureId', item.id);
-      container.setData('width', 32);
-      container.setData('height', 32);
-      return container;
-    }
-
+    private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
     const container = this.add.container(item.x, item.y);
     container.setData('type', item.type);
     container.setData('furnitureId', item.id);
-    container.setData('width', type.width);
-    container.setData('height', type.height);
-
-    const shadow = this.add.rectangle(0, 2, type.width, type.height, 0x000000, 0.08);
-    shadow.setStrokeStyle(1, 0x000000, 0.1);
-    container.add(shadow);
-
-    const emojiSize = Math.min(type.width, type.height) * 1.2;
-    const emoji = this.add.text(0, 0, type.emoji, {
-      fontSize: `${emojiSize}px`,
-      align: 'center',
-    }).setOrigin(0.5);
-    container.add(emoji);
-
-    container.setRotation((item.rotation * Math.PI) / 180);
+    this.applyFurnitureVisual(container, item);
     container.setDepth(5);
-
     return container;
   }
 
+  private getFurnitureDirection(rotation: number): 'south' | 'west' | 'north' | 'east' {
+    const step = ((Math.round(rotation / 90) % 4) + 4) % 4;
+    return (['south', 'west', 'north', 'east'] as const)[step];
+  }
+
+    private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    const type = getFurnitureType(item.type);
+    const dir = this.getFurnitureDirection(item.rotation);
+    const dirKey = `furniture-${item.type}-${dir}`;
+    const hasArt = !!type && this.textures.exists(dirKey);
+
+    let w: number;
+    let h: number;
+    if (hasArt) {
+      const src = this.textures.get(dirKey).source[0];
+      w = src.width;  // Exact PNG width
+      h = src.height; // Exact PNG height
+    } else {
+      const baseW = type?.width ?? 32;
+      const baseH = type?.height ?? 32;
+      const sideways = dir === 'east' || dir === 'west';
+      w = sideways ? baseH : baseW;
+      h = sideways ? baseW : baseH;
+    }
+
+    // Save for collision/selection, but draw NO background boxes
+    container.setData('width', w);
+    container.setData('height', h);
+    container.removeAll(true);
+        // 🌫️ Soft ground shadow (Gather-style depth illusion)
+    const shadow = this.add.ellipse(
+      0,
+      h / 2 - 3,              // sits at the furniture's feet
+      Math.max(8, w * 0.85),  // a bit narrower than the item
+      Math.max(6, Math.min(14, h * 0.28)), // flat & subtle
+      0x000000,
+      0.5                    // soft darkness
+    );
+    container.add(shadow);
+
+    if (hasArt) {
+      this.textures.get(dirKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const sprite = this.add.sprite(0, 0, dirKey);
+      sprite.setOrigin(0.5);
+      sprite.setScale(1); // 🎯 EXACT actual size of the PNG (no scaling)
+      container.add(sprite);
+      container.setRotation(0);
+    } else if (type) {
+      const emoji = this.add
+        .text(0, 0, type.emoji, { fontSize: `${Math.min(w, h)}px`, align: 'center' })
+        .setOrigin(0.5);
+      container.add(emoji);
+      container.setRotation((item.rotation * Math.PI) / 180);
+    } else {
+      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5));
+    }
+  }
+  
   private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
     if (this.draggingFurniture?.id === item.id) return;
     sprite.setPosition(item.x, item.y);
-    sprite.setRotation((item.rotation * Math.PI) / 180);
+    this.applyFurnitureVisual(sprite, item);
   }
 
-  private selectFurniture(id: string) {
+    private selectFurniture(id: string) {
     this.clearSelection();
     this.selectedFurnitureId = id;
 
@@ -658,14 +747,10 @@ export default class MainScene extends Phaser.Scene {
     if (sprite) {
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
-      this.selectionIndicator = this.add.rectangle(
-        sprite.x,
-        sprite.y,
-        w + 8,
-        h + 8
-      );
-      this.selectionIndicator.setStrokeStyle(2, 0xff8fab);
-      this.selectionIndicator.setFillStyle(0xff8fab, 0.1);
+      
+      this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
+      this.selectionIndicator.setStrokeStyle(2, 0xff8fab); // Thin pink outline
+      this.selectionIndicator.setFillStyle(0x000000, 0);   // 🎯 0 alpha = NO pink fill box
       this.selectionIndicator.setDepth(4);
     }
   }

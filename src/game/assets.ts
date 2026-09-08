@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { HOUSE_LAYOUTS } from './layouts';
+import { FURNITURE_CATALOG } from './furniture';
 
 export const CHARACTER_LOOKS = ['boy', 'girl'];
 export const DIRECTIONS = ['south', 'north', 'east', 'west'] as const;
@@ -138,6 +140,171 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
         frameRate: 12,
         repeat: -1,
       });
+    }
+  }
+}
+export function preloadHouseAssets(scene: Phaser.Scene): void {
+  for (const layout of HOUSE_LAYOUTS) {
+    scene.load.image(`floor-${layout.id}`, `/assets/house/${layout.id}/floor.png`);
+    scene.load.image(`wall-h-${layout.id}`, `/assets/house/${layout.id}/wall-h.png`);
+    scene.load.image(`wall-v-${layout.id}`, `/assets/house/${layout.id}/wall-v.png`);
+  }
+}
+
+// ─── House texture preparation (trim margins + auto-thicken walls) ─────────
+
+// ─── House texture preparation ─────────────────────────────────────────────
+
+export const WALL_H_TILES = 1; // horizontal walls = 2 tiles tall  (try 3)
+export const WALL_V_TILES = 1; // vertical walls   = 2 tiles wide  (try 3) // vertical walls: slimmer → try 12/20 to taste
+
+function replaceWithTrimmed(scene: Phaser.Scene, key: string): Box | null {
+  const textures = scene.textures;
+  if (!textures.exists(key)) return null;
+  const px = readPixels(textures.get(key));
+  const box = px ? measureAlpha(px.data, px.w, px.h) : null;
+  if (!px || !box) return null;
+  const canvas = crop(px.source, box);
+  textures.remove(key);
+  textures.addCanvas(key, canvas);
+  return box;
+}
+
+function cropTextureBy(
+  scene: Phaser.Scene,
+  key: string,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number
+): void {
+  const textures = scene.textures;
+  if (!textures.exists(key)) return;
+  const src = textures.get(key).getSourceImage() as HTMLImageElement;
+  const w = src.width - left - right;
+  const h = src.height - top - bottom;
+  if (w <= 0 || h <= 0) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(src, left, top, w, h, 0, 0, w, h);
+  textures.remove(key);
+  textures.addCanvas(key, canvas);
+}
+
+function upscaleTexture(scene: Phaser.Scene, key: string, scale: number): void {
+  if (scale <= 1) return;
+  const textures = scene.textures;
+  const src = textures.get(key).getSourceImage() as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = src.width * scale;
+  canvas.height = src.height * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false; // crisp pixels
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  textures.remove(key);
+  textures.addCanvas(key, canvas);
+}
+
+/** Makes a texture exactly `target` px thick (upscales small art, crops big art). */
+function fitThickness(scene: Phaser.Scene, key: string, target: number, axis: 'w' | 'h'): void {
+  const textures = scene.textures;
+  if (!textures.exists(key)) return;
+  const src = textures.get(key).getSourceImage() as HTMLImageElement;
+  const current = axis === 'h' ? src.height : src.width;
+  if (current === target) return;
+
+  if (current < target) {
+    upscaleTexture(scene, key, Math.max(1, Math.round(target / current)));
+  } else {
+    const extra = current - target;
+    cropTextureBy(
+      scene,
+      key,
+      axis === 'w' ? Math.floor(extra / 2) : 0,
+      axis === 'h' ? Math.floor(extra / 2) : 0,
+      axis === 'w' ? Math.ceil(extra / 2) : 0,
+      axis === 'h' ? Math.ceil(extra / 2) : 0
+    );
+  }
+}
+
+export const WALL_THICKNESS = 48;   // horizontal wall thickness (keep!)
+export const WALL_V_THICKNESS = 12; // vertical wall thickness → try 12 / 16 / 20
+
+export function prepareHouseTextures(scene: Phaser.Scene): void {
+  for (const layout of HOUSE_LAYOUTS) {
+    // Floor (already good)
+    const floorKey = `floor-${layout.id}`;
+    replaceWithTrimmed(scene, floorKey);
+    cropTextureBy(scene, floorKey, 2, 2, 2, 2);
+
+    const wallHKey = `wall-h-${layout.id}`;
+    const wallVKey = `wall-v-${layout.id}`;
+
+    // Horizontal wall: the style you approved ✔
+    replaceWithTrimmed(scene, wallHKey);
+    stretchTexture(scene, wallHKey, 32, WALL_THICKNESS);
+    cropTextureBy(scene, wallHKey, 3, 0, 3, 0);
+
+    // Vertical wall: same band rotated 90°, then squished to a THIN continuous column
+    addRotatedTexture(scene, wallHKey, wallVKey);
+    stretchTexture(scene, wallVKey, WALL_V_THICKNESS, 32);
+  }
+}
+
+/** Stretches the trimmed texture to an exact size → always a SOLID band. */
+function stretchTexture(scene: Phaser.Scene, key: string, targetW: number, targetH: number): void {
+  const textures = scene.textures;
+  if (!textures.exists(key)) return;
+  const src = textures.get(key).getSourceImage() as HTMLImageElement;
+  if (src.width === targetW && src.height === targetH) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, targetW, targetH);
+  textures.remove(key);
+  textures.addCanvas(key, canvas);
+}
+
+/** Creates newKey = sourceKey rotated 90° (for vertical walls). */
+function addRotatedTexture(scene: Phaser.Scene, sourceKey: string, newKey: string): void {
+  const textures = scene.textures;
+  if (!textures.exists(sourceKey)) return;
+  const src = textures.get(sourceKey).getSourceImage() as HTMLImageElement;
+  const canvas = document.createElement('canvas');
+  canvas.width = src.height;
+  canvas.height = src.width;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(src, -src.width / 2, -src.height / 2);
+  textures.remove(newKey);
+  textures.addCanvas(newKey, canvas);
+}
+
+export const FURNITURE_DIRECTIONS = ['south', 'west', 'north', 'east'] as const;
+
+export function preloadFurnitureAssets(scene: Phaser.Scene): void {
+  for (const item of FURNITURE_CATALOG) {
+    for (const dir of FURNITURE_DIRECTIONS) {
+      scene.load.image(`furniture-${item.id}-${dir}`, `/assets/furniture/${item.id}/${dir}.png`);
+    }
+  }
+}
+
+export function prepareFurnitureTextures(scene: Phaser.Scene): void {
+  for (const item of FURNITURE_CATALOG) {
+    for (const dir of FURNITURE_DIRECTIONS) {
+      replaceWithTrimmed(scene, `furniture-${item.id}-${dir}`);
     }
   }
 }
