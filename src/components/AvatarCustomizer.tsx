@@ -1,15 +1,4 @@
 import { useState } from 'react';
-import {
-  SKIN_OPTIONS,
-  HAIR_OPTIONS,
-  HAIR_COLOR_OPTIONS,
-  CLOTHES_OPTIONS,
-  CLOTHES_COLOR_OPTIONS,
-  ACCESSORY_OPTIONS,
-  SKIN_COLORS,
-  HAIR_COLORS,
-  CLOTHES_COLORS,
-} from '../game/types';
 import type { AvatarConfig } from '../game/types';
 
 interface Props {
@@ -19,7 +8,11 @@ interface Props {
 }
 
 export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
-  const [config, setConfig] = useState<AvatarConfig>(initial);
+  // 'look' fallback for old saved profiles that don't have it yet
+  const [config, setConfig] = useState<AvatarConfig>({
+  ...initial,
+  look: initial.look || 'boy',
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -69,6 +62,21 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
           </button>
         </div>
 
+        {/* Live character preview */}
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+          <img
+            key={config.look}
+            src={`/assets/characters/${config.look}/Idle/rotations/south.png`}
+            alt="Your character"
+            style={{
+              width: 96,
+              height: 96,
+              objectFit: 'contain',
+              imageRendering: 'pixelated',
+            }}
+          />
+        </div>
+
         {/* Name */}
         <div>
           <div className="label">Name</div>
@@ -80,79 +88,18 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
           />
         </div>
 
-        {/* Skin */}
-        <OptionGroup label="Skin tone">
-          {SKIN_OPTIONS.map((opt) => (
-            <ColorSwatch
-              key={opt}
-              color={SKIN_COLORS[opt]}
-              selected={config.skin === opt}
-              onClick={() => update('skin', opt)}
-              title={opt}
-            />
-          ))}
-        </OptionGroup>
-
-        {/* Hair style */}
-        <OptionGroup label="Hair style">
-          {HAIR_OPTIONS.map((opt) => (
-            <PillButton
-              key={opt}
-              label={opt}
-              selected={config.hair === opt}
-              onClick={() => update('hair', opt)}
-            />
-          ))}
-        </OptionGroup>
-
-        {/* Hair color */}
-        <OptionGroup label="Hair color">
-          {HAIR_COLOR_OPTIONS.map((opt) => (
-            <ColorSwatch
-              key={opt}
-              color={HAIR_COLORS[opt]}
-              selected={config.hairColor === opt}
-              onClick={() => update('hairColor', opt)}
-              title={opt}
-            />
-          ))}
-        </OptionGroup>
-
-        {/* Clothes */}
-        <OptionGroup label="Clothes">
-          {CLOTHES_OPTIONS.map((opt) => (
-            <PillButton
-              key={opt}
-              label={opt}
-              selected={config.clothes === opt}
-              onClick={() => update('clothes', opt)}
-            />
-          ))}
-        </OptionGroup>
-
-        {/* Clothes color */}
-        <OptionGroup label="Clothes color">
-          {CLOTHES_COLOR_OPTIONS.map((opt) => (
-            <ColorSwatch
-              key={opt}
-              color={CLOTHES_COLORS[opt]}
-              selected={config.clothesColor === opt}
-              onClick={() => update('clothesColor', opt)}
-              title={opt}
-            />
-          ))}
-        </OptionGroup>
-
-        {/* Accessory */}
-        <OptionGroup label="Accessory">
-          {ACCESSORY_OPTIONS.map((opt) => (
-            <PillButton
-              key={opt}
-              label={opt}
-              selected={config.accessory === opt}
-              onClick={() => update('accessory', opt)}
-            />
-          ))}
+        {/* Character look */}
+        <OptionGroup label="Character">
+          <PillButton
+            label=" Boy"
+            selected={config.look === 'boy'}
+            onClick={() => update('look', 'boy')}
+          />
+          <PillButton
+            label="👧 Girl"
+            selected={config.look === 'girl'}
+            onClick={() => update('look', 'girl')}
+          />
         </OptionGroup>
 
         <div className="stack">
@@ -171,37 +118,6 @@ function OptionGroup({ label, children }: { label: string; children: React.React
       <div className="label">{label}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>{children}</div>
     </div>
-  );
-}
-
-function ColorSwatch({
-  color,
-  selected,
-  onClick,
-  title,
-}: {
-  color: number;
-  selected: boolean;
-  onClick: () => void;
-  title: string;
-}) {
-  const hex = `#${color.toString(16).padStart(6, '0')}`;
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      style={{
-        width: '36px',
-        height: '36px',
-        borderRadius: '50%',
-        background: hex,
-        border: selected ? '3px solid var(--accent-dark)' : '2px solid var(--border)',
-        cursor: 'pointer',
-        boxShadow: selected ? '0 0 0 3px rgba(242, 95, 127, 0.25)' : 'none',
-        padding: 0,
-      }}
-    />
   );
 }
 
