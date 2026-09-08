@@ -55,16 +55,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(({ sceneConfig 
     }
   }, [sceneConfig]);
 
-  return (
+    return (
     <div
       ref={containerRef}
       id="game-container"
       style={{
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        position: 'fixed',
+        inset: 0,   // game fills the ENTIRE window
+        zIndex: 0,  // UI cards float above it
       }}
     />
   );

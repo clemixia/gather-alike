@@ -16,7 +16,7 @@ import {
   WALL_V_TILES,
   type CompassDirection,
   preloadFurnitureAssets,
-  prepareFurnitureTextures
+  prepareFurnitureTextures,
 } from '../assets';
 
 export interface MainSceneConfig {
@@ -37,8 +37,7 @@ interface RemotePlayer {
   compass: CompassDirection; // Tracks which way the partner is facing for animations
 }
 
-// 1 = PNG's natural pixel size · 0.5 = half · 1.5 = bigger
-const FURNITURE_SCALE = 1;
+
 
 export default class MainScene extends Phaser.Scene {
   // Player
@@ -64,6 +63,7 @@ export default class MainScene extends Phaser.Scene {
   private currentLayout: HouseLayout | null = null;
   private currentRooms: Room[] = [];
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
+  private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private worldRoomLabels: Phaser.GameObjects.Text[] = [];
 
@@ -112,7 +112,6 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onReady = data.onReady;
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
-    
     this.currentLayout = data.layout ?? getHouseLayout(null);
     this.currentRooms = this.currentLayout.rooms;
   }
@@ -122,7 +121,6 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onRoomChange = config.onRoomChange;
     this.callbacksRef.onReady = config.onReady;
     this.callbacksRef.onFurnitureMove = config.onFurnitureMove;
-
     if (config.avatar) {
       this.localAvatarConfig = config.avatar;
       if (this.localAvatar) {
@@ -130,7 +128,6 @@ export default class MainScene extends Phaser.Scene {
         this.localNameText.setText(config.avatar.name);
       }
     }
-    
     if (config.layout && config.layout.id !== this.currentLayout?.id) {
       this.currentLayout = config.layout;
       this.currentRooms = config.layout.rooms;
@@ -142,6 +139,7 @@ export default class MainScene extends Phaser.Scene {
     createCharacterAnimations(this);
     prepareHouseTextures(this);
     prepareFurnitureTextures(this);
+
     this.buildWorld();
 
     const spawnX = this.currentLayout?.spawn.x ?? 400;
@@ -151,7 +149,7 @@ export default class MainScene extends Phaser.Scene {
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
     this.localNameText = this.add
-      .text(spawnX, spawnY - 54, this.localAvatarConfig.name, { // -54 fits 48px sprites better
+      .text(spawnX, spawnY - 54, this.localAvatarConfig.name, {
         fontSize: '12px',
         color: '#5b4650',
         fontStyle: 'bold',
@@ -165,9 +163,22 @@ export default class MainScene extends Phaser.Scene {
     (this.localPhysicsBody.body as Phaser.Physics.Arcade.Body).setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
 
-    // Camera
+    //  Camera: physics bounds only — NO camera mask/clip (follow happens in update)
     this.applyWorldBounds();
-    this.cameras.main.startFollow(this.localPhysicsBody, true, 0.1, 0.1);
+
+    // 🔍 Zoom: mouse wheel OR + / - keys
+    this.input.on('wheel', (_pointer: any, _gameObjects: any, _deltaX: number, deltaY: number) => {
+      const cam = this.cameras.main;
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom + (deltaY < 0 ? 0.1 : -0.1), 0.5, 2.5));
+    });
+    this.input.keyboard?.on('keydown-EQUAL', () => {
+      const cam = this.cameras.main;
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom + 0.1, 0.5, 2.5));
+    });
+    this.input.keyboard?.on('keydown-MINUS', () => {
+      const cam = this.cameras.main;
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom - 0.1, 0.5, 2.5));
+    });
 
     // Input
     if (this.input.keyboard) {
@@ -224,7 +235,7 @@ export default class MainScene extends Phaser.Scene {
     });
   }
 
-    private buildWorld() {
+  private buildWorld() {
     const layout = this.currentLayout;
     if (!layout) return;
 
@@ -233,6 +244,11 @@ export default class MainScene extends Phaser.Scene {
       this.worldFloor.destroy();
       this.worldFloor = null;
     }
+        if (this.worldLawn) {
+      this.worldLawn.destroy();
+      this.worldLawn = null;
+    }
+
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
     this.worldRoomLabels.forEach((label) => label.destroy());
@@ -247,22 +263,33 @@ export default class MainScene extends Phaser.Scene {
     const wallHKey = `wall-h-${layout.id}`;
     const wallVKey = `wall-v-${layout.id}`;
 
-    // ─── Floor: tiled PNG (fallback: flat color) ───
+        // 🌳 Lawn around the house → the world never ends in a "void box"
+    this.worldLawn = this.add
+      .rectangle(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width + 4000,
+        layout.height + 4000,
+        0xbdd89e // soft grass green — change to taste
+      )
+      .setDepth(-20);
+
+        // ─── Floor: inset 16px per side so it never peeks outside the walls ───
     if (this.textures.exists(floorKey)) {
       this.textures.get(floorKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       this.worldFloor = this.add.tileSprite(
         layout.width / 2,
         layout.height / 2,
-        layout.width,
-        layout.height,
+        layout.width - 32,
+        layout.height - 32,
         floorKey
       );
     } else {
       this.worldFloor = this.add.rectangle(
         layout.width / 2,
         layout.height / 2,
-        layout.width,
-        layout.height,
+        layout.width - 32,
+        layout.height - 32,
         layout.floorColor
       );
     }
@@ -282,36 +309,49 @@ export default class MainScene extends Phaser.Scene {
       }
     }
 
-    // ─── Walls: invisible physics + orientation-aware tiled visual ───
+    // ─── Physics bodies for every wall ───
     for (const wall of layout.walls) {
       const body = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, 0x000000, 0);
       this.walls.add(body);
+    }
 
-        const isHorizontal = wall.w >= wall.h;
-    const key = isHorizontal ? wallHKey : wallVKey;
+    // ─── Visual PASS 1: horizontal bands (wall-h) ───
+    for (const wall of layout.walls) {
+      if (wall.w < wall.h) continue;
+      this.pushWallVisual(wall, wallHKey, layout);
+    }
+
+    // ─── Visual PASS 2: vertical posts (wall-v) ALWAYS ON TOP ───
+    for (const wall of layout.walls) {
+      if (wall.w >= wall.h) continue;
+      this.pushWallVisual(wall, wallVKey, layout);
+    }
+  }
+
+  private pushWallVisual(
+    wall: { x: number; y: number; w: number; h: number },
+    key: string,
+    layout: HouseLayout
+  ) {
     if (this.textures.exists(key)) {
       const tex = this.textures.get(key);
       tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      // Visual size adapts to the prepared texture → always full & continuous
       const src = tex.source[0];
-      // Repeat the tile 2–3 times across the thickness → real stacked walls!
+      const isHorizontal = wall.w >= wall.h;
       const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
       const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
-      this.worldWallVisuals.push(
-        this.add.tileSprite(wall.x, wall.y, vw, vh, key)
-      );
+      this.worldWallVisuals.push(this.add.tileSprite(wall.x, wall.y, vw, vh, key));
     } else {
-        this.worldWallVisuals.push(
-          this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor)
-        );
-      }
+      this.worldWallVisuals.push(
+        this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor)
+      );
     }
   }
+  
 
   private rebuildWorld() {
     this.buildWorld();
     this.applyWorldBounds();
-
     if (this.localPhysicsBody && this.currentLayout) {
       const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, 30, this.currentLayout.width - 30);
       const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, this.currentLayout.height - 30);
@@ -323,8 +363,9 @@ export default class MainScene extends Phaser.Scene {
   private applyWorldBounds() {
     const layout = this.currentLayout;
     if (!layout) return;
+    // Physics bounds ONLY (keeps the player inside the house).
+    // No camera bounds → no more "mask box" clipping!
     this.physics.world.setBounds(0, 0, layout.width, layout.height);
-    this.cameras.main.setBounds(0, 0, layout.width, layout.height);
   }
 
   private resolveFurnitureDrop(
@@ -344,7 +385,6 @@ export default class MainScene extends Phaser.Scene {
 
     let vx = 0;
     let vy = 0;
-
     if (this.cursors.left?.isDown || this.wasd.A.isDown) {
       vx = -this.speed;
       this.currentDirection = 'left';
@@ -352,7 +392,6 @@ export default class MainScene extends Phaser.Scene {
       vx = this.speed;
       this.currentDirection = 'right';
     }
-
     if (this.cursors.up?.isDown || this.wasd.W.isDown) {
       vy = -this.speed;
       this.currentDirection = 'up';
@@ -360,18 +399,16 @@ export default class MainScene extends Phaser.Scene {
       vy = this.speed;
       this.currentDirection = 'down';
     }
-
     if (vx === 0 && vy === 0) {
       this.currentDirection = 'idle';
     }
-
     if (vx !== 0 && vy !== 0) {
       const len = Math.sqrt(vx * vx + vy * vy);
       vx = (vx / len) * this.speed;
       vy = (vy / len) * this.speed;
     }
 
-        // 🧈 Smooth acceleration / deceleration (glides instead of snapping)
+    // 🧈 Smooth acceleration / deceleration (glides instead of snapping)
     const ease = Math.min(1, (delta / 1000) * 14);
     body.setVelocity(
       Phaser.Math.Linear(body.velocity.x, vx, ease),
@@ -405,7 +442,6 @@ export default class MainScene extends Phaser.Scene {
     const dx = this.localPhysicsBody.x - this.lastBroadcastX;
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
-
     if (now - this.lastBroadcastTime > this.broadcastInterval && moved) {
       this.broadcastPosition(false);
     }
@@ -443,7 +479,6 @@ export default class MainScene extends Phaser.Scene {
       const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
       rp.avatar.setPosition(newX, newY);
       rp.nameText?.setPosition(newX, newY - 28);
-      
       // 🎬 Trigger remote animations (stops when they arrive)
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
@@ -451,7 +486,6 @@ export default class MainScene extends Phaser.Scene {
 
     // Speaking indicator above partner avatar
     const firstRemote = this.remotePlayers.values().next().value;
-
     if (this.partnerSpeaking && firstRemote) {
       if (!this.speakingIndicator) {
         this.speakingIndicator = this.add
@@ -461,24 +495,31 @@ export default class MainScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setDepth(1000);
       }
-
       const indicatorX = firstRemote.avatar.getContainer().x + 18;
       const indicatorY = firstRemote.avatar.getContainer().y - 34;
       const pulse = 1 + Math.sin(_time / 120) * 0.18;
-
       this.speakingIndicator.setPosition(indicatorX, indicatorY);
       this.speakingIndicator.setScale(pulse);
     } else if (this.speakingIndicator) {
       this.speakingIndicator.destroy();
       this.speakingIndicator = null;
     }
+
+        // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
+    const cam = this.cameras.main;
+    const viewW = cam.width / cam.zoom;
+    const viewH = cam.height / cam.zoom;
+    const targetX = this.localPhysicsBody.x - viewW / 2;
+    const targetY = this.localPhysicsBody.y - viewH / 2;
+    cam.scrollX += (targetX - cam.scrollX) * 0.12;
+    cam.scrollY += (targetY - cam.scrollY) * 0.12;
+
   }
 
   private broadcastPosition(_force: boolean) {
     this.lastBroadcastTime = this.time.now;
     this.lastBroadcastX = this.localPhysicsBody.x;
     this.lastBroadcastY = this.localPhysicsBody.y;
-
     const payload = {
       x: this.localPhysicsBody.x,
       y: this.localPhysicsBody.y,
@@ -486,7 +527,6 @@ export default class MainScene extends Phaser.Scene {
       direction: this.currentDirection,
       avatar: this.localAvatarConfig,
     };
-
     this.callbacksRef.onPositionUpdate?.(payload);
   }
 
@@ -499,12 +539,11 @@ export default class MainScene extends Phaser.Scene {
   }
 
   // ─── Remote Players ───
-
   public setRemotePlayer(userId: string, pos: PlayerPosition) {
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
-      avatar.setDepth(6)  
+      avatar.setDepth(6);
       const nameText = this.add
         .text(pos.x, pos.y - 28, pos.avatar?.name ?? '💕', {
           fontSize: '12px',
@@ -526,7 +565,6 @@ export default class MainScene extends Phaser.Scene {
       rp.targetX = pos.x;
       rp.targetY = pos.y;
       if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];
-
       if (pos.avatar && !avatarsEqual(pos.avatar, rp.currentAvatar)) {
         rp.avatar.update(pos.avatar);
         rp.currentAvatar = pos.avatar;
@@ -542,7 +580,6 @@ export default class MainScene extends Phaser.Scene {
       rp.nameText.destroy();
       this.remotePlayers.delete(userId);
     }
-
     if (this.remotePlayers.size === 0 && this.speakingIndicator) {
       this.speakingIndicator.destroy();
       this.speakingIndicator = null;
@@ -555,7 +592,6 @@ export default class MainScene extends Phaser.Scene {
       rp.nameText.destroy();
     });
     this.remotePlayers.clear();
-
     if (this.speakingIndicator) {
       this.speakingIndicator.destroy();
       this.speakingIndicator = null;
@@ -563,7 +599,6 @@ export default class MainScene extends Phaser.Scene {
   }
 
   // ─── Local Avatar ───
-
   public updateLocalAvatar(config: AvatarConfig) {
     this.localAvatarConfig = config;
     if (this.localAvatar) {
@@ -573,7 +608,6 @@ export default class MainScene extends Phaser.Scene {
   }
 
   // ─── Floating Emoji / Wave ───
-
   public showFloatingEmoji(userId: string, emoji: string) {
     let x: number, y: number;
     const rp = this.remotePlayers.get(userId);
@@ -584,11 +618,9 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-
     const text = this.add.text(x, y - 40, emoji, { fontSize: '32px' })
       .setOrigin(0.5)
       .setDepth(1000);
-
     this.tweens.add({
       targets: text,
       y: y - 100,
@@ -610,11 +642,9 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-
     const text = this.add.text(x + 16, y - 30, '👋', { fontSize: '28px' })
       .setOrigin(0.5)
       .setDepth(1000);
-
     this.tweens.add({
       targets: text,
       angle: { from: -15, to: 15 },
@@ -623,7 +653,6 @@ export default class MainScene extends Phaser.Scene {
       repeat: 4,
       ease: 'Sine.easeInOut',
     });
-
     this.tweens.add({
       targets: text,
       y: y - 60,
@@ -636,7 +665,6 @@ export default class MainScene extends Phaser.Scene {
   }
 
   // ─── Furniture ───
-
   public setEditMode(enabled: boolean) {
     this.editMode = enabled;
     if (!enabled) {
@@ -652,7 +680,6 @@ export default class MainScene extends Phaser.Scene {
         this.furnitureSprites.delete(id);
       }
     }
-
     for (const item of items) {
       let sprite = this.furnitureSprites.get(item.id);
       if (!sprite) {
@@ -662,11 +689,10 @@ export default class MainScene extends Phaser.Scene {
         this.updateFurnitureSprite(sprite, item);
       }
     }
-
     this.rebuildFurnitureCollision();
   }
 
-    private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
+  private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
     const container = this.add.container(item.x, item.y);
     container.setData('type', item.type);
     container.setData('furnitureId', item.id);
@@ -680,7 +706,7 @@ export default class MainScene extends Phaser.Scene {
     return (['south', 'west', 'north', 'east'] as const)[step];
   }
 
-    private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
     const type = getFurnitureType(item.type);
     const dir = this.getFurnitureDirection(item.rotation);
     const dirKey = `furniture-${item.type}-${dir}`;
@@ -690,7 +716,7 @@ export default class MainScene extends Phaser.Scene {
     let h: number;
     if (hasArt) {
       const src = this.textures.get(dirKey).source[0];
-      w = src.width;  // Exact PNG width
+      w = src.width; // Exact PNG width
       h = src.height; // Exact PNG height
     } else {
       const baseW = type?.width ?? 32;
@@ -704,14 +730,15 @@ export default class MainScene extends Phaser.Scene {
     container.setData('width', w);
     container.setData('height', h);
     container.removeAll(true);
-        // 🌫️ Soft ground shadow (Gather-style depth illusion)
+
+    // 🌫️ Soft ground shadow (Gather-style depth illusion)
     const shadow = this.add.ellipse(
       0,
-      h / 2 - 3,              // sits at the furniture's feet
-      Math.max(8, w * 0.85),  // a bit narrower than the item
+      h / 2 - 3, // sits at the furniture's feet
+      Math.max(8, w * 0.85), // a bit narrower than the item
       Math.max(6, Math.min(14, h * 0.28)), // flat & subtle
       0x000000,
-      0.5                    // soft darkness
+      0.5 // soft darkness
     );
     container.add(shadow);
 
@@ -732,25 +759,23 @@ export default class MainScene extends Phaser.Scene {
       container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5));
     }
   }
-  
+
   private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
     if (this.draggingFurniture?.id === item.id) return;
     sprite.setPosition(item.x, item.y);
     this.applyFurnitureVisual(sprite, item);
   }
 
-    private selectFurniture(id: string) {
+  private selectFurniture(id: string) {
     this.clearSelection();
     this.selectedFurnitureId = id;
-
     const sprite = this.furnitureSprites.get(id);
     if (sprite) {
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
-      
       this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
       this.selectionIndicator.setStrokeStyle(2, 0xff8fab); // Thin pink outline
-      this.selectionIndicator.setFillStyle(0x000000, 0);   // 🎯 0 alpha = NO pink fill box
+      this.selectionIndicator.setFillStyle(0x000000, 0); // 🎯 0 alpha = NO pink fill box
       this.selectionIndicator.setDepth(4);
     }
   }
@@ -769,7 +794,6 @@ export default class MainScene extends Phaser.Scene {
       const h = (sprite.getData('height') as number) ?? 32;
       const halfW = w / 2;
       const halfH = h / 2;
-
       if (
         x >= sprite.x - halfW &&
         x <= sprite.x + halfW &&
@@ -792,7 +816,6 @@ export default class MainScene extends Phaser.Scene {
 
   public setPartnerSpeaking(speaking: boolean) {
     this.partnerSpeaking = speaking;
-
     if (!speaking && this.speakingIndicator) {
       this.speakingIndicator.destroy();
       this.speakingIndicator = null;
@@ -803,18 +826,14 @@ export default class MainScene extends Phaser.Scene {
     if (this.furnitureCollider) {
       this.furnitureCollider.destroy();
     }
-
     this.furnitureBodies = this.physics.add.staticGroup();
-
     for (const [id, sprite] of this.furnitureSprites.entries()) {
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
-
       const body = this.add.rectangle(sprite.x, sprite.y, w, h, 0x000000, 0);
       this.furnitureBodies.add(body);
       body.setData('furnitureId', id);
     }
-
     this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
   }
 }
