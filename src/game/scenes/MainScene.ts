@@ -34,10 +34,8 @@ interface RemotePlayer {
   targetX: number;
   targetY: number;
   currentAvatar: AvatarConfig;
-  compass: CompassDirection; // Tracks which way the partner is facing for animations
+  compass: CompassDirection;
 }
-
-
 
 export default class MainScene extends Phaser.Scene {
   // Player
@@ -145,7 +143,7 @@ export default class MainScene extends Phaser.Scene {
     const spawnX = this.currentLayout?.spawn.x ?? 400;
     const spawnY = this.currentLayout?.spawn.y ?? 300;
 
-    // Local player avatar
+    // Local player avatar (depth 6 = always on top of furniture)
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
     this.localNameText = this.add
@@ -163,7 +161,7 @@ export default class MainScene extends Phaser.Scene {
     (this.localPhysicsBody.body as Phaser.Physics.Arcade.Body).setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
 
-    //  Camera: physics bounds only — NO camera mask/clip (follow happens in update)
+    // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
 
     // 🔍 Zoom: mouse wheel OR + / - keys
@@ -244,11 +242,10 @@ export default class MainScene extends Phaser.Scene {
       this.worldFloor.destroy();
       this.worldFloor = null;
     }
-        if (this.worldLawn) {
+    if (this.worldLawn) {
       this.worldLawn.destroy();
       this.worldLawn = null;
     }
-
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
     this.worldRoomLabels.forEach((label) => label.destroy());
@@ -263,18 +260,18 @@ export default class MainScene extends Phaser.Scene {
     const wallHKey = `wall-h-${layout.id}`;
     const wallVKey = `wall-v-${layout.id}`;
 
-        // 🌳 Lawn around the house → the world never ends in a "void box"
+    // 🌳 Lawn around the house → the world never ends in a "void box"
     this.worldLawn = this.add
       .rectangle(
         layout.width / 2,
         layout.height / 2,
         layout.width + 4000,
         layout.height + 4000,
-        0xbdd89e // soft grass green — change to taste
+        0xbdd89e
       )
       .setDepth(-20);
 
-        // ─── Floor: inset 16px per side so it never peeks outside the walls ───
+    // ─── Floor: inset 16px per side so it never peeks outside the walls ───
     if (this.textures.exists(floorKey)) {
       this.textures.get(floorKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       this.worldFloor = this.add.tileSprite(
@@ -309,9 +306,20 @@ export default class MainScene extends Phaser.Scene {
       }
     }
 
-    // ─── Physics bodies for every wall ───
+    // ─── Physics bodies = EXACT visual size (no invisible edges!) ───
     for (const wall of layout.walls) {
-      const body = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, 0x000000, 0);
+      const isHorizontal = wall.w >= wall.h;
+      const key = isHorizontal ? wallHKey : wallVKey;
+
+      let vw = wall.w;
+      let vh = wall.h;
+      if (this.textures.exists(key)) {
+        const src = this.textures.get(key).source[0];
+        vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
+        vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
+      }
+
+      const body = this.add.rectangle(wall.x, wall.y, vw, vh, 0x000000, 0);
       this.walls.add(body);
     }
 
@@ -347,7 +355,6 @@ export default class MainScene extends Phaser.Scene {
       );
     }
   }
-  
 
   private rebuildWorld() {
     this.buildWorld();
@@ -408,14 +415,14 @@ export default class MainScene extends Phaser.Scene {
       vy = (vy / len) * this.speed;
     }
 
-    // 🧈 Smooth acceleration / deceleration (glides instead of snapping)
+    // 🧈 Smooth acceleration / deceleration
     const ease = Math.min(1, (delta / 1000) * 14);
     body.setVelocity(
       Phaser.Math.Linear(body.velocity.x, vx, ease),
       Phaser.Math.Linear(body.velocity.y, vy, ease)
     );
 
-    // Derive direction from ACTUAL velocity, so short taps glide naturally
+    // Derive direction from ACTUAL velocity
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
     if (speed > 12) {
       if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
@@ -479,7 +486,6 @@ export default class MainScene extends Phaser.Scene {
       const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
       rp.avatar.setPosition(newX, newY);
       rp.nameText?.setPosition(newX, newY - 28);
-      // 🎬 Trigger remote animations (stops when they arrive)
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
@@ -489,9 +495,7 @@ export default class MainScene extends Phaser.Scene {
     if (this.partnerSpeaking && firstRemote) {
       if (!this.speakingIndicator) {
         this.speakingIndicator = this.add
-          .text(0, 0, '🔊', {
-            fontSize: '18px',
-          })
+          .text(0, 0, '🔊', { fontSize: '18px' })
           .setOrigin(0.5)
           .setDepth(1000);
       }
@@ -505,7 +509,7 @@ export default class MainScene extends Phaser.Scene {
       this.speakingIndicator = null;
     }
 
-        // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
+    // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
     const cam = this.cameras.main;
     const viewW = cam.width / cam.zoom;
     const viewH = cam.height / cam.zoom;
@@ -513,7 +517,6 @@ export default class MainScene extends Phaser.Scene {
     const targetY = this.localPhysicsBody.y - viewH / 2;
     cam.scrollX += (targetX - cam.scrollX) * 0.12;
     cam.scrollY += (targetY - cam.scrollY) * 0.12;
-
   }
 
   private broadcastPosition(_force: boolean) {
@@ -618,9 +621,7 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-    const text = this.add.text(x, y - 40, emoji, { fontSize: '32px' })
-      .setOrigin(0.5)
-      .setDepth(1000);
+    const text = this.add.text(x, y - 40, emoji, { fontSize: '32px' }).setOrigin(0.5).setDepth(1000);
     this.tweens.add({
       targets: text,
       y: y - 100,
@@ -642,9 +643,7 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-    const text = this.add.text(x + 16, y - 30, '👋', { fontSize: '28px' })
-      .setOrigin(0.5)
-      .setDepth(1000);
+    const text = this.add.text(x + 16, y - 30, '👋', { fontSize: '28px' }).setOrigin(0.5).setDepth(1000);
     this.tweens.add({
       targets: text,
       angle: { from: -15, to: 15 },
@@ -716,8 +715,8 @@ export default class MainScene extends Phaser.Scene {
     let h: number;
     if (hasArt) {
       const src = this.textures.get(dirKey).source[0];
-      w = src.width; // Exact PNG width
-      h = src.height; // Exact PNG height
+      w = src.width;
+      h = src.height;
     } else {
       const baseW = type?.width ?? 32;
       const baseH = type?.height ?? 32;
@@ -726,7 +725,6 @@ export default class MainScene extends Phaser.Scene {
       h = sideways ? baseW : baseH;
     }
 
-    // Save for collision/selection, but draw NO background boxes
     container.setData('width', w);
     container.setData('height', h);
     container.removeAll(true);
@@ -734,11 +732,11 @@ export default class MainScene extends Phaser.Scene {
     // 🌫️ Soft ground shadow (Gather-style depth illusion)
     const shadow = this.add.ellipse(
       0,
-      h / 2 - 3, // sits at the furniture's feet
-      Math.max(8, w * 0.85), // a bit narrower than the item
-      Math.max(6, Math.min(14, h * 0.28)), // flat & subtle
+      h / 2 - 3,
+      Math.max(8, w * 0.85),
+      Math.max(6, Math.min(14, h * 0.28)),
       0x000000,
-      0.5 // soft darkness
+      0.5
     );
     container.add(shadow);
 
@@ -746,7 +744,7 @@ export default class MainScene extends Phaser.Scene {
       this.textures.get(dirKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       const sprite = this.add.sprite(0, 0, dirKey);
       sprite.setOrigin(0.5);
-      sprite.setScale(1); // 🎯 EXACT actual size of the PNG (no scaling)
+      sprite.setScale(1); // EXACT PNG size
       container.add(sprite);
       container.setRotation(0);
     } else if (type) {
@@ -774,8 +772,8 @@ export default class MainScene extends Phaser.Scene {
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
       this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
-      this.selectionIndicator.setStrokeStyle(2, 0xff8fab); // Thin pink outline
-      this.selectionIndicator.setFillStyle(0x000000, 0); // 🎯 0 alpha = NO pink fill box
+      this.selectionIndicator.setStrokeStyle(2, 0xff8fab);
+      this.selectionIndicator.setFillStyle(0x000000, 0);
       this.selectionIndicator.setDepth(4);
     }
   }
@@ -840,7 +838,7 @@ export default class MainScene extends Phaser.Scene {
 
 function avatarsEqual(a: AvatarConfig, b: AvatarConfig): boolean {
   return (
-    a.look === b.look && // Added for Phase 11
+    a.look === b.look &&
     a.skin === b.skin &&
     a.hair === b.hair &&
     a.hairColor === b.hairColor &&
