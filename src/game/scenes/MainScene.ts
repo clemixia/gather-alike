@@ -4,7 +4,7 @@ import type { PlayerPosition } from '../../hooks/useMultiplayer';
 import type { AvatarConfig } from '../types';
 import { AvatarRenderer } from '../AvatarRenderer';
 import { DEFAULT_AVATAR } from '../types';
-import { getFurnitureType, type FurnitureInstance } from '../furniture';
+import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../furniture';
 import { getHouseLayout, findFreeSpot, type HouseLayout } from '../layouts';
 import {
   preloadCharacterAssets,
@@ -191,6 +191,13 @@ export default class MainScene extends Phaser.Scene {
 
     // Furniture drag handlers (scene-level)
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const first = this.furnitureSprites.values().next().value;
+      console.log(
+        '🖱️ pointerdown world:', Math.round(pointer.worldX), Math.round(pointer.worldY),
+        '| editMode:', this.editMode,
+        '| furniture:', this.furnitureSprites.size,
+        first ? `| first item at ${Math.round(first.x)},${Math.round(first.y)} size ${first.getData('width')}x${first.getData('height')}` : ''
+      );
       if (!this.editMode) return;
       const hitId = this.findFurnitureAt(pointer.worldX, pointer.worldY);
       if (hitId) {
@@ -665,6 +672,7 @@ export default class MainScene extends Phaser.Scene {
 
   // ─── Furniture ───
   public setEditMode(enabled: boolean) {
+    console.log('🎛️ scene.setEditMode →', enabled);
     this.editMode = enabled;
     if (!enabled) {
       this.clearSelection();
@@ -711,18 +719,19 @@ export default class MainScene extends Phaser.Scene {
     const dirKey = `furniture-${item.type}-${dir}`;
     const hasArt = !!type && this.textures.exists(dirKey);
 
+        const scale = FURNITURE_SCALE_OVERRIDES[item.type] ?? 1;
     let w: number;
     let h: number;
     if (hasArt) {
       const src = this.textures.get(dirKey).source[0];
-      w = src.width;
-      h = src.height;
+      w = Math.round(src.width * scale);
+      h = Math.round(src.height * scale);
     } else {
       const baseW = type?.width ?? 32;
       const baseH = type?.height ?? 32;
       const sideways = dir === 'east' || dir === 'west';
-      w = sideways ? baseH : baseW;
-      h = sideways ? baseW : baseH;
+      w = Math.round((sideways ? baseH : baseW) * scale);
+      h = Math.round((sideways ? baseW : baseH) * scale);
     }
 
     container.setData('width', w);
@@ -744,7 +753,7 @@ export default class MainScene extends Phaser.Scene {
       this.textures.get(dirKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       const sprite = this.add.sprite(0, 0, dirKey);
       sprite.setOrigin(0.5);
-      sprite.setScale(1); // EXACT PNG size
+      sprite.setScale(scale); // EXACT PNG size
       container.add(sprite);
       container.setRotation(0);
     } else if (type) {

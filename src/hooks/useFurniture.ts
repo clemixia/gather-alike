@@ -79,12 +79,16 @@ export function useFurniture(houseId: string | null, userId: string | null) {
 
   const addFurniture = useCallback(
     async (type: string, x: number, y: number): Promise<FurnitureInstance | null> => {
-      if (!houseId || !supabase) return null;
+      console.log('🪑 addFurniture → houseId:', houseId, '| type:', type, '| at:', x, y);
+      if (!houseId || !supabase) {
+        console.warn('⚠️ ABORTED: houseId or supabase is missing!');
+        return null;
+      }
 
       const { data, error } = await supabase
         .from('furniture')
         .insert({
-          house_id: houseId,
+          house_id: houseId, // ← ONLY these fields (NO user_id!)
           type,
           x,
           y,
@@ -95,7 +99,8 @@ export function useFurniture(houseId: string | null, userId: string | null) {
         .single();
 
       if (error) {
-        console.error('Failed to add furniture:', error);
+        console.error('❌ Supabase insert error:', error);
+        alert('DB error: ' + error.message); // 🚨 temporary: shows exact problem on screen
         return null;
       }
 
@@ -125,7 +130,6 @@ export function useFurniture(houseId: string | null, userId: string | null) {
         console.error('Failed to move furniture:', error);
       }
 
-      // Remove from dragging after a short delay to allow the update to propagate
       setTimeout(() => {
         draggingRef.current.delete(id);
       }, 500);

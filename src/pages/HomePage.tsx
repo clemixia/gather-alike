@@ -296,13 +296,21 @@ export default function HomePage() {
     return ok;
   }
 
-  function handleFurnitureSelect(type: FurnitureType) {
-    const pos = localPositionRef.current;
-    const x = pos ? pos.x + 50 : 400;
-    const y = pos ? pos.y : 300;
-
-    addFurniture(type.id, x, y);
+  async function handleFurnitureSelect(type: FurnitureType) {
+  const pos = localPositionRef.current;
+  const x = pos ? pos.x + 50 : 400;
+  const y = pos ? pos.y : 300;
+  
+  console.log('🪑 Attempting to add:', type.id, 'at', x, y);
+  const result = await addFurniture(type.id, x, y);
+  
+  if (!result) {
+    console.error('❌ Supabase rejected the insert! Check F12 console for the exact error.');
+    alert('Failed to add furniture! Open F12 Console and paste the red error here.');
+  } else {
+    console.log('✅ Success! Furniture added:', result);
   }
+}
 
   function handleRotateSelected() {
     if (!selectedFurnitureId) return;
