@@ -15,7 +15,13 @@ export type IconName =
   | 'smile'
   | 'zoom'
   | 'presence'
-  | 'arrowRight';
+  | 'arrowRight'
+  | 'arrowLeft'
+  | 'mail'
+  | 'key'
+  | 'eye'
+  | 'eyeOff'
+  | 'alert';
 
 /** Line art on a 24×24 grid, drawn with the stroke so it inherits `color`. */
 const SHAPES: Record<IconName, ReactNode> = {
@@ -98,6 +104,46 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M4.5 12h15" />
       <path d="M13.8 6.2 19.6 12l-5.8 5.8" />
+    </>
+  ),
+  arrowLeft: (
+    <>
+      <path d="M19.5 12h-15" />
+      <path d="M10.2 6.2 4.4 12l5.8 5.8" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="2.8" y="5.4" width="18.4" height="13.2" rx="2.6" />
+      <path d="M3.6 7.4 12 13l8.4-5.6" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8.4" cy="15.6" r="3.4" />
+      <path d="M10.9 13.1 19.4 4.6" />
+      <path d="M16.4 7.6l2.2 2.2M18.8 5.2l2.2 2.2" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12C4.6 8.4 8 6.5 12 6.5s7.4 1.9 9.5 5.5c-2.1 3.6-5.5 5.5-9.5 5.5S4.6 15.6 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.9" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M4.2 4.2 19.8 19.8" />
+      <path d="M9.7 5.4A10.7 10.7 0 0 1 12 5.1c4.4 0 8.2 2.6 10 6.9a17.4 17.4 0 0 1-2.6 3.8" />
+      <path d="M6.8 7.3A15.3 15.3 0 0 0 2 12c1.8 4.3 5.6 6.9 10 6.9a10.6 10.6 0 0 0 3.6-.6" />
+      <path d="M10.2 10.3a2.9 2.9 0 0 0 3.9 3.9" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 4.8 21 19.2H3Z" />
+      <path d="M12 10.2v3.6" />
+      <path d="M12 16.6h.01" />
     </>
   ),
 };
