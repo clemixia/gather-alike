@@ -62,6 +62,8 @@ export default class MainScene extends Phaser.Scene {
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
   private speed = 200;
+  /** Last axis the player committed to, so two keys never produce a diagonal. */
+  private moveAxis: 'x' | 'y' = 'x';
 
   // Input
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -301,6 +303,7 @@ export default class MainScene extends Phaser.Scene {
     this.panOffset = { x: 0, y: 0 };
     this.panning = false;
     this.playerIsMoving = false;
+    this.moveAxis = 'x';
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
     this.wallBases = [];
@@ -599,6 +602,24 @@ export default class MainScene extends Phaser.Scene {
     );
   }
 
+  private justPressedX(): boolean {
+    return (
+      Phaser.Input.Keyboard.JustDown(this.wasd.A) ||
+      Phaser.Input.Keyboard.JustDown(this.wasd.D) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.left) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.right)
+    );
+  }
+
+  private justPressedY(): boolean {
+    return (
+      Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
+      Phaser.Input.Keyboard.JustDown(this.wasd.S) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.down)
+    );
+  }
+
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
     const dt = delta / 1000;
@@ -647,37 +668,42 @@ export default class MainScene extends Phaser.Scene {
 
     let vx = 0;
     let vy = 0;
-    if (this.cursors.left?.isDown || this.wasd.A.isDown) {
-      vx = -this.speed;
-      this.currentDirection = 'left';
-    } else if (this.cursors.right?.isDown || this.wasd.D.isDown) {
-      vx = this.speed;
-      this.currentDirection = 'right';
-    }
-    if (this.cursors.up?.isDown || this.wasd.W.isDown) {
-      vy = -this.speed;
-      this.currentDirection = 'up';
-    } else if (this.cursors.down?.isDown || this.wasd.S.isDown) {
-      vy = this.speed;
-      this.currentDirection = 'down';
-    }
-    if (vx === 0 && vy === 0) {
+    const left = this.cursors.left?.isDown || this.wasd.A.isDown;
+    const right = this.cursors.right?.isDown || this.wasd.D.isDown;
+    const up = this.cursors.up?.isDown || this.wasd.W.isDown;
+    const down = this.cursors.down?.isDown || this.wasd.S.isDown;
+
+    const wantX = left !== right;
+    const wantY = up !== down;
+
+    // Newest key wins. Holding two directions at once stays on one axis.
+    if (this.justPressedX()) this.moveAxis = 'x';
+    else if (this.justPressedY()) this.moveAxis = 'y';
+    else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
+
+    if (wantX && (this.moveAxis === 'x' || !wantY)) {
+      vx = left ? -this.speed : this.speed;
+      this.currentDirection = left ? 'left' : 'right';
+    } else if (wantY) {
+      vy = up ? -this.speed : this.speed;
+      this.currentDirection = up ? 'up' : 'down';
+    } else {
       this.currentDirection = 'idle';
     }
-    // Any movement key starts pulling a dragged camera back to the character.
-    const hasMoveInput = vx !== 0 || vy !== 0;
-    if (vx !== 0 && vy !== 0) {
-      const len = Math.sqrt(vx * vx + vy * vy);
-      vx = (vx / len) * this.speed;
-      vy = (vy / len) * this.speed;
-    }
 
-    // 🧈 Smooth acceleration / deceleration
+    const hasMoveInput = vx !== 0 || vy !== 0;
+
     const ease = Math.min(1, (delta / 1000) * 14);
-    body.setVelocity(
-      Phaser.Math.Linear(body.velocity.x, vx, ease),
-      Phaser.Math.Linear(body.velocity.y, vy, ease)
-    );
+    if (vx !== 0) {
+      body.setVelocity(Phaser.Math.Linear(body.velocity.x, vx, ease), 0);
+    } else if (vy !== 0) {
+      body.setVelocity(0, Phaser.Math.Linear(body.velocity.y, vy, ease));
+    } else {
+      body.setVelocity(
+        Phaser.Math.Linear(body.velocity.x, 0, ease),
+        Phaser.Math.Linear(body.velocity.y, 0, ease)
+      );
+    }
 
     // Derive direction from ACTUAL velocity
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
