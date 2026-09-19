@@ -1,0 +1,96 @@
+.minimap {
+  --minimap-w: 200px;
+  --minimap-h: 150px;
+
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1200;
+  width: var(--minimap-w);
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  user-select: none;
+}
+
+.minimap__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 0 2px;
+}
+
+.minimap__title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.minimap__legend {
+  display: flex;
+  gap: 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.minimap__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.minimap__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgba(91, 70, 80, 0.18);
+}
+
+.minimap__dot--you {
+  background: var(--accent-dark);
+}
+
+.minimap__dot--them {
+  background: var(--success);
+}
+
+.minimap__board {
+  display: block;
+  width: 100%;
+  height: var(--minimap-h);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #a6b04f;
+  cursor: pointer;
+}
+
+.minimap__you {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: minimap-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minimap__you {
+    animation: none;
+  }
+}
+
+@keyframes minimap-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.28);
+  }
+}

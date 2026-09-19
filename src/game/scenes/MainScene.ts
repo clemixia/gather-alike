@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { getRoomAtPosition, type Room } from '../rooms';
 import type { PlayerPosition } from '../../hooks/useMultiplayer';
 import type { AvatarConfig } from '../types';
-import { AvatarRenderer } from '../AvatarRenderer';
+import { AvatarRenderer, AVATAR_HEIGHT } from '../AvatarRenderer';
 import { DEFAULT_AVATAR } from '../types';
 import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../furniture';
 import { getHouseLayout, findFreeSpot, type HouseLayout } from '../layouts';
@@ -40,6 +40,19 @@ interface RemotePlayer {
 }
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
 const WALK_THROUGH_FURNITURE = new Set(['chair', 'sofa', 'bed', 'sharebed']);
+
+// 🎥 Camera
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 3;
+const ZOOM_DEFAULT = 2; // close enough that you feel inside the room
+const ZOOM_ENTRY = 0.95; // the whole house, before the arrival zoom-in
+const ZOOM_ENTRY_MS = 1000;
+const ZOOM_STEP = 1.12; // wheel / +- zoom is multiplicative, so it feels even
+const RECENTER_PER_SEC = 4.5; // how quickly a dragged view slides back
+const PAN_MARGIN = 280; // how far past the walls you may drag
+// The avatar is drawn feet-down from its position, so aim the camera at its
+// middle instead — otherwise the body sits above the centre of the screen.
+const FOCUS_LIFT = AVATAR_HEIGHT / 2;
 
 export default class MainScene extends Phaser.Scene {
   // Player
@@ -87,6 +100,12 @@ export default class MainScene extends Phaser.Scene {
   private partnerSpeaking = false;
   private speakingIndicator: Phaser.GameObjects.Text | null = null;
   public isReady = false;
+
+  // Camera — how far the view is dragged away from the character, in world px
+  private panOffset = { x: 0, y: 0 };
+  private panning = false;
+  private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
+  private playerIsMoving = false;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -175,20 +194,22 @@ export default class MainScene extends Phaser.Scene {
 
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
+    this.setupCamera();
 
     // 🔍 Zoom: mouse wheel OR + / - keys
-    this.input.on('wheel', (_pointer: any, _gameObjects: any, _deltaX: number, deltaY: number) => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom + (deltaY < 0 ? 0.1 : -0.1), 0.5, 2.5));
-    });
-    this.input.keyboard?.on('keydown-EQUAL', () => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom + 0.1, 0.5, 2.5));
-    });
-    this.input.keyboard?.on('keydown-MINUS', () => {
-      const cam = this.cameras.main;
-      cam.setZoom(Phaser.Math.Clamp(cam.zoom - 0.1, 0.5, 2.5));
-    });
+    this.input.on(
+      'wheel',
+      (
+        _pointer: Phaser.Input.Pointer,
+        _objects: unknown[],
+        _deltaX: number,
+        deltaY: number
+      ) => {
+        this.nudgeZoom(deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+      }
+    );
+    this.input.keyboard?.on('keydown-EQUAL', () => this.nudgeZoom(ZOOM_STEP));
+    this.input.keyboard?.on('keydown-MINUS', () => this.nudgeZoom(1 / ZOOM_STEP));
 
     // Input
     if (this.input.keyboard) {
@@ -243,6 +264,22 @@ export default class MainScene extends Phaser.Scene {
       }
     });
 
+    // 🖐️ Drag the room to look around. Registered after the furniture handlers
+    // above, so a press that grabbed furniture never also pans the camera.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.draggingFurniture) return;
+      this.panning = true;
+      this.panStart = {
+        pointerX: pointer.x,
+        pointerY: pointer.y,
+        offsetX: this.panOffset.x,
+        offsetY: this.panOffset.y,
+      };
+      this.input.setDefaultCursor('grabbing');
+    });
+
+    this.input.on('pointerup', () => this.endPan());
+
     this.updateRoom();
 
     if (this.pendingFurniture.length > 0) {
@@ -261,6 +298,9 @@ export default class MainScene extends Phaser.Scene {
 
   private resetSceneState() {
     this.isReady = false;
+    this.panOffset = { x: 0, y: 0 };
+    this.panning = false;
+    this.playerIsMoving = false;
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
     this.wallBases = [];
@@ -483,6 +523,113 @@ export default class MainScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, layout.width, layout.height);
   }
 
+  /** Arrival shot: open on the whole house, then settle in on the character. */
+  private setupCamera() {
+    const cam = this.cameras.main;
+
+    // Engine-level follow rather than our own scroll maths. Phaser recomputes
+    // this in the camera's preRender from the camera's CURRENT size, so the
+    // canvas resize that lands right after boot can't strand the view
+    // off-centre. Lerp 1 means dead-centre with no trailing.
+    // Phaser aims at (target - followOffset), hence the positive lift.
+    cam.startFollow(this.localPhysicsBody, false, 1, 1, 0, FOCUS_LIFT);
+
+    cam.setZoom(ZOOM_ENTRY);
+    cam.zoomTo(ZOOM_DEFAULT, ZOOM_ENTRY_MS, 'Sine.easeInOut');
+    cam.fadeIn(320, 255, 247, 248); // same blush as the page background
+    this.input.setDefaultCursor('grab');
+  }
+
+  private nudgeZoom(factor: number) {
+    const cam = this.cameras.main;
+    cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX));
+  }
+
+  private endPan() {
+    if (!this.panning) return;
+    this.panning = false;
+    this.input.setDefaultCursor('grab');
+  }
+
+  /** Snapshot for the HUD mini map. Positions are in world pixels. */
+  public getMinimapSnapshot(): {
+    you: { x: number; y: number };
+    others: { x: number; y: number }[];
+    view: { x: number; y: number; width: number; height: number };
+  } | null {
+    if (!this.isReady || !this.localPhysicsBody) return null;
+
+    const others: { x: number; y: number }[] = [];
+    this.remotePlayers.forEach((rp) => {
+      const container = rp.avatar.getContainer();
+      others.push({ x: container.x, y: container.y });
+    });
+
+    const view = this.cameras.main.worldView;
+    return {
+      you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
+      others,
+      view: { x: view.x, y: view.y, width: view.width, height: view.height },
+    };
+  }
+
+  /** Shift the follow so the camera looks at a world point (mini-map click). */
+  public lookAt(worldX: number, worldY: number) {
+    if (!this.localPhysicsBody) return;
+    this.panOffset.x = worldX - this.localPhysicsBody.x;
+    this.panOffset.y = worldY - this.localPhysicsBody.y;
+    this.clampPanOffset();
+    this.cameras.main.setFollowOffset(-this.panOffset.x, FOCUS_LIFT - this.panOffset.y);
+  }
+
+  /** Keeps the view centre within the house plus a margin of yard. */
+  private clampPanOffset() {
+    const layout = this.currentLayout;
+    if (!layout) return;
+    const { x, y } = this.localPhysicsBody;
+    this.panOffset.x = Phaser.Math.Clamp(
+      this.panOffset.x,
+      -PAN_MARGIN - x,
+      layout.width + PAN_MARGIN - x
+    );
+    this.panOffset.y = Phaser.Math.Clamp(
+      this.panOffset.y,
+      -PAN_MARGIN - y,
+      layout.height + PAN_MARGIN - y
+    );
+  }
+
+  private updateCamera(delta: number) {
+    const cam = this.cameras.main;
+    const dt = delta / 1000;
+
+    if (this.panning) {
+      const pointer = this.input.activePointer;
+      if (pointer.isDown) {
+        // Drag the world with the cursor: 1:1 in world units at any zoom.
+        this.panOffset.x = this.panStart.offsetX - (pointer.x - this.panStart.pointerX) / cam.zoom;
+        this.panOffset.y = this.panStart.offsetY - (pointer.y - this.panStart.pointerY) / cam.zoom;
+        this.clampPanOffset();
+      } else {
+        // Released outside the canvas, so no pointerup arrived.
+        this.endPan();
+      }
+    } else if (this.playerIsMoving && (this.panOffset.x !== 0 || this.panOffset.y !== 0)) {
+      // Walking pulls the view back until the character is centred again.
+      const k = Math.min(1, dt * RECENTER_PER_SEC);
+      this.panOffset.x -= this.panOffset.x * k;
+      this.panOffset.y -= this.panOffset.y * k;
+      if (Math.hypot(this.panOffset.x, this.panOffset.y) < 0.5) {
+        this.panOffset.x = 0;
+        this.panOffset.y = 0;
+      }
+    }
+
+    // The follow set up in setupCamera() does the centring; a drag just shifts
+    // where it aims. Offset is subtracted by Phaser, so these signs are flipped.
+    cam.setFollowOffset(-this.panOffset.x, FOCUS_LIFT - this.panOffset.y);
+  }
+
   private resolveFurnitureDrop(
     sprite: Phaser.GameObjects.Container,
     x: number,
@@ -517,6 +664,8 @@ export default class MainScene extends Phaser.Scene {
     if (vx === 0 && vy === 0) {
       this.currentDirection = 'idle';
     }
+    // Any movement key starts pulling a dragged camera back to the character.
+    const hasMoveInput = vx !== 0 || vy !== 0;
     if (vx !== 0 && vy !== 0) {
       const len = Math.sqrt(vx * vx + vy * vy);
       vx = (vx / len) * this.speed;
@@ -532,6 +681,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Derive direction from ACTUAL velocity
     const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    this.playerIsMoving = hasMoveInput || speed > 12;
     if (speed > 12) {
       if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
         this.currentDirection = body.velocity.x < 0 ? 'left' : 'right';
@@ -619,14 +769,8 @@ export default class MainScene extends Phaser.Scene {
 
     this.applyWorldObjectDepths();
 
-    // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
-    const cam = this.cameras.main;
-    const viewW = cam.width / cam.zoom;
-    const viewH = cam.height / cam.zoom;
-    const targetX = this.localPhysicsBody.x - viewW / 2;
-    const targetY = this.localPhysicsBody.y - viewH / 2;
-    cam.scrollX += (targetX - cam.scrollX) * 0.12;
-    cam.scrollY += (targetY - cam.scrollY) * 0.12;
+    // 🎥 Centred on the character, draggable, no mask
+    this.updateCamera(delta);
   }
 
   private broadcastPosition(_force: boolean) {
