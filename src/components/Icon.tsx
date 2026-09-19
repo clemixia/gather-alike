@@ -1,0 +1,138 @@
+import type { ReactNode } from 'react';
+
+export type IconName =
+  | 'home'
+  | 'heart'
+  | 'lock'
+  | 'video'
+  | 'phone'
+  | 'smartphone'
+  | 'message'
+  | 'sofa'
+  | 'sparkles'
+  | 'check'
+  | 'hand'
+  | 'smile'
+  | 'zoom'
+  | 'presence'
+  | 'arrowRight';
+
+/** Line art on a 24×24 grid, drawn with the stroke so it inherits `color`. */
+const SHAPES: Record<IconName, ReactNode> = {
+  home: (
+    <>
+      <path d="M3.4 10.9 12 4l8.6 6.9" />
+      <path d="M5.8 9.6V20h12.4V9.6" />
+      <path d="M10 20v-4.8h4V20" />
+    </>
+  ),
+  heart: (
+    <path d="M12 20.3c-1.4-.9-7.4-4.9-7.4-9.6a4.2 4.2 0 0 1 7.4-2.7 4.2 4.2 0 0 1 7.4 2.7c0 4.7-6 8.7-7.4 9.6Z" />
+  ),
+  lock: (
+    <>
+      <rect x="5.2" y="10.4" width="13.6" height="9.4" rx="2.4" />
+      <path d="M8.8 10.4V7.9a3.2 3.2 0 0 1 6.4 0v2.5" />
+      <path d="M12 14v2.4" />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="2.8" y="6.4" width="12.6" height="11.2" rx="2.6" />
+      <path d="M15.4 10.6 20.8 7.4v9.2l-5.4-3.2Z" />
+    </>
+  ),
+  phone: (
+    <path d="M6.4 4.6h2.9l1.5 3.6-2 1.4a10.6 10.6 0 0 0 5.2 5.2l1.4-2 3.6 1.5v2.9a1.6 1.6 0 0 1-1.7 1.6A13.8 13.8 0 0 1 4.8 6.3a1.6 1.6 0 0 1 1.6-1.7Z" />
+  ),
+  smartphone: (
+    <>
+      <rect x="7" y="2.9" width="10" height="18.2" rx="2.6" />
+      <path d="M10.9 18.4h2.2" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M20 12.4a3.1 3.1 0 0 1-3.1 3.1h-5.6L7 18.8v-3.3a3.1 3.1 0 0 1-3-3.1V8a3.1 3.1 0 0 1 3.1-3.1h9.8A3.1 3.1 0 0 1 20 8Z" />
+      <path d="M9.2 10.2h.01M12 10.2h.01M14.8 10.2h.01" />
+    </>
+  ),
+  sofa: (
+    <>
+      <path d="M6.2 12.2V8.6a2.5 2.5 0 0 1 2.5-2.5h6.6a2.5 2.5 0 0 1 2.5 2.5v3.6" />
+      <rect x="3.4" y="12.2" width="17.2" height="5.6" rx="2.2" />
+      <path d="M6.6 17.8v1.6M17.4 17.8v1.6M12 12.4v5.4" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M11.4 4.2 12.9 8l3.8 1.5-3.8 1.5-1.5 3.8L9.9 11 6.1 9.5 9.9 8Z" />
+      <path d="M17.6 14.6l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z" />
+    </>
+  ),
+  check: <path d="M5.2 12.6l4.4 4.4L18.8 7.4" />,
+  hand: (
+    <path d="M8.4 12V7.3a1.6 1.6 0 0 1 3.2 0V11m0-.6V6a1.6 1.6 0 0 1 3.2 0v5m0-.4V8.2a1.6 1.6 0 0 1 3.2 0v6.4a5.6 5.6 0 0 1-5.6 5.6h-.8a5.6 5.6 0 0 1-5.6-5.6V12a1.6 1.6 0 0 1 3.2 0" />
+  ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="8.4" />
+      <path d="M8.6 14.1a4.2 4.2 0 0 0 6.8 0" />
+      <path d="M9.4 9.6h.01M14.6 9.6h.01" />
+    </>
+  ),
+  zoom: (
+    <>
+      <circle cx="10.8" cy="10.8" r="6.3" />
+      <path d="M15.4 15.4 20.2 20.2" />
+      <path d="M8.3 10.8h5M10.8 8.3v5" />
+    </>
+  ),
+  presence: (
+    <>
+      <circle cx="12" cy="12" r="8.4" />
+      <circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  arrowRight: (
+    <>
+      <path d="M4.5 12h15" />
+      <path d="M13.8 6.2 19.6 12l-5.8 5.8" />
+    </>
+  ),
+};
+
+interface Props {
+  name: IconName;
+  size?: number;
+  strokeWidth?: number;
+  /** Fills the shape with the current colour. Meant for single-shape icons like the heart. */
+  filled?: boolean;
+  className?: string;
+}
+
+export default function Icon({
+  name,
+  size = 20,
+  strokeWidth = 1.8,
+  filled = false,
+  className = '',
+}: Props) {
+  return (
+    <svg
+      className={`icon ${className}`.trim()}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {SHAPES[name]}
+    </svg>
+  );
+}
