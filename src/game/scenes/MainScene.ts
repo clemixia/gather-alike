@@ -36,6 +36,8 @@ interface RemotePlayer {
   currentAvatar: AvatarConfig;
   compass: CompassDirection;
 }
+// 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
+const WALK_THROUGH_FURNITURE = new Set(['chair', 'sofa', 'bed', 'sharebed']);
 
 export default class MainScene extends Phaser.Scene {
   // Player
@@ -829,18 +831,24 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private rebuildFurnitureCollision() {
+    private rebuildFurnitureCollision() {
     if (this.furnitureCollider) {
       this.furnitureCollider.destroy();
     }
+
     this.furnitureBodies = this.physics.add.staticGroup();
+
     for (const [id, sprite] of this.furnitureSprites.entries()) {
+      const type = sprite.getData('type') as string;
+      if (WALK_THROUGH_FURNITURE.has(type)) continue; // 🛋️ no collision → walk on & sit/lie
+
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
       const body = this.add.rectangle(sprite.x, sprite.y, w, h, 0x000000, 0);
       this.furnitureBodies.add(body);
       body.setData('furnitureId', id);
     }
+
     this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
   }
 }
