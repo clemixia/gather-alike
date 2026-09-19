@@ -12,7 +12,8 @@ function asFurniture(row: FurnitureInstance): FurnitureInstance {
   };
 }
 
-export function useFurniture(houseId: string | null, userId: string | null) {
+/** `_userId` is accepted for a future `created_by` column; nothing reads it yet. */
+export function useFurniture(houseId: string | null, _userId: string | null) {
   const [furniture, setFurniture] = useState<FurnitureInstance[]>([]);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<RealtimeChannel | null>(null);

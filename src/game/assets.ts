@@ -210,7 +210,7 @@ function upscaleTexture(scene: Phaser.Scene, key: string, scale: number): void {
 }
 
 /** Makes a texture exactly `target` px thick (upscales small art, crops big art). */
-function fitThickness(scene: Phaser.Scene, key: string, target: number, axis: 'w' | 'h'): void {
+export function fitThickness(scene: Phaser.Scene, key: string, target: number, axis: 'w' | 'h'): void {
   const textures = scene.textures;
   if (!textures.exists(key)) return;
   const src = textures.get(key).getSourceImage() as HTMLImageElement;
