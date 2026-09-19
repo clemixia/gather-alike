@@ -65,6 +65,7 @@ export default class MainScene extends Phaser.Scene {
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
+    private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private worldRoomLabels: Phaser.GameObjects.Text[] = [];
 
   // Remote players
@@ -257,6 +258,7 @@ export default class MainScene extends Phaser.Scene {
     }
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
+    this.wallBases = [];
     this.worldRoomLabels.forEach((label) => label.destroy());
     this.worldRoomLabels = [];
     if (this.walls) {
@@ -268,6 +270,9 @@ export default class MainScene extends Phaser.Scene {
     const floorKey = `floor-${layout.id}`;
     const wallHKey = `wall-h-${layout.id}`;
     const wallVKey = `wall-v-${layout.id}`;
+        const bandVh = this.textures.exists(wallHKey)
+      ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
+      : 32; // visual height of every horizontal band (64)
 
     // 🌳 Lawn around the house → the world never ends in a "void box"
     this.worldLawn = this.add
@@ -328,8 +333,28 @@ export default class MainScene extends Phaser.Scene {
         vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
       }
 
-      const body = this.add.rectangle(wall.x, wall.y, vw, vh, 0x000000, 0);
-      this.walls.add(body);
+            if (isHorizontal) {
+        // 🧱 Horizontal wall: collision = thin strip at the BASE (bottom 16px)
+        const baseH = 16;
+        const baseY = wall.y + vh / 2 - baseH / 2;
+        this.walls.add(this.add.rectangle(wall.x, baseY, vw, baseH, 0x000000, 0));
+      } else {
+        // 🧱 Vertical post: where it plugs INTO a horizontal band, its collision
+        // starts at that band's BASE level → slide behind walls without catching
+        let postTop = wall.y - vh / 2;
+        const postBottom = wall.y + vh / 2;
+        for (const hw of layout.walls) {
+          if (hw.w < hw.h) continue; // only horizontal bands
+          const hwTop = hw.y - bandVh / 2;
+          const hwBottom = hw.y + bandVh / 2;
+          if (postTop >= hwTop - 1 && postTop <= hwBottom) {
+            postTop = hwBottom - 16; // = top of the band's base strip
+            break;
+          }
+        }
+        const ph = postBottom - postTop;
+        this.walls.add(this.add.rectangle(wall.x, postTop + ph / 2, vw, ph, 0x000000, 0));
+      }
     }
 
     // ─── Visual PASS 1: horizontal bands (wall-h) ───
@@ -345,24 +370,37 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private pushWallVisual(
+    private pushWallVisual(
     wall: { x: number; y: number; w: number; h: number },
     key: string,
     layout: HouseLayout
   ) {
+    const isHorizontal = wall.w >= wall.h;
+    let visual: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle;
+
     if (this.textures.exists(key)) {
       const tex = this.textures.get(key);
       tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
       const src = tex.source[0];
-      const isHorizontal = wall.w >= wall.h;
       const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
       const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
-      this.worldWallVisuals.push(this.add.tileSprite(wall.x, wall.y, vw, vh, key));
+      visual = this.add.tileSprite(wall.x, wall.y, vw, vh, key);
+      if (isHorizontal) {
+        visual.setDepth(4);
+        this.wallBases.push({ sprite: visual, baseY: wall.y + vh / 2 - 8 });
+      } else {
+        visual.setDepth(8); // posts always on top of bands
+      }
     } else {
-      this.worldWallVisuals.push(
-        this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor)
-      );
+      visual = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor);
+      if (isHorizontal) {
+        visual.setDepth(4);
+        this.wallBases.push({ sprite: visual, baseY: wall.y + wall.h / 2 - 8 });
+      } else {
+        visual.setDepth(8);
+      }
     }
+    this.worldWallVisuals.push(visual);
   }
 
   private rebuildWorld() {
@@ -517,6 +555,12 @@ export default class MainScene extends Phaser.Scene {
       this.speakingIndicator.destroy();
       this.speakingIndicator = null;
     }
+
+        // 🧱 Depth illusion: player NORTH of a wall's base → wall draws IN FRONT (behind-wall peek)
+    for (const entry of this.wallBases) {
+      entry.sprite.setDepth(this.localPhysicsBody.y < entry.baseY ? 7 : 4);
+    }
+
 
     // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
     const cam = this.cameras.main;
