@@ -232,8 +232,8 @@ function fitThickness(scene: Phaser.Scene, key: string, target: number, axis: 'w
   }
 }
 
-export const WALL_THICKNESS = 48;   // horizontal wall thickness (keep!)
-export const WALL_V_THICKNESS = 12; // vertical wall thickness → try 12 / 16 / 20
+export const WALL_THICKNESS = 64;   // horizontal wall thickness (keep!)
+export const WALL_V_THICKNESS = 8; // vertical wall thickness → try 12 / 16 / 20
 
 export function prepareHouseTextures(scene: Phaser.Scene): void {
   for (const layout of HOUSE_LAYOUTS) {

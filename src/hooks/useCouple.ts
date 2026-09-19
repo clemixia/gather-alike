@@ -43,7 +43,22 @@ export function useCouple(userId: string | null) {
 
       if (coupleError) throw coupleError;
 
-      const myCouple = coupleData?.[0] || null;
+            const myCouple = coupleData?.[0] || null;
+
+      // 🛠️ Fallback: if the RPC didn't return house_id, fetch it from house_worlds
+      if (myCouple && !myCouple.house_id && supabase) {
+        const { data: hw } = await supabase
+          .from('house_worlds')
+          .select('id, layout_id')
+          .eq('couple_id', myCouple.couple_id)
+          .order('created_at', { ascending: true })
+          .limit(1);
+        if (hw && hw[0]) {
+          myCouple.house_id = hw[0].id;
+          if (!myCouple.layout_id) myCouple.layout_id = hw[0].layout_id;
+        }
+      }
+
       setCouple(myCouple);
 
       if (myCouple) {

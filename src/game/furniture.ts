@@ -39,3 +39,13 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
 export function getFurnitureType(id: string): FurnitureType | undefined {
   return FURNITURE_CATALOG.find((f) => f.id === id);
 }
+// 🎛️ Per-furniture size multipliers (1 = PNG's natural size)
+export const FURNITURE_SCALE_OVERRIDES: Record<string, number> = {
+  sofa: 1.5,
+  chair: 1.005,
+  table: 1.75,
+  bookshelf: 1.5,
+  cabinet: 1.25,
+  computer: 1.5,
+  sharebed: 1.25,
+};

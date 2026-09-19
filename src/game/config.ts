@@ -3,9 +3,8 @@ import MainScene from './scenes/MainScene';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  width: 800,
-  height: 600,
-  parent: 'game-container',
+  width: '100%',
+  height: '100%',
   physics: {
     default: 'arcade',
     arcade: {
@@ -15,7 +14,7 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
   },
   scene: [MainScene],
   scale: {
-    mode: Phaser.Scale.FIT,
+    mode: Phaser.Scale.RESIZE, // canvas = exact window size, no letterbox
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
   backgroundColor: '#fff7f8',
