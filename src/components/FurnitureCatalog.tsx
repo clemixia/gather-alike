@@ -1,19 +1,31 @@
 import { FURNITURE_CATALOG, type FurnitureType } from '../game/furniture';
+import Icon, { type IconName } from './Icon';
 
 interface Props {
   onSelect: (type: FurnitureType) => void;
   onClose: () => void;
 }
 
-export default function FurnitureCatalog({ onSelect, onClose }: Props) {
-  const categories = [
-    { id: 'seating', name: '🪑 Seating' },
-    { id: 'sleeping', name: '🛏️ Sleeping' },
-    { id: 'storage', name: '📦 Storage' },
-    { id: 'decor', name: '🎨 Decor' },
-    { id: 'lighting', name: '💡 Lighting' },
-  ];
+const CATEGORIES: { id: FurnitureType['category']; name: string; icon: IconName }[] = [
+  { id: 'seating', name: 'Seating', icon: 'sofa' },
+  { id: 'sleeping', name: 'Sleeping', icon: 'bed' },
+  { id: 'storage', name: 'Storage', icon: 'box' },
+  { id: 'decor', name: 'Decor', icon: 'sparkles' },
+  { id: 'lighting', name: 'Lighting', icon: 'lamp' },
+];
 
+const ITEM_ICONS: Record<string, IconName> = {
+  sofa: 'sofa',
+  chair: 'chair',
+  bed: 'bed',
+  sharebed: 'sharebed',
+  table: 'table',
+  bookshelf: 'bookshelf',
+  cabinet: 'cabinet',
+  computer: 'computer',
+};
+
+export default function FurnitureCatalog({ onSelect, onClose }: Props) {
   return (
     <div
       style={{
@@ -39,9 +51,17 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="topbar">
-          <h1>🪑 Furniture</h1>
-          <button className="button secondary small" onClick={onClose}>
-            ✕
+          <h1 className="modal-title">
+            <Icon name="sofa" size={22} />
+            Furniture
+          </h1>
+          <button
+            type="button"
+            className="button secondary small icon-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -49,13 +69,16 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
           Click an item to place it in your home. You can drag to move it, or select it to rotate/delete.
         </p>
 
-        {categories.map((cat) => {
+        {CATEGORIES.map((cat) => {
           const items = FURNITURE_CATALOG.filter((f) => f.category === cat.id);
           if (items.length === 0) return null;
 
           return (
             <div key={cat.id}>
-              <div className="label">{cat.name}</div>
+              <div className="label label-with-icon">
+                <Icon name={cat.icon} size={15} />
+                {cat.name}
+              </div>
               <div
                 style={{
                   display: 'grid',
@@ -66,6 +89,7 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                 {items.map((item) => (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => {
                       onSelect(item);
                       onClose();
@@ -74,7 +98,7 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      gap: '4px',
+                      gap: '8px',
                       padding: '12px 8px',
                       background: '#fff',
                       border: '2px solid var(--border)',
@@ -91,7 +115,9 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                       e.currentTarget.style.transform = 'translateY(0)';
                     }}
                   >
-                    <span style={{ fontSize: '2rem' }}>{item.emoji}</span>
+                    <span className="catalog-tile__mark">
+                      <Icon name={ITEM_ICONS[item.id] ?? 'sofa'} size={22} />
+                    </span>
                     <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{item.name}</span>
                   </button>
                 ))}

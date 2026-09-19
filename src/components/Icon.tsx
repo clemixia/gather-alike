@@ -29,7 +29,20 @@ export type IconName =
   | 'rotate'
   | 'trash'
   | 'plus'
-  | 'slash';
+  | 'slash'
+  | 'close'
+  | 'save'
+  | 'person'
+  | 'personDress'
+  | 'chair'
+  | 'bed'
+  | 'sharebed'
+  | 'table'
+  | 'bookshelf'
+  | 'cabinet'
+  | 'computer'
+  | 'box'
+  | 'lamp';
 
 /** Line art on a 24×24 grid, drawn with the stroke so it inherits `color`. */
 const SHAPES: Record<IconName, ReactNode> = {
@@ -203,6 +216,95 @@ const SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   slash: <path d="M5 19 19 5" />,
+  close: (
+    <>
+      <path d="M6.2 6.2 17.8 17.8" />
+      <path d="M17.8 6.2 6.2 17.8" />
+    </>
+  ),
+  save: (
+    <>
+      <path d="M5 4.8h11L19.2 8v11.2H5Z" />
+      <path d="M8 4.8v4.4h7.2V4.8" />
+      <path d="M8 19.2v-5.6h8v5.6" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="12" cy="7.4" r="3.3" />
+      <path d="M5.4 19.8c.6-4 3.2-6.2 6.6-6.2s6 2.2 6.6 6.2" />
+    </>
+  ),
+  personDress: (
+    <>
+      <circle cx="12" cy="6.4" r="3" />
+      <path d="M12 10 6.2 19.6h11.6Z" />
+    </>
+  ),
+  chair: (
+    <>
+      <path d="M7 5.2v7.6" />
+      <path d="M7 12.6h10.2v3.2H7Z" />
+      <path d="M8.2 15.8v3.6M16 15.8v3.6" />
+    </>
+  ),
+  bed: (
+    <>
+      <path d="M4 15h16" />
+      <path d="M5.2 15V9.4A2.4 2.4 0 0 1 7.6 7h3.4A2.4 2.4 0 0 1 13.4 9.4V15" />
+      <path d="M13.4 15H19v-4.2A2 2 0 0 0 17 8.8h-3.6" />
+      <path d="M5.2 15v4M18.8 15v4" />
+    </>
+  ),
+  sharebed: (
+    <>
+      <path d="M3.6 15h16.8" />
+      <path d="M4.8 15V9.6A2 2 0 0 1 6.8 7.6h2.8A2 2 0 0 1 11.6 9.6V15" />
+      <path d="M12.4 15V9.6A2 2 0 0 1 14.4 7.6h2.8A2 2 0 0 1 19.2 9.6V15" />
+      <path d="M4.8 15v4M19.2 15v4" />
+    </>
+  ),
+  table: (
+    <>
+      <path d="M4.2 10.2h15.6" />
+      <path d="M6.4 10.2v8.2M17.6 10.2v8.2" />
+      <path d="M4.2 10.2 6.4 6.8h11.2l2.2 3.4" />
+    </>
+  ),
+  bookshelf: (
+    <>
+      <rect x="4.6" y="3.8" width="14.8" height="16.4" rx="1.6" />
+      <path d="M4.6 9.4h14.8M4.6 14.8h14.8" />
+      <path d="M7.4 5.6v3.8M10.8 5.6v3.8M7.4 11v3.8" />
+    </>
+  ),
+  cabinet: (
+    <>
+      <rect x="5.2" y="3.8" width="13.6" height="16.4" rx="1.8" />
+      <path d="M5.2 12h13.6" />
+      <path d="M12 7.2v.01M12 16.4v.01" />
+    </>
+  ),
+  computer: (
+    <>
+      <rect x="4.6" y="5" width="14.8" height="10.2" rx="1.8" />
+      <path d="M3.4 18.6h17.2" />
+      <path d="M8.2 18.6 9.4 15.2h5.2l1.2 3.4" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M4 8.6 12 4.8l8 3.8-8 3.8Z" />
+      <path d="M4 8.6v7l8 3.8 8-3.8v-7" />
+      <path d="M12 12.4v7" />
+    </>
+  ),
+  lamp: (
+    <>
+      <path d="M12 14.4v4.2M8.6 18.6h6.8" />
+      <path d="M7.4 8.6 12 4.6l4.6 4v2.6a4.6 4.6 0 1 1-9.2 0Z" />
+    </>
+  ),
 };
 
 interface Props {
