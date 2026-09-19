@@ -25,6 +25,7 @@ import type { FurnitureType } from '../game/furniture';
 import { useSpeakingIndicator } from '../hooks/useSpeakingIndicator';
 import { useMediaSettings } from '../hooks/useMediaSettings';
 import MediaControls from '../components/MediaControls';
+import MiniMap from '../components/MiniMap';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
@@ -484,6 +485,10 @@ export default function HomePage() {
         onToggleMic={() => void handleToggleMic()}
         onToggleCamera={() => void handleToggleCamera()}
       />
+
+      {sceneReady && (
+        <MiniMap getScene={() => gameRef.current?.getScene() ?? null} />
+      )}
 
       {/* Action bar */}
       <ActionBar

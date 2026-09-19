@@ -3,7 +3,9 @@ import type { AvatarConfig } from './types';
 import type { CompassDirection } from './assets';
 
 // Every trimmed sprite (idle + walk) renders at this exact height.
-const AVATAR_HEIGHT = 48;
+// Exported because the sprite is drawn from its feet up, so anything aiming at
+// the middle of the character (the camera) has to lift by half of this.
+export const AVATAR_HEIGHT = 48;
 
 export class AvatarRenderer {
   private scene: Phaser.Scene;
