@@ -58,7 +58,7 @@ export default class MainScene extends Phaser.Scene {
   // Player
   private localAvatar!: AvatarRenderer;
   private localNameText!: Phaser.GameObjects.Text;
-  private localPhysicsBody!: Phaser.GameObjects.Rectangle;
+  private localPhysicsBody!: Phaser.GameObjects.Zone;
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
   private speed = 200;
@@ -188,10 +188,13 @@ export default class MainScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(1000);
 
-    // Physics body (invisible)
-    this.localPhysicsBody = this.add.rectangle(spawnX, spawnY, 20, 20, 0x000000, 0);
+    // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
+    // Object has displayWidth (Shapes don't), which reads as an invisible wall.
+    this.localPhysicsBody = this.add.zone(spawnX, spawnY, 12, 8);
     this.physics.world.enable(this.localPhysicsBody);
-    (this.localPhysicsBody.body as Phaser.Physics.Arcade.Body).setCollideWorldBounds(true);
+    const spawnBody = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    spawnBody.setSize(12, 8);
+    spawnBody.setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
 
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
@@ -407,56 +410,54 @@ export default class MainScene extends Phaser.Scene {
       }
     }
 
-    // ─── Physics bodies = EXACT visual size (no invisible edges!) ───
-    for (const wall of layout.walls) {
-      const isHorizontal = wall.w >= wall.h;
-      const key = isHorizontal ? wallHKey : wallVKey;
-
-      let vw = wall.w;
-      let vh = wall.h;
-      if (this.textures.exists(key)) {
-        const src = this.textures.get(key).source[0];
-        vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
-        vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
-      }
-
-      if (isHorizontal) {
-        // 🧱 Horizontal wall: collision = thin strip at the BASE (bottom 16px)
-        const baseH = 16;
-        const baseY = wall.y + vh / 2 - baseH / 2;
-        this.walls.add(this.add.rectangle(wall.x, baseY, vw, baseH, 0x000000, 0));
-      } else {
-        // 🧱 Vertical post: where it plugs INTO a horizontal band, its collision
-        // starts at that band's BASE level → slide behind walls without catching
-        let postTop = wall.y - vh / 2;
-        const postBottom = wall.y + vh / 2;
-        for (const hw of layout.walls) {
-          if (hw.w < hw.h) continue; // only horizontal bands
-          const hwTop = hw.y - bandVh / 2;
-          const hwBottom = hw.y + bandVh / 2;
-          if (postTop >= hwTop - 1 && postTop <= hwBottom) {
-            postTop = hwBottom - 16; // = top of the band's base strip
-            break;
-          }
-        }
-        const ph = postBottom - postTop;
-        this.walls.add(this.add.rectangle(wall.x, postTop + ph / 2, vw, ph, 0x000000, 0));
-      }
-    }
-
-    // ─── Visual PASS 1: horizontal bands (wall-h) ───
+    // ─── Visuals first so collision can copy the drawn size ───
     for (const wall of layout.walls) {
       if (wall.w < wall.h) continue;
       this.pushWallVisual(wall, wallHKey, layout);
     }
-
-    // ─── Visual PASS 2: vertical posts (wall-v) ───
     for (const wall of layout.walls) {
       if (wall.w >= wall.h) continue;
       this.pushWallVisual(wall, wallVKey, layout);
     }
-
     this.liftPostsOverBands();
+
+    // ─── Physics: horizontal = 16px base strip; vertical = the visible post ───
+    let postIndex = 0;
+    for (const wall of layout.walls) {
+      const isHorizontal = wall.w >= wall.h;
+
+      if (isHorizontal) {
+        const vh = this.textures.exists(wallHKey)
+          ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
+          : wall.h;
+        const baseH = 16;
+        const baseY = wall.y + vh / 2 - baseH / 2;
+        this.addWallCollider(wall.x, baseY, wall.w, baseH);
+        continue;
+      }
+
+      const post = this.wallPosts[postIndex++];
+      if (!post) continue;
+
+      // Pixel width of the drawn column — never the 32px layout slot, and never
+      // a Rectangle's default 64px Arcade body (Shapes have no displayWidth).
+      const vw = this.textures.exists(wallVKey)
+        ? this.textures.get(wallVKey).source[0].width
+        : post.width;
+      let postTop = post.y - post.height / 2;
+      const postBottom = post.y + post.height / 2;
+      for (const hw of layout.walls) {
+        if (hw.w < hw.h) continue;
+        const hwTop = hw.y - bandVh / 2;
+        const hwBottom = hw.y + bandVh / 2;
+        if (postTop >= hwTop - 1 && postTop <= hwBottom) {
+          postTop = hwBottom - 16;
+          break;
+        }
+      }
+      const ph = postBottom - postTop;
+      this.addWallCollider(post.x, postTop + ph / 2, vw, ph);
+    }
   }
 
   private pushWallVisual(
@@ -490,6 +491,31 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.worldWallVisuals.push(visual);
+  }
+
+  /**
+   * Arcade StaticBody is 64×64 unless we pin width/height. Zone has
+   * displayWidth, then setSize + reset so the box matches the visible edge.
+   */
+  private addWallCollider(x: number, y: number, w: number, h: number) {
+    this.addStaticBox(this.walls, x, y, w, h);
+  }
+
+  private addStaticBox(
+    group: Phaser.Physics.Arcade.StaticGroup,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) {
+    const width = Math.max(1, w);
+    const height = Math.max(1, h);
+    const zone = this.add.zone(x, y, width, height);
+    group.add(zone);
+    const body = zone.body as Phaser.Physics.Arcade.StaticBody;
+    body.setSize(width, height);
+    body.reset(x, y);
+    return zone;
   }
 
   /** Keep vertical posts in front of the horizontal bands they plug into. */
@@ -1149,8 +1175,10 @@ export default class MainScene extends Phaser.Scene {
 
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
-      const body = this.add.rectangle(sprite.x, sprite.y, w, h, 0x000000, 0);
-      this.furnitureBodies.add(body);
+      // Collide with the feet strip, same idea as wall bases — walk up to the art.
+      const footH = Math.min(16, Math.max(8, Math.round(h * 0.28)));
+      const footY = sprite.y + h / 2 - footH / 2;
+      const body = this.addStaticBox(this.furnitureBodies, sprite.x, footY, w, footH);
       body.setData('furnitureId', id);
     }
 

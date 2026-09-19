@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AvatarConfig } from '../game/types';
+import Icon from './Icon';
 
 interface Props {
   initial: AvatarConfig;
@@ -10,8 +11,8 @@ interface Props {
 export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
   // 'look' fallback for old saved profiles that don't have it yet
   const [config, setConfig] = useState<AvatarConfig>({
-  ...initial,
-  look: initial.look || 'boy',
+    ...initial,
+    look: initial.look || 'boy',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -56,9 +57,17 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="topbar">
-          <h1>✨ Customize</h1>
-          <button className="button secondary small" onClick={onClose}>
-            ✕
+          <h1 className="modal-title">
+            <Icon name="sparkles" size={22} />
+            Customize
+          </h1>
+          <button
+            type="button"
+            className="button secondary small icon-close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -90,21 +99,31 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
 
         {/* Character look */}
         <OptionGroup label="Character">
-          <PillButton
-            label=" Boy"
-            selected={config.look === 'boy'}
-            onClick={() => update('look', 'boy')}
-          />
-          <PillButton
-            label="👧 Girl"
-            selected={config.look === 'girl'}
-            onClick={() => update('look', 'girl')}
-          />
+          <PillButton selected={config.look === 'boy'} onClick={() => update('look', 'boy')}>
+            <Icon name="person" size={16} />
+            Boy
+          </PillButton>
+          <PillButton selected={config.look === 'girl'} onClick={() => update('look', 'girl')}>
+            <Icon name="personDress" size={16} />
+            Girl
+          </PillButton>
         </OptionGroup>
 
         <div className="stack">
           <button className="button" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : saved ? '✅ Saved!' : '💾 Save'}
+            {saving ? (
+              'Saving…'
+            ) : saved ? (
+              <>
+                <Icon name="check" size={18} strokeWidth={2.4} />
+                Saved!
+              </>
+            ) : (
+              <>
+                <Icon name="save" size={18} />
+                Save
+              </>
+            )}
           </button>
         </div>
       </div>
@@ -112,7 +131,7 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
   );
 }
 
-function OptionGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function OptionGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
       <div className="label">{label}</div>
@@ -122,13 +141,13 @@ function OptionGroup({ label, children }: { label: string; children: React.React
 }
 
 function PillButton({
-  label,
   selected,
   onClick,
+  children,
 }: {
-  label: string;
   selected: boolean;
   onClick: () => void;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -139,10 +158,9 @@ function PillButton({
         background: selected ? 'var(--accent)' : '#fff',
         color: selected ? '#fff' : 'var(--accent-dark)',
         borderColor: selected ? 'var(--accent)' : 'var(--border)',
-        textTransform: 'capitalize',
       }}
     >
-      {label}
+      {children}
     </button>
   );
 }
