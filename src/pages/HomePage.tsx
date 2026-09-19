@@ -26,6 +26,8 @@ import { useSpeakingIndicator } from '../hooks/useSpeakingIndicator';
 import { useMediaSettings } from '../hooks/useMediaSettings';
 import MediaControls from '../components/MediaControls';
 import MiniMap from '../components/MiniMap';
+import Icon from '../components/Icon';
+import '../styles/hud.css';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
@@ -343,9 +345,9 @@ export default function HomePage() {
 
   const statusInfo = partnerOnline
     ? partnerStatus === 'away'
-      ? { label: '🌙 Partner: Away', color: '#d4a017' }
-      : { label: '💕 Partner: Online', color: 'var(--success)' }
-    : { label: '💤 Partner: Offline', color: 'var(--muted)' };
+      ? { label: 'Away', tone: 'is-away' as const }
+      : { label: 'Online', tone: 'is-online' as const }
+    : { label: 'Offline', tone: 'is-offline' as const };
 
   const partnerName =
     partnerProfile?.display_name ??
@@ -358,118 +360,56 @@ export default function HomePage() {
     <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#fff7f8' }}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
-      {/* Top-right controls */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '16px',
-          right: '16px',
-          zIndex: 1000,
-          display: 'flex',
-          gap: '8px',
-        }}
-      >
-        <button
-          className="button secondary small"
-          onClick={() => setShowCustomizer(true)}
-          style={{ background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(8px)' }}
-        >
-          ✨ Customize
+      <div className="hud-couple hud-card">
+        <img
+          className="hud-couple__logo"
+          src="/assets/logo/logo.png"
+          alt=""
+          width={36}
+          height={36}
+        />
+        <div className="hud-couple__meta">
+          <p className="hud-couple__name">{couple.couple_name}</p>
+          <p className="hud-couple__you">{profile?.display_name}</p>
+          <p className={`hud-status ${statusInfo.tone}`}>
+            <span className="hud-status__dot" />
+            Partner {statusInfo.label.toLowerCase()}
+          </p>
+        </div>
+      </div>
+
+      <div className="hud-actions">
+        <button className="hud-pill" type="button" onClick={() => setShowCustomizer(true)}>
+          <Icon name="sparkles" size={16} />
+          Customize
         </button>
-        <button
-          className="button secondary small"
-          onClick={() => void signOut()}
-          style={{ background: 'rgba(255, 255, 255, 0.9)', backdropFilter: 'blur(8px)' }}
-        >
+        <button className="hud-pill" type="button" onClick={() => void signOut()}>
+          <Icon name="logout" size={16} />
           Log out
         </button>
       </div>
 
-      {/* Top-left: couple info + partner status */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '16px',
-          left: '16px',
-          zIndex: 1000,
-          background: 'rgba(255, 255, 255, 0.9)',
-          backdropFilter: 'blur(8px)',
-          padding: '12px 16px',
-          borderRadius: '12px',
-          border: '2px solid var(--border)',
-        }}
-      >
-        <p style={{ margin: 0, fontWeight: 700 }}>🏠 {couple.couple_name}</p>
-        <p style={{ margin: '4px 0 0 0', fontSize: '0.9rem', color: 'var(--muted)' }}>
-          {profile?.display_name}
-        </p>
-        <p style={{ margin: '6px 0 0 0', fontSize: '0.85rem', color: statusInfo.color }}>
-          {statusInfo.label}
-        </p>
+      <div className="hud-room hud-card">
+        <p className="hud-room__kicker">You are in</p>
+        <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
       </div>
 
-      {/* Bottom-left: current room */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '80px',
-          left: '16px',
-          zIndex: 1000,
-          background: 'rgba(255, 255, 255, 0.9)',
-          backdropFilter: 'blur(8px)',
-          padding: '10px 14px',
-          borderRadius: '12px',
-          border: '2px solid var(--border)',
-        }}
-      >
-        <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>You are in</p>
-        <p style={{ margin: '2px 0 0 0', fontWeight: 700, fontSize: '0.95rem' }}>
-          {currentRoom?.name ?? '🏠 Home'}
-        </p>
-      </div>
-
-      {/* Edit mode controls */}
       {editMode && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '80px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 1000,
-            display: 'flex',
-            gap: '8px',
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(12px)',
-            padding: '8px',
-            borderRadius: '999px',
-            border: '2px solid var(--accent)',
-            boxShadow: 'var(--shadow)',
-          }}
-        >
-          <button
-            className="button small"
-            onClick={() => setCatalogOpen(true)}
-            style={{ padding: '8px 14px' }}
-          >
-            🪑 Add Furniture
+        <div className="hud-edit hud-cluster">
+          <button className="hud-pill" type="button" onClick={() => setCatalogOpen(true)}>
+            <Icon name="plus" size={16} />
+            Add furniture
           </button>
 
           {selectedFurnitureId && (
             <>
-              <button
-                className="button secondary small"
-                onClick={handleRotateSelected}
-                style={{ padding: '8px 14px' }}
-              >
-                🔄 Rotate
+              <button className="hud-pill" type="button" onClick={handleRotateSelected}>
+                <Icon name="rotate" size={16} />
+                Rotate
               </button>
-              <button
-                className="button danger small"
-                onClick={handleDeleteSelected}
-                style={{ padding: '8px 14px' }}
-              >
-                🗑️ Delete
+              <button className="hud-pill is-danger" type="button" onClick={handleDeleteSelected}>
+                <Icon name="trash" size={16} />
+                Delete
               </button>
             </>
           )}

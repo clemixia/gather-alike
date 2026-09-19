@@ -1,4 +1,6 @@
 import type { CallState } from '../webrtc/types';
+import Icon from './Icon';
+import '../styles/hud.css';
 
 interface MediaControlsProps {
   supported: boolean;
@@ -19,81 +21,39 @@ export default function MediaControls({
 }: MediaControlsProps) {
   const callLabel =
     callState === 'connected'
-      ? '📞 Call'
+      ? 'In call'
       : callState === 'connecting'
-        ? '📞 Connecting…'
+        ? 'Connecting…'
         : callState === 'starting'
-          ? '📞 Starting…'
+          ? 'Starting…'
           : callState === 'error'
-            ? '⚠️ Call error'
-            : '🎛️ Media settings';
+            ? 'Call error'
+            : 'Media';
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: '16px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 1200,
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        padding: '8px',
-        background: 'rgba(255, 255, 255, 0.95)',
-        backdropFilter: 'blur(12px)',
-        border: '2px solid var(--border)',
-        borderRadius: '999px',
-        boxShadow: 'var(--shadow)',
-      }}
-    >
-      <div
-        style={{
-          fontSize: '0.85rem',
-          fontWeight: 700,
-          color: 'var(--muted)',
-          paddingLeft: '8px',
-        }}
-      >
-        {callLabel}
-      </div>
+    <div className="hud-media hud-cluster" role="toolbar" aria-label="Media">
+      <span className="hud-media__label">{callLabel}</span>
 
       <button
         type="button"
-        title={micEnabled ? 'Microphone is on' : 'Microphone is off'}
+        className={`hud-btn ${micEnabled ? '' : 'is-off'}`}
+        title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+        aria-pressed={micEnabled}
         onClick={onToggleMic}
         disabled={!supported}
-        style={{
-          width: '44px',
-          height: '44px',
-          borderRadius: '50%',
-          border: micEnabled ? '2px solid var(--accent)' : '2px solid var(--border)',
-          background: micEnabled ? '#fff' : '#ffe0e6',
-          fontSize: '1.25rem',
-          cursor: supported ? 'pointer' : 'not-allowed',
-          opacity: supported ? 1 : 0.5,
-        }}
       >
-        {micEnabled ? '🎙️' : '🔇'}
+        <Icon name={micEnabled ? 'mic' : 'micOff'} size={18} />
       </button>
 
       <button
         type="button"
-        title={cameraEnabled ? 'Camera is on' : 'Camera is off'}
+        className={`hud-btn ${cameraEnabled ? '' : 'is-off'}`}
+        title={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+        aria-pressed={cameraEnabled}
         onClick={onToggleCamera}
         disabled={!supported}
-        style={{
-          width: '44px',
-          height: '44px',
-          borderRadius: '50%',
-          border: cameraEnabled ? '2px solid var(--accent)' : '2px solid var(--border)',
-          background: cameraEnabled ? '#fff' : '#ffe0e6',
-          fontSize: '1.25rem',
-          cursor: supported ? 'pointer' : 'not-allowed',
-          opacity: supported ? 1 : 0.5,
-        }}
       >
-        {cameraEnabled ? '🎥' : '🚫'}
+        <Icon name={cameraEnabled ? 'video' : 'videoOff'} size={18} />
       </button>
     </div>
   );

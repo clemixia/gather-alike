@@ -21,7 +21,15 @@ export type IconName =
   | 'key'
   | 'eye'
   | 'eyeOff'
-  | 'alert';
+  | 'alert'
+  | 'mic'
+  | 'micOff'
+  | 'videoOff'
+  | 'logout'
+  | 'rotate'
+  | 'trash'
+  | 'plus'
+  | 'slash';
 
 /** Line art on a 24×24 grid, drawn with the stroke so it inherits `color`. */
 const SHAPES: Record<IconName, ReactNode> = {
@@ -146,6 +154,55 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M12 16.6h.01" />
     </>
   ),
+  mic: (
+    <>
+      <rect x="9" y="3.4" width="6" height="10.2" rx="3" />
+      <path d="M6.4 11.4a5.6 5.6 0 0 0 11.2 0" />
+      <path d="M12 17v3.4M8.6 20.4h6.8" />
+    </>
+  ),
+  micOff: (
+    <>
+      <rect x="9" y="3.4" width="6" height="10.2" rx="3" />
+      <path d="M6.4 11.4a5.6 5.6 0 0 0 11.2 0" />
+      <path d="M12 17v3.4M8.6 20.4h6.8" />
+      <path d="M4.2 4.2 19.8 19.8" />
+    </>
+  ),
+  videoOff: (
+    <>
+      <rect x="2.8" y="6.4" width="12.6" height="11.2" rx="2.6" />
+      <path d="M15.4 10.6 20.8 7.4v9.2l-5.4-3.2Z" />
+      <path d="M4.2 4.2 19.8 19.8" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 4.6H6.4A2.4 2.4 0 0 0 4 7v10a2.4 2.4 0 0 0 2.4 2.4H10" />
+      <path d="M10.4 12h9.2" />
+      <path d="M16.4 8.4 20 12l-3.6 3.6" />
+    </>
+  ),
+  rotate: (
+    <>
+      <path d="M20 7.2V4m0 3.2h-3.2M20 7.2A8.4 8.4 0 0 0 5.4 8.8" />
+      <path d="M4 16.8V20m0-3.2h3.2M4 16.8A8.4 8.4 0 0 0 18.6 15.2" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4.8 7.2h14.4" />
+      <path d="M9.2 7.2V4.8h5.6v2.4" />
+      <path d="M7.2 7.2 8 19.2h8l.8-12" />
+    </>
+  ),
+  plus: (
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>
+  ),
+  slash: <path d="M5 19 19 5" />,
 };
 
 interface Props {
