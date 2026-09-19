@@ -65,7 +65,8 @@ export default class MainScene extends Phaser.Scene {
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
-    private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
+  private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
+  private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private worldRoomLabels: Phaser.GameObjects.Text[] = [];
 
   // Remote players
@@ -259,6 +260,7 @@ export default class MainScene extends Phaser.Scene {
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
     this.wallBases = [];
+    this.wallPosts = [];
     this.worldRoomLabels.forEach((label) => label.destroy());
     this.worldRoomLabels = [];
     if (this.walls) {
@@ -270,9 +272,9 @@ export default class MainScene extends Phaser.Scene {
     const floorKey = `floor-${layout.id}`;
     const wallHKey = `wall-h-${layout.id}`;
     const wallVKey = `wall-v-${layout.id}`;
-        const bandVh = this.textures.exists(wallHKey)
+    const bandVh = this.textures.exists(wallHKey)
       ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
-      : 32; // visual height of every horizontal band (64)
+      : 32;
 
     // 🌳 Lawn around the house → the world never ends in a "void box"
     this.worldLawn = this.add
@@ -333,7 +335,7 @@ export default class MainScene extends Phaser.Scene {
         vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
       }
 
-            if (isHorizontal) {
+      if (isHorizontal) {
         // 🧱 Horizontal wall: collision = thin strip at the BASE (bottom 16px)
         const baseH = 16;
         const baseY = wall.y + vh / 2 - baseH / 2;
@@ -363,20 +365,23 @@ export default class MainScene extends Phaser.Scene {
       this.pushWallVisual(wall, wallHKey, layout);
     }
 
-    // ─── Visual PASS 2: vertical posts (wall-v) ALWAYS ON TOP ───
+    // ─── Visual PASS 2: vertical posts (wall-v) ───
     for (const wall of layout.walls) {
       if (wall.w >= wall.h) continue;
       this.pushWallVisual(wall, wallVKey, layout);
     }
+
+    this.liftPostsOverBands();
   }
 
-    private pushWallVisual(
+  private pushWallVisual(
     wall: { x: number; y: number; w: number; h: number },
     key: string,
     layout: HouseLayout
   ) {
     const isHorizontal = wall.w >= wall.h;
     let visual: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle;
+    let visualHeight = wall.h;
 
     if (this.textures.exists(key)) {
       const tex = this.textures.get(key);
@@ -384,23 +389,37 @@ export default class MainScene extends Phaser.Scene {
       const src = tex.source[0];
       const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
       const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
+      visualHeight = vh;
       visual = this.add.tileSprite(wall.x, wall.y, vw, vh, key);
-      if (isHorizontal) {
-        visual.setDepth(4);
-        this.wallBases.push({ sprite: visual, baseY: wall.y + vh / 2 - 8 });
-      } else {
-        visual.setDepth(8); // posts always on top of bands
-      }
     } else {
       visual = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor);
-      if (isHorizontal) {
-        visual.setDepth(4);
-        this.wallBases.push({ sprite: visual, baseY: wall.y + wall.h / 2 - 8 });
-      } else {
-        visual.setDepth(8);
-      }
     }
+
+    if (isHorizontal) {
+      const baseY = wall.y + visualHeight / 2 - 8;
+      visual.setDepth(baseY);
+      this.wallBases.push({ sprite: visual, baseY });
+    } else {
+      visual.setDepth(wall.y + 0.5);
+      this.wallPosts.push(visual);
+    }
+
     this.worldWallVisuals.push(visual);
+  }
+
+  /** Keep vertical posts in front of the horizontal bands they plug into. */
+  private liftPostsOverBands() {
+    for (const post of this.wallPosts) {
+      const postTop = post.y - post.height / 2;
+      const postBottom = post.y + post.height / 2;
+      let depth = post.depth;
+      for (const band of this.wallBases) {
+        if (postTop <= band.baseY && postBottom >= band.baseY) {
+          depth = Math.max(depth, band.baseY + 0.5);
+        }
+      }
+      post.setDepth(depth);
+    }
   }
 
   private rebuildWorld() {
@@ -556,11 +575,7 @@ export default class MainScene extends Phaser.Scene {
       this.speakingIndicator = null;
     }
 
-        // 🧱 Depth illusion: player NORTH of a wall's base → wall draws IN FRONT (behind-wall peek)
-    for (const entry of this.wallBases) {
-      entry.sprite.setDepth(this.localPhysicsBody.y < entry.baseY ? 7 : 4);
-    }
-
+    this.applyWorldObjectDepths();
 
     // 🎥 Free smooth camera — no mask, whole house visible when zoomed out
     const cam = this.cameras.main;
@@ -743,14 +758,17 @@ export default class MainScene extends Phaser.Scene {
       }
     }
     this.rebuildFurnitureCollision();
+    this.applyWorldObjectDepths();
   }
 
   private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
-    const container = this.add.container(item.x, item.y);
+    const x = Number(item.x);
+    const y = Number(item.y);
+    const container = this.add.container(x, y);
     container.setData('type', item.type);
     container.setData('furnitureId', item.id);
     this.applyFurnitureVisual(container, item);
-    container.setDepth(5);
+    container.setDepth(this.furnitureDepth(container));
     return container;
   }
 
@@ -815,8 +833,9 @@ export default class MainScene extends Phaser.Scene {
 
   private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
     if (this.draggingFurniture?.id === item.id) return;
-    sprite.setPosition(item.x, item.y);
+    sprite.setPosition(Number(item.x), Number(item.y));
     this.applyFurnitureVisual(sprite, item);
+    sprite.setDepth(this.furnitureDepth(sprite));
   }
 
   private selectFurniture(id: string) {
@@ -829,7 +848,7 @@ export default class MainScene extends Phaser.Scene {
       this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
       this.selectionIndicator.setStrokeStyle(2, 0xff8fab);
       this.selectionIndicator.setFillStyle(0x000000, 0);
-      this.selectionIndicator.setDepth(4);
+      this.selectionIndicator.setDepth(this.furnitureDepth(sprite) + 1);
     }
   }
 
@@ -875,7 +894,36 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-    private rebuildFurnitureCollision() {
+  private furnitureDepth(sprite: Phaser.GameObjects.Container): number {
+    const type = sprite.getData('type') as string;
+    const h = (sprite.getData('height') as number) ?? 32;
+    // Sit/lie pieces sort at their center so the character stays visible on top.
+    if (WALK_THROUGH_FURNITURE.has(type)) return sprite.y;
+    return sprite.y + h / 2;
+  }
+
+  private applyWorldObjectDepths() {
+    if (this.localAvatar && this.localPhysicsBody) {
+      this.localAvatar.setDepth(this.localPhysicsBody.y + 0.1);
+    }
+
+    this.remotePlayers.forEach((rp) => {
+      rp.avatar.setDepth(rp.avatar.getContainer().y + 0.1);
+    });
+
+    for (const sprite of this.furnitureSprites.values()) {
+      sprite.setDepth(this.furnitureDepth(sprite));
+    }
+
+    if (this.selectionIndicator && this.selectedFurnitureId) {
+      const selected = this.furnitureSprites.get(this.selectedFurnitureId);
+      if (selected) {
+        this.selectionIndicator.setDepth(this.furnitureDepth(selected) + 1);
+      }
+    }
+  }
+
+  private rebuildFurnitureCollision() {
     if (this.furnitureCollider) {
       this.furnitureCollider.destroy();
     }

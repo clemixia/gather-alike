@@ -3,6 +3,15 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { FurnitureInstance } from '../game/furniture';
 
+function asFurniture(row: FurnitureInstance): FurnitureInstance {
+  return {
+    ...row,
+    x: Number(row.x),
+    y: Number(row.y),
+    rotation: Number(row.rotation) || 0,
+  };
+}
+
 export function useFurniture(houseId: string | null, userId: string | null) {
   const [furniture, setFurniture] = useState<FurnitureInstance[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,7 +35,7 @@ export function useFurniture(houseId: string | null, userId: string | null) {
       if (error) {
         console.error('Failed to load furniture:', error);
       } else {
-        setFurniture(data ?? []);
+        setFurniture((data ?? []).map(asFurniture));
       }
       setLoading(false);
     }
@@ -49,13 +58,13 @@ export function useFurniture(houseId: string | null, userId: string | null) {
         },
         (payload) => {
           if (payload.eventType === 'INSERT') {
-            const newItem = payload.new as FurnitureInstance;
+            const newItem = asFurniture(payload.new as FurnitureInstance);
             setFurniture((prev) => {
               if (prev.some((f) => f.id === newItem.id)) return prev;
               return [...prev, newItem];
             });
           } else if (payload.eventType === 'UPDATE') {
-            const updated = payload.new as FurnitureInstance;
+            const updated = asFurniture(payload.new as FurnitureInstance);
             // Don't update if we're currently dragging this item
             if (draggingRef.current.has(updated.id)) return;
             setFurniture((prev) =>
@@ -104,12 +113,13 @@ export function useFurniture(houseId: string | null, userId: string | null) {
         return null;
       }
 
+      const item = asFurniture(data);
       setFurniture((prev) => {
-        if (prev.some((f) => f.id === data.id)) return prev;
-        return [...prev, data];
+        if (prev.some((f) => f.id === item.id)) return prev;
+        return [...prev, item];
       });
 
-      return data;
+      return item;
     },
     [houseId]
   );
