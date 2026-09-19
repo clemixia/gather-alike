@@ -20,49 +20,64 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(({ sceneConfig 
   useImperativeHandle(ref, () => ({
     getScene: () => {
       if (!gameRef.current) return null;
-      return gameRef.current.scene.getScene('MainScene') as MainScene;
+      const scene = gameRef.current.scene.getScene('MainScene') as MainScene | null;
+      if (!scene?.isReady) return null;
+      return scene;
     },
   }));
 
   useEffect(() => {
-    if (containerRef.current && !gameRef.current) {
-      const game = new Phaser.Game({
-        ...gameConfig,
-        parent: containerRef.current,
-      });
+    const parent = containerRef.current;
+    if (!parent) return;
 
-      game.events.once('ready', () => {
-        console.log('[GameCanvas] game ready, starting MainScene');
-        game.scene.start('MainScene', sceneConfigRef.current);
-      });
+    const game = new Phaser.Game({
+      ...gameConfig,
+      parent,
+    });
 
-      gameRef.current = game;
+    gameRef.current = game;
+
+    const startScene = () => {
+      if (gameRef.current !== game) return;
+
+      if (!game.scene.getScene('MainScene')) {
+        game.scene.add('MainScene', MainScene, true, sceneConfigRef.current);
+        return;
+      }
+
+      game.scene.start('MainScene', sceneConfigRef.current);
+    };
+
+    if (game.isBooted) {
+      startScene();
+    } else {
+      game.events.once('ready', startScene);
     }
 
     return () => {
-      if (gameRef.current) {
-        gameRef.current.destroy(true);
+      game.events.off('ready', startScene);
+      game.destroy(true);
+      if (gameRef.current === game) {
         gameRef.current = null;
       }
     };
   }, []);
 
-  // Push config updates to the scene when they change
   useEffect(() => {
     const scene = gameRef.current?.scene.getScene('MainScene') as MainScene | undefined;
-    if (scene && sceneConfig) {
+    if (scene?.isReady && sceneConfig) {
       scene.updateConfig(sceneConfig);
     }
   }, [sceneConfig]);
 
-    return (
+  return (
     <div
       ref={containerRef}
       id="game-container"
       style={{
         position: 'fixed',
-        inset: 0,   // game fills the ENTIRE window
-        zIndex: 0,  // UI cards float above it
+        inset: 0,
+        zIndex: 0,
       }}
     />
   );

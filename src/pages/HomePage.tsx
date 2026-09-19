@@ -67,8 +67,10 @@ export default function HomePage() {
     session?.user?.id ?? null
   );
 
-  const { furniture, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =
+  const { furniture, loading: furnitureLoading, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =
     useFurniture(couple?.house_id ?? null, session?.user?.id ?? null);
+  const furnitureRef = useRef(furniture);
+  furnitureRef.current = furniture;
 
   const near = useProximity({
     localPositionRef,
@@ -255,7 +257,7 @@ export default function HomePage() {
     );
   }
 
-  if (authLoading || profileLoading || coupleLoading || avatarLoading) {
+  if (authLoading || profileLoading || coupleLoading || avatarLoading || furnitureLoading) {
     return (
       <main className="page">
         <section className="card">
@@ -271,6 +273,7 @@ export default function HomePage() {
 
   const sceneConfig = {
     avatar,
+    furniture,
     onPositionUpdate: (pos: Omit<PlayerPosition, 'userId'>) => {
       localPositionRef.current = {
         x: pos.x,
@@ -284,7 +287,13 @@ export default function HomePage() {
     onRoomChange: (room: Room | null) => {
       setCurrentRoom(room);
     },
-    onReady: () => setSceneReady(true),
+    onReady: () => {
+      setSceneReady(true);
+      const scene = gameRef.current?.getScene();
+      if (scene) {
+        scene.setFurniture(furnitureRef.current);
+      }
+    },
     onFurnitureMove: (id: string, x: number, y: number) => {
       moveFurniture(id, x, y);
     },

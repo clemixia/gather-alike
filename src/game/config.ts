@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import MainScene from './scenes/MainScene';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -12,7 +11,9 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
       debug: false,
     },
   },
-  scene: [MainScene],
+  // MainScene is started once from GameCanvas with React data.
+  // Auto-starting it here raced with that start and dropped furniture on reload.
+  scene: [],
   scale: {
     mode: Phaser.Scale.RESIZE, // canvas = exact window size, no letterbox
     autoCenter: Phaser.Scale.CENTER_BOTH,
