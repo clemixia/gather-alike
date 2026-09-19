@@ -22,9 +22,12 @@ export function useFurniture(houseId: string | null, userId: string | null) {
   useEffect(() => {
     async function load() {
       if (!houseId || !supabase) {
+        setFurniture([]);
         setLoading(false);
         return;
       }
+
+      setLoading(true);
 
       const { data, error } = await supabase
         .from('furniture')

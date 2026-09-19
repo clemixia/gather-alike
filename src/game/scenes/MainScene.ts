@@ -18,10 +18,12 @@ import {
   preloadFurnitureAssets,
   prepareFurnitureTextures,
 } from '../assets';
+import { createOutsideYardTexture, OUTSIDE_DIRT_COLOR, preloadOutsideAssets } from '../outside';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
   layout?: HouseLayout;
+  furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
   onReady?: () => void;
@@ -64,6 +66,7 @@ export default class MainScene extends Phaser.Scene {
   private currentRooms: Room[] = [];
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
+  private worldYard: Phaser.GameObjects.Image | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
@@ -76,12 +79,14 @@ export default class MainScene extends Phaser.Scene {
   private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
   private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
+  private pendingFurniture: FurnitureInstance[] = [];
   private editMode = false;
   private draggingFurniture: { id: string; startX: number; startY: number } | null = null;
   private selectedFurnitureId: string | null = null;
   private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
   private partnerSpeaking = false;
   private speakingIndicator: Phaser.GameObjects.Text | null = null;
+  public isReady = false;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -106,9 +111,10 @@ export default class MainScene extends Phaser.Scene {
     preloadCharacterAssets(this);
     preloadHouseAssets(this);
     preloadFurnitureAssets(this);
+    preloadOutsideAssets(this);
   }
 
-  init(data: MainSceneConfig) {
+  init(data: MainSceneConfig = {}) {
     this.callbacksRef.onPositionUpdate = data.onPositionUpdate;
     this.callbacksRef.onRoomChange = data.onRoomChange;
     this.callbacksRef.onReady = data.onReady;
@@ -116,6 +122,7 @@ export default class MainScene extends Phaser.Scene {
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
     this.currentLayout = data.layout ?? getHouseLayout(null);
     this.currentRooms = this.currentLayout.rooms;
+    this.pendingFurniture = data.furniture ?? [];
   }
 
   public updateConfig(config: MainSceneConfig) {
@@ -138,6 +145,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   create() {
+    this.resetSceneState();
     createCharacterAnimations(this);
     prepareHouseTextures(this);
     prepareFurnitureTextures(this);
@@ -237,11 +245,36 @@ export default class MainScene extends Phaser.Scene {
 
     this.updateRoom();
 
-    // Send initial position AND notify React that scene is ready
-    this.time.delayedCall(400, () => {
-      this.callbacksRef.onReady?.();
-      this.broadcastPosition(true);
-    });
+    if (this.pendingFurniture.length > 0) {
+      this.setFurniture(this.pendingFurniture);
+      this.pendingFurniture = [];
+    }
+
+    this.isReady = true;
+    this.broadcastPosition(true);
+    this.callbacksRef.onReady?.();
+  }
+
+  shutdown() {
+    this.resetSceneState();
+  }
+
+  private resetSceneState() {
+    this.isReady = false;
+    this.furnitureSprites.clear();
+    this.remotePlayers.clear();
+    this.wallBases = [];
+    this.wallPosts = [];
+    this.worldWallVisuals = [];
+    this.worldRoomLabels = [];
+    this.worldFloor = null;
+    this.worldLawn = null;
+    this.worldYard = null;
+    this.draggingFurniture = null;
+    this.selectedFurnitureId = null;
+    this.selectionIndicator = null;
+    this.speakingIndicator = null;
+    this.furnitureCollider = null as unknown as Phaser.Physics.Arcade.Collider;
   }
 
   private buildWorld() {
@@ -256,6 +289,10 @@ export default class MainScene extends Phaser.Scene {
     if (this.worldLawn) {
       this.worldLawn.destroy();
       this.worldLawn = null;
+    }
+    if (this.worldYard) {
+      this.worldYard.destroy();
+      this.worldYard = null;
     }
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
@@ -276,16 +313,21 @@ export default class MainScene extends Phaser.Scene {
       ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
       : 32;
 
-    // 🌳 Lawn around the house → the world never ends in a "void box"
+    // 🌳 Far dirt so zoom-out never hits a void, plus a tiled yard around the house
     this.worldLawn = this.add
       .rectangle(
         layout.width / 2,
         layout.height / 2,
         layout.width + 4000,
         layout.height + 4000,
-        0xbdd89e
+        OUTSIDE_DIRT_COLOR
       )
       .setDepth(-20);
+
+    const yard = createOutsideYardTexture(this, layout.width, layout.height);
+    this.worldYard = this.add
+      .image(layout.width / 2, layout.height / 2, yard.key)
+      .setDepth(-18);
 
     // ─── Floor: inset 16px per side so it never peeks outside the walls ───
     if (this.textures.exists(floorKey)) {
@@ -750,7 +792,8 @@ export default class MainScene extends Phaser.Scene {
     }
     for (const item of items) {
       let sprite = this.furnitureSprites.get(item.id);
-      if (!sprite) {
+      if (!sprite || !sprite.active) {
+        if (sprite) sprite.destroy();
         sprite = this.createFurnitureSprite(item);
         this.furnitureSprites.set(item.id, sprite);
       } else {
