@@ -1,3 +1,6 @@
+import Icon from './Icon';
+import '../styles/hud.css';
+
 interface Props {
   chatOpen: boolean;
   unreadCount: number;
@@ -18,45 +21,29 @@ export default function ActionBar({
   onToggleEdit,
 }: Props) {
   return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '16px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        display: 'flex',
-        gap: '8px',
-        padding: '8px',
-        background: 'rgba(255, 255, 255, 0.95)',
-        backdropFilter: 'blur(12px)',
-        border: '2px solid var(--border)',
-        borderRadius: '999px',
-        boxShadow: 'var(--shadow)',
-        zIndex: 1300,
-      }}
-    >
-      <ActionButton
-        label="💬"
+    <div className="hud-bar hud-cluster" role="toolbar" aria-label="Home actions">
+      <HudIcon
+        name="message"
         title="Chat"
         onClick={onToggleChat}
         active={chatOpen}
         badge={unreadCount > 0 ? unreadCount : undefined}
       />
-      <ActionButton label="👋" title="Wave" onClick={onWave} />
-      <ActionButton label="✨" title="Send emoji" onClick={onOpenEmoji} />
-      <ActionButton label="🪑" title="Edit furniture" onClick={onToggleEdit} active={editMode} />
+      <HudIcon name="hand" title="Wave" onClick={onWave} />
+      <HudIcon name="smile" title="Send a reaction" onClick={onOpenEmoji} />
+      <HudIcon name="sofa" title="Edit furniture" onClick={onToggleEdit} active={editMode} />
     </div>
   );
 }
 
-function ActionButton({
-  label,
+function HudIcon({
+  name,
   title,
   onClick,
   active,
   badge,
 }: {
-  label: string;
+  name: 'message' | 'hand' | 'smile' | 'sofa';
   title: string;
   onClick: () => void;
   active?: boolean;
@@ -66,52 +53,13 @@ function ActionButton({
     <button
       type="button"
       title={title}
+      aria-label={title}
+      aria-pressed={active}
+      className={`hud-btn ${active ? 'is-on' : ''}`}
       onClick={onClick}
-      style={{
-        position: 'relative',
-        width: '44px',
-        height: '44px',
-        borderRadius: '50%',
-        border: 'none',
-        background: active ? 'var(--accent)' : 'transparent',
-        fontSize: '1.3rem',
-        cursor: 'pointer',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transition: 'background 120ms ease',
-      }}
-      onMouseEnter={(e) => {
-        if (!active) e.currentTarget.style.background = '#fff0f4';
-      }}
-      onMouseLeave={(e) => {
-        if (!active) e.currentTarget.style.background = 'transparent';
-      }}
     >
-      {label}
-      {badge !== undefined && (
-        <span
-          style={{
-            position: 'absolute',
-            top: '-2px',
-            right: '-2px',
-            background: 'var(--danger)',
-            color: '#fff',
-            fontSize: '0.7rem',
-            fontWeight: 700,
-            borderRadius: '999px',
-            minWidth: '18px',
-            height: '18px',
-            padding: '0 5px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            border: '2px solid #fff',
-          }}
-        >
-          {badge}
-        </span>
-      )}
+      <Icon name={name} size={18} />
+      {badge !== undefined && <span className="hud-badge">{badge}</span>}
     </button>
   );
 }

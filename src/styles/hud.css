@@ -1,0 +1,280 @@
+/* Compact in-game HUD. Translucent so the house shows through, icons from
+   the landing set, blush accents from the app tokens. */
+
+.hud-shell {
+  pointer-events: none;
+}
+
+.hud-shell > * {
+  pointer-events: auto;
+}
+
+.hud-card,
+.hud-pill,
+.hud-cluster {
+  background: rgba(32, 22, 28, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 24px rgba(32, 22, 28, 0.22);
+}
+
+.hud-card {
+  padding: 10px 12px;
+  border-radius: 16px;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: #fff;
+  cursor: pointer;
+}
+
+.hud-pill:hover {
+  background: rgba(32, 22, 28, 0.7);
+}
+
+.hud-pill:focus-visible,
+.hud-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 143, 171, 0.55);
+}
+
+.hud-cluster {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+}
+
+.hud-btn {
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.hud-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hud-btn.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.hud-btn.is-off {
+  background: rgba(214, 69, 93, 0.35);
+  color: #ffd7de;
+}
+
+.hud-btn.is-danger:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.hud-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.hud-btn .icon {
+  display: block;
+}
+
+.hud-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(32, 22, 28, 0.7);
+}
+
+.hud-couple {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(280px, calc(100vw - 280px));
+}
+
+.hud-couple__logo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.hud-couple__meta {
+  min-width: 0;
+}
+
+.hud-couple__name {
+  font-weight: 800;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-couple__you {
+  margin-top: 1px;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.hud-status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.hud-status.is-online {
+  color: #9be7c0;
+}
+
+.hud-status.is-online .hud-status__dot {
+  background: var(--success);
+}
+
+.hud-status.is-away {
+  color: #f3d38a;
+}
+
+.hud-status.is-away .hud-status__dot {
+  background: #d4a017;
+}
+
+.hud-status.is-offline {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.hud-actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1100;
+  display: flex;
+  gap: 6px;
+}
+
+.hud-media {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+}
+
+.hud-media__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 0 8px 0 10px;
+  white-space: nowrap;
+}
+
+.hud-room {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 1100;
+  max-width: min(220px, calc(100vw - 240px));
+}
+
+.hud-room__kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.hud-room__name {
+  margin-top: 2px;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.hud-edit {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+}
+
+.hud-edit .hud-pill {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+.hud-edit .hud-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hud-edit .hud-pill.is-danger {
+  color: #ffd7de;
+}
+
+.hud-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1300;
+}
+
+@media (max-width: 720px) {
+  .hud-media__label {
+    display: none;
+  }
+
+  .hud-couple {
+    max-width: calc(100vw - 160px);
+  }
+}
