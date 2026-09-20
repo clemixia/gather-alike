@@ -1,0 +1,1200 @@
+import Phaser from 'phaser';
+import { getRoomAtPosition, type Room } from '../world/rooms';
+import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
+import type { AvatarConfig } from '../types';
+import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
+import { DEFAULT_AVATAR } from '../types';
+import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../entities/furniture';
+import { getHouseLayout, findFreeSpot, type HouseLayout } from '../world/layouts';
+import {
+  preloadCharacterAssets,
+  preloadHouseAssets,
+  prepareHouseTextures,
+  createCharacterAnimations,
+  INPUT_TO_COMPASS,
+  WALL_H_TILES,
+  WALL_V_TILES,
+  type CompassDirection,
+  preloadFurnitureAssets,
+  prepareFurnitureTextures,
+} from '../assets/assets';
+import { createOutsideYardTexture, OUTSIDE_DIRT_COLOR, preloadOutsideAssets } from '../world/outside';
+
+export interface MainSceneConfig {
+  avatar?: AvatarConfig;
+  layout?: HouseLayout;
+  furniture?: FurnitureInstance[];
+  onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
+  onRoomChange?: (room: Room | null) => void;
+  onReady?: () => void;
+  onFurnitureMove?: (id: string, x: number, y: number) => void;
+}
+
+interface RemotePlayer {
+  avatar: AvatarRenderer;
+  nameText: Phaser.GameObjects.Text;
+  targetX: number;
+  targetY: number;
+  currentAvatar: AvatarConfig;
+  compass: CompassDirection;
+}
+// 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
+const WALK_THROUGH_FURNITURE = new Set(['chair', 'sofa', 'bed', 'sharebed']);
+
+// 🎥 Camera
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 3;
+const ZOOM_DEFAULT = 2; // close enough that you feel inside the room
+const ZOOM_ENTRY = 0.95; // the whole house, before the arrival zoom-in
+const ZOOM_ENTRY_MS = 1000;
+const ZOOM_STEP = 1.12; // wheel / +- zoom is multiplicative, so it feels even
+const RECENTER_PER_SEC = 4.5; // how quickly a dragged view slides back
+const PAN_MARGIN = 280; // how far past the walls you may drag
+// The avatar is drawn feet-down from its position, so aim the camera at its
+// middle instead — otherwise the body sits above the centre of the screen.
+const FOCUS_LIFT = AVATAR_HEIGHT / 2;
+
+export default class MainScene extends Phaser.Scene {
+  // Player
+  private localAvatar!: AvatarRenderer;
+  private localNameText!: Phaser.GameObjects.Text;
+  private localPhysicsBody!: Phaser.GameObjects.Zone;
+  private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
+  private currentDirection: PlayerPosition['direction'] = 'idle';
+  private speed = 200;
+  /** Last axis the player committed to, so two keys never produce a diagonal. */
+  private moveAxis: 'x' | 'y' = 'x';
+
+  // Input
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasd!: {
+    W: Phaser.Input.Keyboard.Key;
+    A: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
+    D: Phaser.Input.Keyboard.Key;
+  };
+
+  // World
+  private walls!: Phaser.Physics.Arcade.StaticGroup;
+  private currentRoom: Room | null = null;
+  private currentLayout: HouseLayout | null = null;
+  private currentRooms: Room[] = [];
+  private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
+  private worldLawn: Phaser.GameObjects.Rectangle | null = null;
+  private worldYard: Phaser.GameObjects.Image | null = null;
+  private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
+  private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
+  private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
+  private worldRoomLabels: Phaser.GameObjects.Text[] = [];
+
+  // Remote players
+  private remotePlayers = new Map<string, RemotePlayer>();
+
+  // Furniture
+  private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
+  private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
+  private furnitureCollider!: Phaser.Physics.Arcade.Collider;
+  private pendingFurniture: FurnitureInstance[] = [];
+  private editMode = false;
+  private draggingFurniture: { id: string; startX: number; startY: number } | null = null;
+  private selectedFurnitureId: string | null = null;
+  private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
+  private partnerSpeaking = false;
+  private speakingIndicator: Phaser.GameObjects.Text | null = null;
+  public isReady = false;
+
+  // Camera — how far the view is dragged away from the character, in world px
+  private panOffset = { x: 0, y: 0 };
+  private panning = false;
+  private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
+  private playerIsMoving = false;
+
+  // Broadcast throttling
+  private lastBroadcastTime = 0;
+  private lastBroadcastX = 0;
+  private lastBroadcastY = 0;
+  private broadcastInterval = 100;
+  private minMovement = 2;
+
+  // Callbacks
+  private callbacksRef: {
+    onPositionUpdate?: MainSceneConfig['onPositionUpdate'];
+    onRoomChange?: MainSceneConfig['onRoomChange'];
+    onReady?: MainSceneConfig['onReady'];
+    onFurnitureMove?: MainSceneConfig['onFurnitureMove'];
+  } = {};
+
+  constructor() {
+    super({ key: 'MainScene' });
+  }
+
+  preload() {
+    preloadCharacterAssets(this);
+    preloadHouseAssets(this);
+    preloadFurnitureAssets(this);
+    preloadOutsideAssets(this);
+  }
+
+  init(data: MainSceneConfig = {}) {
+    this.callbacksRef.onPositionUpdate = data.onPositionUpdate;
+    this.callbacksRef.onRoomChange = data.onRoomChange;
+    this.callbacksRef.onReady = data.onReady;
+    this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
+    this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
+    this.currentLayout = data.layout ?? getHouseLayout(null);
+    this.currentRooms = this.currentLayout.rooms;
+    this.pendingFurniture = data.furniture ?? [];
+  }
+
+  public updateConfig(config: MainSceneConfig) {
+    this.callbacksRef.onPositionUpdate = config.onPositionUpdate;
+    this.callbacksRef.onRoomChange = config.onRoomChange;
+    this.callbacksRef.onReady = config.onReady;
+    this.callbacksRef.onFurnitureMove = config.onFurnitureMove;
+    if (config.avatar) {
+      this.localAvatarConfig = config.avatar;
+      if (this.localAvatar) {
+        this.localAvatar.update(config.avatar);
+        this.localNameText.setText(config.avatar.name);
+      }
+    }
+    if (config.layout && config.layout.id !== this.currentLayout?.id) {
+      this.currentLayout = config.layout;
+      this.currentRooms = config.layout.rooms;
+      this.rebuildWorld();
+    }
+  }
+
+  create() {
+    this.resetSceneState();
+    createCharacterAnimations(this);
+    prepareHouseTextures(this);
+    prepareFurnitureTextures(this);
+
+    this.buildWorld();
+
+    const spawnX = this.currentLayout?.spawn.x ?? 400;
+    const spawnY = this.currentLayout?.spawn.y ?? 300;
+
+    // Local player avatar (depth 6 = always on top of furniture)
+    this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
+    this.localAvatar.setDepth(6);
+    this.localNameText = this.add
+      .text(spawnX, spawnY - 54, this.localAvatarConfig.name, {
+        fontSize: '12px',
+        color: '#5b4650',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(1000);
+
+    // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
+    // Object has displayWidth (Shapes don't), which reads as an invisible wall.
+    this.localPhysicsBody = this.add.zone(spawnX, spawnY, 12, 8);
+    this.physics.world.enable(this.localPhysicsBody);
+    const spawnBody = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    spawnBody.setSize(12, 8);
+    spawnBody.setCollideWorldBounds(true);
+    this.physics.add.collider(this.localPhysicsBody, this.walls);
+
+    // Camera: physics bounds only — NO camera mask (free follow happens in update)
+    this.applyWorldBounds();
+    this.setupCamera();
+
+    // 🔍 Zoom: mouse wheel OR + / - keys
+    this.input.on(
+      'wheel',
+      (
+        _pointer: Phaser.Input.Pointer,
+        _objects: unknown[],
+        _deltaX: number,
+        deltaY: number
+      ) => {
+        this.nudgeZoom(deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+      }
+    );
+    this.input.keyboard?.on('keydown-EQUAL', () => this.nudgeZoom(ZOOM_STEP));
+    this.input.keyboard?.on('keydown-MINUS', () => this.nudgeZoom(1 / ZOOM_STEP));
+
+    // Input
+    if (this.input.keyboard) {
+      this.cursors = this.input.keyboard.createCursorKeys();
+      this.wasd = this.input.keyboard.addKeys({
+        W: Phaser.Input.Keyboard.KeyCodes.W,
+        A: Phaser.Input.Keyboard.KeyCodes.A,
+        S: Phaser.Input.Keyboard.KeyCodes.S,
+        D: Phaser.Input.Keyboard.KeyCodes.D,
+      }) as any;
+    }
+
+    // Furniture drag handlers (scene-level)
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const first = this.furnitureSprites.values().next().value;
+      console.log(
+        '🖱️ pointerdown world:', Math.round(pointer.worldX), Math.round(pointer.worldY),
+        '| editMode:', this.editMode,
+        '| furniture:', this.furnitureSprites.size,
+        first ? `| first item at ${Math.round(first.x)},${Math.round(first.y)} size ${first.getData('width')}x${first.getData('height')}` : ''
+      );
+      if (!this.editMode) return;
+      const hitId = this.findFurnitureAt(pointer.worldX, pointer.worldY);
+      if (hitId) {
+        this.selectFurniture(hitId);
+        const sprite = this.furnitureSprites.get(hitId);
+        if (sprite) {
+          this.draggingFurniture = {
+            id: hitId,
+            startX: pointer.worldX - sprite.x,
+            startY: pointer.worldY - sprite.y,
+          };
+        }
+      } else {
+        this.clearSelection();
+      }
+    });
+
+    this.input.on('pointerup', () => {
+      if (this.draggingFurniture) {
+        const sprite = this.furnitureSprites.get(this.draggingFurniture.id);
+        if (sprite) {
+          const spot = this.resolveFurnitureDrop(sprite, sprite.x, sprite.y);
+          sprite.setPosition(spot.x, spot.y);
+          if (this.selectionIndicator) {
+            this.selectionIndicator.setPosition(spot.x, spot.y);
+          }
+          this.callbacksRef.onFurnitureMove?.(this.draggingFurniture.id, spot.x, spot.y);
+        }
+        this.draggingFurniture = null;
+        this.rebuildFurnitureCollision();
+      }
+    });
+
+    // 🖐️ Drag the room to look around. Registered after the furniture handlers
+    // above, so a press that grabbed furniture never also pans the camera.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.draggingFurniture) return;
+      this.panning = true;
+      this.panStart = {
+        pointerX: pointer.x,
+        pointerY: pointer.y,
+        offsetX: this.panOffset.x,
+        offsetY: this.panOffset.y,
+      };
+      this.input.setDefaultCursor('grabbing');
+    });
+
+    this.input.on('pointerup', () => this.endPan());
+
+    this.updateRoom();
+
+    if (this.pendingFurniture.length > 0) {
+      this.setFurniture(this.pendingFurniture);
+      this.pendingFurniture = [];
+    }
+
+    this.isReady = true;
+    this.broadcastPosition(true);
+    this.callbacksRef.onReady?.();
+  }
+
+  shutdown() {
+    this.resetSceneState();
+  }
+
+  private resetSceneState() {
+    this.isReady = false;
+    this.panOffset = { x: 0, y: 0 };
+    this.panning = false;
+    this.playerIsMoving = false;
+    this.moveAxis = 'x';
+    this.furnitureSprites.clear();
+    this.remotePlayers.clear();
+    this.wallBases = [];
+    this.wallPosts = [];
+    this.worldWallVisuals = [];
+    this.worldRoomLabels = [];
+    this.worldFloor = null;
+    this.worldLawn = null;
+    this.worldYard = null;
+    this.draggingFurniture = null;
+    this.selectedFurnitureId = null;
+    this.selectionIndicator = null;
+    this.speakingIndicator = null;
+    this.furnitureCollider = null as unknown as Phaser.Physics.Arcade.Collider;
+  }
+
+  private buildWorld() {
+    const layout = this.currentLayout;
+    if (!layout) return;
+
+    // Clear previous visuals
+    if (this.worldFloor) {
+      this.worldFloor.destroy();
+      this.worldFloor = null;
+    }
+    if (this.worldLawn) {
+      this.worldLawn.destroy();
+      this.worldLawn = null;
+    }
+    if (this.worldYard) {
+      this.worldYard.destroy();
+      this.worldYard = null;
+    }
+    this.worldWallVisuals.forEach((v) => v.destroy());
+    this.worldWallVisuals = [];
+    this.wallBases = [];
+    this.wallPosts = [];
+    this.worldRoomLabels.forEach((label) => label.destroy());
+    this.worldRoomLabels = [];
+    if (this.walls) {
+      this.walls.clear(true, true);
+    } else {
+      this.walls = this.physics.add.staticGroup();
+    }
+
+    const floorKey = `floor-${layout.id}`;
+    const wallHKey = `wall-h-${layout.id}`;
+    const wallVKey = `wall-v-${layout.id}`;
+    const bandVh = this.textures.exists(wallHKey)
+      ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
+      : 32;
+
+    // 🌳 Far dirt so zoom-out never hits a void, plus a tiled yard around the house
+    this.worldLawn = this.add
+      .rectangle(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width + 4000,
+        layout.height + 4000,
+        OUTSIDE_DIRT_COLOR
+      )
+      .setDepth(-20);
+
+    const yard = createOutsideYardTexture(this, layout.width, layout.height);
+    this.worldYard = this.add
+      .image(layout.width / 2, layout.height / 2, yard.key)
+      .setDepth(-18);
+
+    // ─── Floor: inset 16px per side so it never peeks outside the walls ───
+    if (this.textures.exists(floorKey)) {
+      this.textures.get(floorKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      this.worldFloor = this.add.tileSprite(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width - 32,
+        layout.height - 32,
+        floorKey
+      );
+    } else {
+      this.worldFloor = this.add.rectangle(
+        layout.width / 2,
+        layout.height / 2,
+        layout.width - 32,
+        layout.height - 32,
+        layout.floorColor
+      );
+    }
+    this.worldFloor.setDepth(-10);
+
+    // ─── Room emoji labels ───
+    for (const room of layout.rooms) {
+      if (room.emoji) {
+        const cx = room.bounds.x + room.bounds.width / 2;
+        const cy = room.bounds.y + room.bounds.height / 2;
+        const label = this.add
+          .text(cx, cy, room.emoji, { fontSize: '32px' })
+          .setOrigin(0.5)
+          .setAlpha(0.4)
+          .setDepth(-5);
+        this.worldRoomLabels.push(label);
+      }
+    }
+
+    // ─── Visuals first so collision can copy the drawn size ───
+    for (const wall of layout.walls) {
+      if (wall.w < wall.h) continue;
+      this.pushWallVisual(wall, wallHKey, layout);
+    }
+    for (const wall of layout.walls) {
+      if (wall.w >= wall.h) continue;
+      this.pushWallVisual(wall, wallVKey, layout);
+    }
+    this.liftPostsOverBands();
+
+    // ─── Physics: horizontal = 16px base strip; vertical = the visible post ───
+    let postIndex = 0;
+    for (const wall of layout.walls) {
+      const isHorizontal = wall.w >= wall.h;
+
+      if (isHorizontal) {
+        const vh = this.textures.exists(wallHKey)
+          ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
+          : wall.h;
+        const baseH = 16;
+        const baseY = wall.y + vh / 2 - baseH / 2;
+        this.addWallCollider(wall.x, baseY, wall.w, baseH);
+        continue;
+      }
+
+      const post = this.wallPosts[postIndex++];
+      if (!post) continue;
+
+      // Pixel width of the drawn column — never the 32px layout slot, and never
+      // a Rectangle's default 64px Arcade body (Shapes have no displayWidth).
+      const vw = this.textures.exists(wallVKey)
+        ? this.textures.get(wallVKey).source[0].width
+        : post.width;
+      let postTop = post.y - post.height / 2;
+      const postBottom = post.y + post.height / 2;
+      for (const hw of layout.walls) {
+        if (hw.w < hw.h) continue;
+        const hwTop = hw.y - bandVh / 2;
+        const hwBottom = hw.y + bandVh / 2;
+        if (postTop >= hwTop - 1 && postTop <= hwBottom) {
+          postTop = hwBottom - 16;
+          break;
+        }
+      }
+      const ph = postBottom - postTop;
+      this.addWallCollider(post.x, postTop + ph / 2, vw, ph);
+    }
+  }
+
+  private pushWallVisual(
+    wall: { x: number; y: number; w: number; h: number },
+    key: string,
+    layout: HouseLayout
+  ) {
+    const isHorizontal = wall.w >= wall.h;
+    let visual: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle;
+    let visualHeight = wall.h;
+
+    if (this.textures.exists(key)) {
+      const tex = this.textures.get(key);
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const src = tex.source[0];
+      const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
+      const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
+      visualHeight = vh;
+      visual = this.add.tileSprite(wall.x, wall.y, vw, vh, key);
+    } else {
+      visual = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor);
+    }
+
+    if (isHorizontal) {
+      const baseY = wall.y + visualHeight / 2 - 8;
+      visual.setDepth(baseY);
+      this.wallBases.push({ sprite: visual, baseY });
+    } else {
+      visual.setDepth(wall.y + 0.5);
+      this.wallPosts.push(visual);
+    }
+
+    this.worldWallVisuals.push(visual);
+  }
+
+  /**
+   * Arcade StaticBody is 64×64 unless we pin width/height. Zone has
+   * displayWidth, then setSize + reset so the box matches the visible edge.
+   */
+  private addWallCollider(x: number, y: number, w: number, h: number) {
+    this.addStaticBox(this.walls, x, y, w, h);
+  }
+
+  private addStaticBox(
+    group: Phaser.Physics.Arcade.StaticGroup,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) {
+    const width = Math.max(1, w);
+    const height = Math.max(1, h);
+    const zone = this.add.zone(x, y, width, height);
+    group.add(zone);
+    const body = zone.body as Phaser.Physics.Arcade.StaticBody;
+    body.setSize(width, height);
+    body.reset(x, y);
+    return zone;
+  }
+
+  /** Keep vertical posts in front of the horizontal bands they plug into. */
+  private liftPostsOverBands() {
+    for (const post of this.wallPosts) {
+      const postTop = post.y - post.height / 2;
+      const postBottom = post.y + post.height / 2;
+      let depth = post.depth;
+      for (const band of this.wallBases) {
+        if (postTop <= band.baseY && postBottom >= band.baseY) {
+          depth = Math.max(depth, band.baseY + 0.5);
+        }
+      }
+      post.setDepth(depth);
+    }
+  }
+
+  private rebuildWorld() {
+    this.buildWorld();
+    this.applyWorldBounds();
+    if (this.localPhysicsBody && this.currentLayout) {
+      const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, 30, this.currentLayout.width - 30);
+      const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, this.currentLayout.height - 30);
+      this.localPhysicsBody.setPosition(clampedX, clampedY);
+    }
+    this.rebuildFurnitureCollision();
+  }
+
+  private applyWorldBounds() {
+    const layout = this.currentLayout;
+    if (!layout) return;
+    // Physics bounds ONLY (keeps the player inside the house).
+    // No camera bounds → no more "mask box" clipping!
+    this.physics.world.setBounds(0, 0, layout.width, layout.height);
+  }
+
+  /** Arrival shot: open on the whole house, then settle in on the character. */
+  private setupCamera() {
+    const cam = this.cameras.main;
+
+    // Engine-level follow rather than our own scroll maths. Phaser recomputes
+    // this in the camera's preRender from the camera's CURRENT size, so the
+    // canvas resize that lands right after boot can't strand the view
+    // off-centre. Lerp 1 means dead-centre with no trailing.
+    // Phaser aims at (target - followOffset), hence the positive lift.
+    cam.startFollow(this.localPhysicsBody, false, 1, 1, 0, FOCUS_LIFT);
+
+    cam.setZoom(ZOOM_ENTRY);
+    cam.zoomTo(ZOOM_DEFAULT, ZOOM_ENTRY_MS, 'Sine.easeInOut');
+    cam.fadeIn(320, 255, 247, 248); // same blush as the page background
+    this.input.setDefaultCursor('grab');
+  }
+
+  private nudgeZoom(factor: number) {
+    const cam = this.cameras.main;
+    cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX));
+  }
+
+  private endPan() {
+    if (!this.panning) return;
+    this.panning = false;
+    this.input.setDefaultCursor('grab');
+  }
+
+  /** Snapshot for the HUD mini map. Positions are in world pixels. */
+  public getMinimapSnapshot(): {
+    you: { x: number; y: number };
+    others: { x: number; y: number }[];
+    view: { x: number; y: number; width: number; height: number };
+  } | null {
+    if (!this.isReady || !this.localPhysicsBody) return null;
+
+    const others: { x: number; y: number }[] = [];
+    this.remotePlayers.forEach((rp) => {
+      const container = rp.avatar.getContainer();
+      others.push({ x: container.x, y: container.y });
+    });
+
+    const view = this.cameras.main.worldView;
+    return {
+      you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
+      others,
+      view: { x: view.x, y: view.y, width: view.width, height: view.height },
+    };
+  }
+
+  /** Shift the follow so the camera looks at a world point (mini-map click). */
+  public lookAt(worldX: number, worldY: number) {
+    if (!this.localPhysicsBody) return;
+    this.panOffset.x = worldX - this.localPhysicsBody.x;
+    this.panOffset.y = worldY - this.localPhysicsBody.y;
+    this.clampPanOffset();
+    this.cameras.main.setFollowOffset(-this.panOffset.x, FOCUS_LIFT - this.panOffset.y);
+  }
+
+  /** Keeps the view centre within the house plus a margin of yard. */
+  private clampPanOffset() {
+    const layout = this.currentLayout;
+    if (!layout) return;
+    const { x, y } = this.localPhysicsBody;
+    this.panOffset.x = Phaser.Math.Clamp(
+      this.panOffset.x,
+      -PAN_MARGIN - x,
+      layout.width + PAN_MARGIN - x
+    );
+    this.panOffset.y = Phaser.Math.Clamp(
+      this.panOffset.y,
+      -PAN_MARGIN - y,
+      layout.height + PAN_MARGIN - y
+    );
+  }
+
+  private justPressedX(): boolean {
+    return (
+      Phaser.Input.Keyboard.JustDown(this.wasd.A) ||
+      Phaser.Input.Keyboard.JustDown(this.wasd.D) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.left) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.right)
+    );
+  }
+
+  private justPressedY(): boolean {
+    return (
+      Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
+      Phaser.Input.Keyboard.JustDown(this.wasd.S) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+      Phaser.Input.Keyboard.JustDown(this.cursors.down)
+    );
+  }
+
+  private updateCamera(delta: number) {
+    const cam = this.cameras.main;
+    const dt = delta / 1000;
+
+    if (this.panning) {
+      const pointer = this.input.activePointer;
+      if (pointer.isDown) {
+        // Drag the world with the cursor: 1:1 in world units at any zoom.
+        this.panOffset.x = this.panStart.offsetX - (pointer.x - this.panStart.pointerX) / cam.zoom;
+        this.panOffset.y = this.panStart.offsetY - (pointer.y - this.panStart.pointerY) / cam.zoom;
+        this.clampPanOffset();
+      } else {
+        // Released outside the canvas, so no pointerup arrived.
+        this.endPan();
+      }
+    } else if (this.playerIsMoving && (this.panOffset.x !== 0 || this.panOffset.y !== 0)) {
+      // Walking pulls the view back until the character is centred again.
+      const k = Math.min(1, dt * RECENTER_PER_SEC);
+      this.panOffset.x -= this.panOffset.x * k;
+      this.panOffset.y -= this.panOffset.y * k;
+      if (Math.hypot(this.panOffset.x, this.panOffset.y) < 0.5) {
+        this.panOffset.x = 0;
+        this.panOffset.y = 0;
+      }
+    }
+
+    // The follow set up in setupCamera() does the centring; a drag just shifts
+    // where it aims. Offset is subtracted by Phaser, so these signs are flipped.
+    cam.setFollowOffset(-this.panOffset.x, FOCUS_LIFT - this.panOffset.y);
+  }
+
+  private resolveFurnitureDrop(
+    sprite: Phaser.GameObjects.Container,
+    x: number,
+    y: number
+  ): { x: number; y: number } {
+    if (!this.currentLayout) return { x, y };
+    const w = (sprite.getData('width') as number) ?? 32;
+    const h = (sprite.getData('height') as number) ?? 32;
+    return findFreeSpot(this.currentLayout, x, y, w, h);
+  }
+
+  update(_time: number, delta: number) {
+    const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    body.setVelocity(0);
+
+    let vx = 0;
+    let vy = 0;
+    const left = this.cursors.left?.isDown || this.wasd.A.isDown;
+    const right = this.cursors.right?.isDown || this.wasd.D.isDown;
+    const up = this.cursors.up?.isDown || this.wasd.W.isDown;
+    const down = this.cursors.down?.isDown || this.wasd.S.isDown;
+
+    const wantX = left !== right;
+    const wantY = up !== down;
+
+    // Newest key wins. Holding two directions at once stays on one axis.
+    if (this.justPressedX()) this.moveAxis = 'x';
+    else if (this.justPressedY()) this.moveAxis = 'y';
+    else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
+
+    if (wantX && (this.moveAxis === 'x' || !wantY)) {
+      vx = left ? -this.speed : this.speed;
+      this.currentDirection = left ? 'left' : 'right';
+    } else if (wantY) {
+      vy = up ? -this.speed : this.speed;
+      this.currentDirection = up ? 'up' : 'down';
+    } else {
+      this.currentDirection = 'idle';
+    }
+
+    const hasMoveInput = vx !== 0 || vy !== 0;
+
+    const ease = Math.min(1, (delta / 1000) * 14);
+    if (vx !== 0) {
+      body.setVelocity(Phaser.Math.Linear(body.velocity.x, vx, ease), 0);
+    } else if (vy !== 0) {
+      body.setVelocity(0, Phaser.Math.Linear(body.velocity.y, vy, ease));
+    } else {
+      body.setVelocity(
+        Phaser.Math.Linear(body.velocity.x, 0, ease),
+        Phaser.Math.Linear(body.velocity.y, 0, ease)
+      );
+    }
+
+    // Derive direction from ACTUAL velocity
+    const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    this.playerIsMoving = hasMoveInput || speed > 12;
+    if (speed > 12) {
+      if (Math.abs(body.velocity.x) > Math.abs(body.velocity.y)) {
+        this.currentDirection = body.velocity.x < 0 ? 'left' : 'right';
+      } else {
+        this.currentDirection = body.velocity.y < 0 ? 'up' : 'down';
+      }
+    } else if (speed < 2) {
+      this.currentDirection = 'idle';
+    }
+
+    // 🎬 Trigger local animations
+    this.localAvatar.updateState(
+      this.currentDirection === 'idle' ? 'idle' : INPUT_TO_COMPASS[this.currentDirection],
+      speed > 8
+    );
+
+    // Sync avatar position with physics body
+    this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
+    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - 54);
+
+    // Throttled broadcast
+    const now = _time;
+    const dx = this.localPhysicsBody.x - this.lastBroadcastX;
+    const dy = this.localPhysicsBody.y - this.lastBroadcastY;
+    const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
+    if (now - this.lastBroadcastTime > this.broadcastInterval && moved) {
+      this.broadcastPosition(false);
+    }
+
+    // Handle furniture dragging
+    if (this.draggingFurniture) {
+      const sprite = this.furnitureSprites.get(this.draggingFurniture.id);
+      if (sprite && this.input.activePointer.isDown) {
+        const newX = this.input.activePointer.worldX - this.draggingFurniture.startX;
+        const newY = this.input.activePointer.worldY - this.draggingFurniture.startY;
+        sprite.setPosition(newX, newY);
+        if (this.selectionIndicator) {
+          this.selectionIndicator.setPosition(newX, newY);
+        }
+      } else if (!this.input.activePointer.isDown) {
+        if (sprite) {
+          const spot = this.resolveFurnitureDrop(sprite, sprite.x, sprite.y);
+          sprite.setPosition(spot.x, spot.y);
+          if (this.selectionIndicator) {
+            this.selectionIndicator.setPosition(spot.x, spot.y);
+          }
+          this.callbacksRef.onFurnitureMove?.(this.draggingFurniture.id, spot.x, spot.y);
+        }
+        this.draggingFurniture = null;
+        this.rebuildFurnitureCollision();
+      }
+    }
+
+    this.updateRoom();
+
+    // Interpolate remote players
+    this.remotePlayers.forEach((rp) => {
+      const lerpFactor = Math.min(1, (delta / 100) * 0.6);
+      const newX = rp.avatar.getContainer().x + (rp.targetX - rp.avatar.getContainer().x) * lerpFactor;
+      const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
+      rp.avatar.setPosition(newX, newY);
+      rp.nameText?.setPosition(newX, newY - 28);
+      const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
+      rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
+    });
+
+    // Speaking indicator above partner avatar
+    const firstRemote = this.remotePlayers.values().next().value;
+    if (this.partnerSpeaking && firstRemote) {
+      if (!this.speakingIndicator) {
+        this.speakingIndicator = this.add
+          .text(0, 0, '🔊', { fontSize: '18px' })
+          .setOrigin(0.5)
+          .setDepth(1000);
+      }
+      const indicatorX = firstRemote.avatar.getContainer().x + 18;
+      const indicatorY = firstRemote.avatar.getContainer().y - 34;
+      const pulse = 1 + Math.sin(_time / 120) * 0.18;
+      this.speakingIndicator.setPosition(indicatorX, indicatorY);
+      this.speakingIndicator.setScale(pulse);
+    } else if (this.speakingIndicator) {
+      this.speakingIndicator.destroy();
+      this.speakingIndicator = null;
+    }
+
+    this.applyWorldObjectDepths();
+
+    // 🎥 Centred on the character, draggable, no mask
+    this.updateCamera(delta);
+  }
+
+  private broadcastPosition(_force: boolean) {
+    this.lastBroadcastTime = this.time.now;
+    this.lastBroadcastX = this.localPhysicsBody.x;
+    this.lastBroadcastY = this.localPhysicsBody.y;
+    const payload = {
+      x: this.localPhysicsBody.x,
+      y: this.localPhysicsBody.y,
+      room: this.currentRoom?.id ?? null,
+      direction: this.currentDirection,
+      avatar: this.localAvatarConfig,
+    };
+    this.callbacksRef.onPositionUpdate?.(payload);
+  }
+
+  private updateRoom() {
+    const room = getRoomAtPosition(this.localPhysicsBody.x, this.localPhysicsBody.y, this.currentRooms);
+    if (room?.id !== this.currentRoom?.id) {
+      this.currentRoom = room;
+      this.callbacksRef.onRoomChange?.(room);
+    }
+  }
+
+  // ─── Remote Players ───
+  public setRemotePlayer(userId: string, pos: PlayerPosition) {
+    let rp = this.remotePlayers.get(userId);
+    if (!rp) {
+      const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
+      avatar.setDepth(6);
+      const nameText = this.add
+        .text(pos.x, pos.y - 28, pos.avatar?.name ?? '💕', {
+          fontSize: '12px',
+          color: '#5b4650',
+          fontStyle: 'bold',
+        })
+        .setOrigin(0.5)
+        .setDepth(1000);
+      rp = {
+        avatar,
+        nameText,
+        targetX: pos.x,
+        targetY: pos.y,
+        currentAvatar: pos.avatar ?? DEFAULT_AVATAR,
+        compass: pos.direction === 'idle' ? 'south' : INPUT_TO_COMPASS[pos.direction],
+      };
+      this.remotePlayers.set(userId, rp);
+    } else {
+      rp.targetX = pos.x;
+      rp.targetY = pos.y;
+      if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];
+      if (pos.avatar && !avatarsEqual(pos.avatar, rp.currentAvatar)) {
+        rp.avatar.update(pos.avatar);
+        rp.currentAvatar = pos.avatar;
+        rp.nameText.setText(pos.avatar.name ?? '💕');
+      }
+    }
+  }
+
+  public removeRemotePlayer(userId: string) {
+    const rp = this.remotePlayers.get(userId);
+    if (rp) {
+      rp.avatar.destroy();
+      rp.nameText.destroy();
+      this.remotePlayers.delete(userId);
+    }
+    if (this.remotePlayers.size === 0 && this.speakingIndicator) {
+      this.speakingIndicator.destroy();
+      this.speakingIndicator = null;
+    }
+  }
+
+  public clearRemotePlayers() {
+    this.remotePlayers.forEach((rp) => {
+      rp.avatar.destroy();
+      rp.nameText.destroy();
+    });
+    this.remotePlayers.clear();
+    if (this.speakingIndicator) {
+      this.speakingIndicator.destroy();
+      this.speakingIndicator = null;
+    }
+  }
+
+  // ─── Local Avatar ───
+  public updateLocalAvatar(config: AvatarConfig) {
+    this.localAvatarConfig = config;
+    if (this.localAvatar) {
+      this.localAvatar.update(config);
+      this.localNameText.setText(config.name);
+    }
+  }
+
+  // ─── Floating Emoji / Wave ───
+  public showFloatingEmoji(userId: string, emoji: string) {
+    let x: number, y: number;
+    const rp = this.remotePlayers.get(userId);
+    if (rp) {
+      x = rp.avatar.getContainer().x;
+      y = rp.avatar.getContainer().y;
+    } else {
+      x = this.localPhysicsBody.x;
+      y = this.localPhysicsBody.y;
+    }
+    const text = this.add.text(x, y - 40, emoji, { fontSize: '32px' }).setOrigin(0.5).setDepth(1000);
+    this.tweens.add({
+      targets: text,
+      y: y - 100,
+      alpha: 0,
+      scale: 1.5,
+      duration: 2000,
+      ease: 'Cubic.easeOut',
+      onComplete: () => text.destroy(),
+    });
+  }
+
+  public showWave(userId: string) {
+    let x: number, y: number;
+    const rp = this.remotePlayers.get(userId);
+    if (rp) {
+      x = rp.avatar.getContainer().x;
+      y = rp.avatar.getContainer().y;
+    } else {
+      x = this.localPhysicsBody.x;
+      y = this.localPhysicsBody.y;
+    }
+    const text = this.add.text(x + 16, y - 30, '👋', { fontSize: '28px' }).setOrigin(0.5).setDepth(1000);
+    this.tweens.add({
+      targets: text,
+      angle: { from: -15, to: 15 },
+      duration: 200,
+      yoyo: true,
+      repeat: 4,
+      ease: 'Sine.easeInOut',
+    });
+    this.tweens.add({
+      targets: text,
+      y: y - 60,
+      alpha: 0,
+      delay: 1200,
+      duration: 800,
+      ease: 'Cubic.easeOut',
+      onComplete: () => text.destroy(),
+    });
+  }
+
+  // ─── Furniture ───
+  public setEditMode(enabled: boolean) {
+    console.log('🎛️ scene.setEditMode →', enabled);
+    this.editMode = enabled;
+    if (!enabled) {
+      this.clearSelection();
+    }
+  }
+
+  public setFurniture(items: FurnitureInstance[]) {
+    const currentIds = new Set(items.map((f) => f.id));
+    for (const [id, sprite] of this.furnitureSprites.entries()) {
+      if (!currentIds.has(id)) {
+        sprite.destroy();
+        this.furnitureSprites.delete(id);
+      }
+    }
+    for (const item of items) {
+      let sprite = this.furnitureSprites.get(item.id);
+      if (!sprite || !sprite.active) {
+        if (sprite) sprite.destroy();
+        sprite = this.createFurnitureSprite(item);
+        this.furnitureSprites.set(item.id, sprite);
+      } else {
+        this.updateFurnitureSprite(sprite, item);
+      }
+    }
+    this.rebuildFurnitureCollision();
+    this.applyWorldObjectDepths();
+  }
+
+  private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
+    const x = Number(item.x);
+    const y = Number(item.y);
+    const container = this.add.container(x, y);
+    container.setData('type', item.type);
+    container.setData('furnitureId', item.id);
+    this.applyFurnitureVisual(container, item);
+    container.setDepth(this.furnitureDepth(container));
+    return container;
+  }
+
+  private getFurnitureDirection(rotation: number): 'south' | 'west' | 'north' | 'east' {
+    const step = ((Math.round(rotation / 90) % 4) + 4) % 4;
+    return (['south', 'west', 'north', 'east'] as const)[step];
+  }
+
+  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    const type = getFurnitureType(item.type);
+    const dir = this.getFurnitureDirection(item.rotation);
+    const dirKey = `furniture-${item.type}-${dir}`;
+    const hasArt = !!type && this.textures.exists(dirKey);
+
+        const scale = FURNITURE_SCALE_OVERRIDES[item.type] ?? 1;
+    let w: number;
+    let h: number;
+    if (hasArt) {
+      const src = this.textures.get(dirKey).source[0];
+      w = Math.round(src.width * scale);
+      h = Math.round(src.height * scale);
+    } else {
+      const baseW = type?.width ?? 32;
+      const baseH = type?.height ?? 32;
+      const sideways = dir === 'east' || dir === 'west';
+      w = Math.round((sideways ? baseH : baseW) * scale);
+      h = Math.round((sideways ? baseW : baseH) * scale);
+    }
+
+    container.setData('width', w);
+    container.setData('height', h);
+    container.removeAll(true);
+
+    // 🌫️ Soft ground shadow (Gather-style depth illusion)
+    const shadow = this.add.ellipse(
+      0,
+      h / 2 - 3,
+      Math.max(8, w * 0.85),
+      Math.max(6, Math.min(14, h * 0.28)),
+      0x000000,
+      0.5
+    );
+    container.add(shadow);
+
+    if (hasArt) {
+      this.textures.get(dirKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const sprite = this.add.sprite(0, 0, dirKey);
+      sprite.setOrigin(0.5);
+      sprite.setScale(scale); // EXACT PNG size
+      container.add(sprite);
+      container.setRotation(0);
+    } else if (type) {
+      const emoji = this.add
+        .text(0, 0, type.emoji, { fontSize: `${Math.min(w, h)}px`, align: 'center' })
+        .setOrigin(0.5);
+      container.add(emoji);
+      container.setRotation((item.rotation * Math.PI) / 180);
+    } else {
+      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5));
+    }
+  }
+
+  private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    if (this.draggingFurniture?.id === item.id) return;
+    sprite.setPosition(Number(item.x), Number(item.y));
+    this.applyFurnitureVisual(sprite, item);
+    sprite.setDepth(this.furnitureDepth(sprite));
+  }
+
+  private selectFurniture(id: string) {
+    this.clearSelection();
+    this.selectedFurnitureId = id;
+    const sprite = this.furnitureSprites.get(id);
+    if (sprite) {
+      const w = (sprite.getData('width') as number) ?? 32;
+      const h = (sprite.getData('height') as number) ?? 32;
+      this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
+      this.selectionIndicator.setStrokeStyle(2, 0xff8fab);
+      this.selectionIndicator.setFillStyle(0x000000, 0);
+      this.selectionIndicator.setDepth(this.furnitureDepth(sprite) + 1);
+    }
+  }
+
+  private clearSelection() {
+    this.selectedFurnitureId = null;
+    if (this.selectionIndicator) {
+      this.selectionIndicator.destroy();
+      this.selectionIndicator = null;
+    }
+  }
+
+  private findFurnitureAt(x: number, y: number): string | null {
+    for (const [id, sprite] of this.furnitureSprites.entries()) {
+      const w = (sprite.getData('width') as number) ?? 32;
+      const h = (sprite.getData('height') as number) ?? 32;
+      const halfW = w / 2;
+      const halfH = h / 2;
+      if (
+        x >= sprite.x - halfW &&
+        x <= sprite.x + halfW &&
+        y >= sprite.y - halfH &&
+        y <= sprite.y + halfH
+      ) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  public getSelectedFurnitureId(): string | null {
+    return this.selectedFurnitureId;
+  }
+
+  public clearFurnitureSelection() {
+    this.clearSelection();
+  }
+
+  public setPartnerSpeaking(speaking: boolean) {
+    this.partnerSpeaking = speaking;
+    if (!speaking && this.speakingIndicator) {
+      this.speakingIndicator.destroy();
+      this.speakingIndicator = null;
+    }
+  }
+
+  private furnitureDepth(sprite: Phaser.GameObjects.Container): number {
+    const type = sprite.getData('type') as string;
+    const h = (sprite.getData('height') as number) ?? 32;
+    // Sit/lie pieces sort at their center so the character stays visible on top.
+    if (WALK_THROUGH_FURNITURE.has(type)) return sprite.y;
+    return sprite.y + h / 2;
+  }
+
+  private applyWorldObjectDepths() {
+    if (this.localAvatar && this.localPhysicsBody) {
+      this.localAvatar.setDepth(this.localPhysicsBody.y + 0.1);
+    }
+
+    this.remotePlayers.forEach((rp) => {
+      rp.avatar.setDepth(rp.avatar.getContainer().y + 0.1);
+    });
+
+    for (const sprite of this.furnitureSprites.values()) {
+      sprite.setDepth(this.furnitureDepth(sprite));
+    }
+
+    if (this.selectionIndicator && this.selectedFurnitureId) {
+      const selected = this.furnitureSprites.get(this.selectedFurnitureId);
+      if (selected) {
+        this.selectionIndicator.setDepth(this.furnitureDepth(selected) + 1);
+      }
+    }
+  }
+
+  private rebuildFurnitureCollision() {
+    if (this.furnitureCollider) {
+      this.furnitureCollider.destroy();
+    }
+
+    this.furnitureBodies = this.physics.add.staticGroup();
+
+    for (const [id, sprite] of this.furnitureSprites.entries()) {
+      const type = sprite.getData('type') as string;
+      if (WALK_THROUGH_FURNITURE.has(type)) continue; // 🛋️ no collision → walk on & sit/lie
+
+      const w = (sprite.getData('width') as number) ?? 32;
+      const h = (sprite.getData('height') as number) ?? 32;
+      // Collide with the feet strip, same idea as wall bases — walk up to the art.
+      const footH = Math.min(16, Math.max(8, Math.round(h * 0.28)));
+      const footY = sprite.y + h / 2 - footH / 2;
+      const body = this.addStaticBox(this.furnitureBodies, sprite.x, footY, w, footH);
+      body.setData('furnitureId', id);
+    }
+
+    this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
+  }
+}
+
+function avatarsEqual(a: AvatarConfig, b: AvatarConfig): boolean {
+  return (
+    a.look === b.look &&
+    a.skin === b.skin &&
+    a.hair === b.hair &&
+    a.hairColor === b.hairColor &&
+    a.clothes === b.clothes &&
+    a.clothesColor === b.clothesColor &&
+    a.accessory === b.accessory &&
+    a.name === b.name
+  );
+}
