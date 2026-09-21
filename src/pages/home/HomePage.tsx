@@ -351,7 +351,9 @@ export default function HomePage() {
   function handleEndCall() {
     setCallDismissed(true);
     endCall(true);
-    gameRef.current?.getScene()?.walkAwayFromPartner(couple.partner_id);
+    if (couple) {
+      gameRef.current?.getScene()?.walkAwayFromPartner(couple.partner_id);
+    }
   }
 
   const statusInfo = partnerOnline
