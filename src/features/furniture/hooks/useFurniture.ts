@@ -135,6 +135,11 @@ export function useFurniture(houseId: string | null, _userId: string | null) {
       // Mark as dragging to ignore incoming updates
       draggingRef.current.add(id);
 
+      // Keep the scene and React state aligned before the network round trip.
+      setFurniture((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, x, y } : item))
+      );
+
       const { error } = await supabase
         .from('furniture')
         .update({ x, y })
@@ -163,6 +168,10 @@ export function useFurniture(houseId: string | null, _userId: string | null) {
       if (error) {
         console.error('Failed to rotate furniture:', error);
       }
+
+      setFurniture((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, rotation } : item))
+      );
     },
     []
   );
