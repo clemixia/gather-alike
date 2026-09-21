@@ -3,6 +3,7 @@ import '../../styles/hud.css';
 
 interface Props {
   chatOpen: boolean;
+  emojiOpen: boolean;
   unreadCount: number;
   editMode: boolean;
   onToggleChat: () => void;
@@ -13,6 +14,7 @@ interface Props {
 
 export default function ActionBar({
   chatOpen,
+  emojiOpen,
   unreadCount,
   editMode,
   onToggleChat,
@@ -30,7 +32,7 @@ export default function ActionBar({
         badge={unreadCount > 0 ? unreadCount : undefined}
       />
       <HudIcon name="hand" title="Wave" onClick={onWave} />
-      <HudIcon name="smile" title="Send a reaction" onClick={onOpenEmoji} />
+      <HudIcon name="smile" title="Send a reaction" onClick={onOpenEmoji} active={emojiOpen} />
       <HudIcon name="sofa" title="Edit furniture" onClick={onToggleEdit} active={editMode} />
     </div>
   );
