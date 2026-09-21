@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CallState } from '../webrtc/types';
+import Icon from '../../../ui/Icon';
+import '../../../styles/hud.css';
 
 interface CallPanelProps {
   callState: CallState;
@@ -63,6 +65,76 @@ function VideoView({
         display: 'block',
       }}
     />
+  );
+}
+
+function CameraPreview({
+  label,
+  stream,
+  active,
+  muted,
+  mirrored,
+  speaking,
+  fallbackIcon,
+  micEnabled,
+  cameraEnabled,
+  supported,
+  onToggleMic,
+  onToggleCamera,
+}: {
+  label: string;
+  stream: MediaStream | null;
+  active: boolean;
+  muted?: boolean;
+  mirrored?: boolean;
+  speaking: boolean;
+  fallbackIcon: 'videoOff' | 'alert';
+  micEnabled?: boolean;
+  cameraEnabled?: boolean;
+  supported: boolean;
+  onToggleMic?: () => void;
+  onToggleCamera?: () => void | Promise<void>;
+}) {
+  return (
+    <div className="call-preview">
+      {active && stream ? (
+        <VideoView stream={stream} muted={muted} mirrored={mirrored} />
+      ) : (
+        <div className="call-preview__empty">
+          <Icon name={fallbackIcon} size={24} />
+        </div>
+      )}
+      <div className="call-preview__label">
+        <span>{label}</span>
+        {speaking && <SpeakingBars active />}
+      </div>
+      {onToggleMic && onToggleCamera && (
+        <div className="call-preview__controls" aria-label={`${label} controls`}>
+          <button
+            type="button"
+            className={`call-preview__control${micEnabled ? '' : ' is-off'}`}
+            title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+            aria-label={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+            aria-pressed={micEnabled}
+            onClick={onToggleMic}
+            disabled={!supported}
+          >
+            <Icon name={micEnabled ? 'mic' : 'micOff'} size={18} />
+          </button>
+          <button
+            type="button"
+            className={`call-preview__control${cameraEnabled ? '' : ' is-off'}`}
+            title={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+            aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+            aria-pressed={cameraEnabled}
+            onClick={() => void onToggleCamera()}
+            disabled={!supported}
+          >
+            <Icon name={cameraEnabled ? 'video' : 'videoOff'} size={18} />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -138,153 +210,60 @@ export default function CallPanel({
   const showLocalPreview = cameraEnabled && localVideoActive;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: '80px',
-        right: '16px',
-        zIndex: 1500,
-        width: 'min(320px, calc(100vw - 32px))',
-        background: 'rgba(255, 255, 255, 0.95)',
-        backdropFilter: 'blur(12px)',
-        border: '2px solid var(--border)',
-        borderRadius: '20px',
-        boxShadow: 'var(--shadow)',
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        style={{
-          padding: '12px 16px',
-          background: '#fff0f4',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '8px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontWeight: 700 }}>💕 {partnerName}</span>
+    <div className="call-panel">
+      <div className="call-panel__header">
+        <div className="call-panel__identity">
+          <span className="call-panel__status-dot" />
+          <span className="call-panel__name">{partnerName}</span>
           <SpeakingBars active={partnerSpeaking} />
         </div>
-
-        <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-          {statusText}
-        </div>
+        <span className="call-panel__status">{statusText}</span>
       </div>
 
-      <div style={{ padding: '12px', display: 'grid', gap: '10px' }}>
+      <div className="call-panel__body">
         {near && callState === 'idle' && (
-          <div className="pill" style={{ justifyContent: 'center' }}>
-            💕 You're near each other
+          <div className="call-panel__notice">
+            <Icon name="presence" size={15} />
+            You're near each other
           </div>
         )}
 
-        <div
-          style={{
-            position: 'relative',
-            height: '180px',
-            borderRadius: '14px',
-            overflow: 'hidden',
-            background: '#201a1d',
-          }}
-        >
-          {showRemoteVideo ? (
-            <VideoView stream={remoteStream} />
-          ) : showLocalPreview ? (
-            <VideoView stream={localStream} muted mirrored />
-          ) : (
-            <div
-              style={{
-                height: '100%',
-                display: 'grid',
-                placeItems: 'center',
-                color: '#fff',
-                fontSize: '2.5rem',
-              }}
-            >
-              {callState === 'error' ? '⚠️' : '🎙️'}
-            </div>
-          )}
-
-          {showRemoteVideo && showLocalPreview && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '8px',
-                right: '8px',
-                width: '88px',
-                height: '64px',
-                borderRadius: '10px',
-                overflow: 'hidden',
-                border: '2px solid rgba(255, 255, 255, 0.8)',
-              }}
-            >
-              <VideoView stream={localStream} muted mirrored />
-            </div>
-          )}
-
-          {callState === 'connected' && partnerSpeaking && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '8px',
-                left: '8px',
-                padding: '4px 8px',
-                borderRadius: '999px',
-                background: 'rgba(0, 0, 0, 0.45)',
-                color: '#fff',
-                fontSize: '0.8rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              🔊 Speaking
-            </div>
-          )}
+        <div className="call-panel__previews">
+          <CameraPreview
+            label={partnerName}
+            stream={remoteStream}
+            active={showRemoteVideo}
+            speaking={partnerSpeaking}
+            fallbackIcon={callState === 'error' ? 'alert' : 'videoOff'}
+            supported={supported}
+          />
+          <CameraPreview
+            label="You"
+            stream={localStream}
+            active={showLocalPreview}
+            muted
+            mirrored
+            speaking={localSpeaking}
+            fallbackIcon="videoOff"
+            micEnabled={micEnabled}
+            cameraEnabled={cameraEnabled}
+            supported={supported}
+            onToggleMic={onToggleMic}
+            onToggleCamera={onToggleCamera}
+          />
         </div>
 
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="call-panel__error">
+            <Icon name="alert" size={15} />
+            {error}
+          </p>
+        )}
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 1fr',
-            gap: '8px',
-          }}
-        >
-          <button
-            className="button secondary small"
-            onClick={onToggleMic}
-            disabled={!localStream || !supported}
-            style={{ padding: '10px 6px' }}
-          >
-            {micEnabled
-              ? localSpeaking
-                ? '🔊 Mic on'
-                : '🎙️ Mic on'
-              : '🔇 Mic off'}
-          </button>
-
-          <button
-            className="button secondary small"
-            onClick={() => void onToggleCamera()}
-            disabled={!localStream || !supported}
-            style={{ padding: '10px 6px' }}
-          >
-            {cameraEnabled ? '📷 Cam on' : '📷 Cam off'}
-          </button>
-
-          <button
-            className="button danger small"
-            onClick={onEndCall}
-            style={{ padding: '10px 6px' }}
-          >
-            ❌ End
-          </button>
-        </div>
+        <button className="call-panel__end" type="button" onClick={onEndCall}>
+          <Icon name="close" size={16} />
+          End call
+        </button>
       </div>
     </div>
   );

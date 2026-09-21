@@ -108,6 +108,7 @@ export default class MainScene extends Phaser.Scene {
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
   private playerIsMoving = false;
+  private autoWalkTarget: { x: number; y: number } | null = null;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -702,10 +703,29 @@ export default class MainScene extends Phaser.Scene {
     const wantX = left !== right;
     const wantY = up !== down;
 
+    if (!wantX && !wantY && this.autoWalkTarget) {
+      const target = this.autoWalkTarget;
+      const deltaX = target.x - this.localPhysicsBody.x;
+      const deltaY = target.y - this.localPhysicsBody.y;
+
+      if (Math.hypot(deltaX, deltaY) < 8) {
+        this.autoWalkTarget = null;
+      } else if (Math.abs(deltaX) >= Math.abs(deltaY)) {
+        vx = deltaX < 0 ? -this.speed : this.speed;
+        this.currentDirection = deltaX < 0 ? 'left' : 'right';
+      } else {
+        vy = deltaY < 0 ? -this.speed : this.speed;
+        this.currentDirection = deltaY < 0 ? 'up' : 'down';
+      }
+    }
+
     // Newest key wins. Holding two directions at once stays on one axis.
-    if (this.justPressedX()) this.moveAxis = 'x';
-    else if (this.justPressedY()) this.moveAxis = 'y';
-    else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
+    if (wantX || wantY) {
+      this.autoWalkTarget = null;
+      if (this.justPressedX()) this.moveAxis = 'x';
+      else if (this.justPressedY()) this.moveAxis = 'y';
+      else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
+    }
 
     if (wantX && (this.moveAxis === 'x' || !wantY)) {
       vx = left ? -this.speed : this.speed;
@@ -914,6 +934,34 @@ export default class MainScene extends Phaser.Scene {
       this.localAvatar.update(config);
       this.localNameText.setText(config.name);
     }
+  }
+
+  public walkAwayFromPartner(partnerId: string | null) {
+    if (!partnerId || !this.localPhysicsBody || !this.currentLayout) return;
+
+    const partner = this.remotePlayers.get(partnerId);
+    if (!partner) return;
+
+    const localX = this.localPhysicsBody.x;
+    const localY = this.localPhysicsBody.y;
+    const deltaX = localX - partner.avatar.getContainer().x;
+    const deltaY = localY - partner.avatar.getContainer().y;
+    const distance = Math.hypot(deltaX, deltaY);
+    const directionX = distance > 0 ? deltaX / distance : 1;
+    const directionY = distance > 0 ? deltaY / distance : 0;
+    const separation = 240;
+    const targetX = Phaser.Math.Clamp(
+      localX + directionX * separation,
+      30,
+      this.currentLayout.width - 30
+    );
+    const targetY = Phaser.Math.Clamp(
+      localY + directionY * separation,
+      30,
+      this.currentLayout.height - 30
+    );
+
+    this.autoWalkTarget = { x: targetX, y: targetY };
   }
 
   // ─── Floating Emoji / Wave ───
