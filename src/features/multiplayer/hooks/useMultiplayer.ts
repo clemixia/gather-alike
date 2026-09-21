@@ -24,6 +24,31 @@ export function useMultiplayer(coupleId: string | null, userId: string | null) {
   const sendFnRef = useRef<(pos: Omit<PlayerPosition, 'userId'>) => void>(() => {});
   const sendAvatarFnRef = useRef<(avatar: AvatarConfig) => void>(() => {});
 
+  function positionsFromPresence(state: Record<string, Array<Record<string, unknown>>>) {
+    const positions = new Map<string, PlayerPosition>();
+    Object.entries(state).forEach(([presenceKey, metas]) => {
+      if (presenceKey === userId) return;
+      const meta = metas[metas.length - 1];
+      if (!meta || typeof meta.x !== 'number' || typeof meta.y !== 'number') return;
+
+      positions.set(presenceKey, {
+        userId: presenceKey,
+        x: meta.x,
+        y: meta.y,
+        room: typeof meta.room === 'string' ? meta.room : null,
+        direction:
+          meta.direction === 'up' ||
+          meta.direction === 'down' ||
+          meta.direction === 'left' ||
+          meta.direction === 'right'
+            ? meta.direction
+            : 'idle',
+        avatar: meta.avatar as AvatarConfig | undefined,
+      });
+    });
+    return positions;
+  }
+
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;
 
@@ -39,36 +64,43 @@ export function useMultiplayer(coupleId: string | null, userId: string | null) {
     channel.on('broadcast', { event: 'position' }, ({ payload }) => {
       const pos = payload as PlayerPosition;
       if (pos.userId && pos.userId !== userId) {
-        setRemotePlayers((prev) => {
-          const next = new Map(prev);
-          next.set(pos.userId, pos);
-          return next;
-        });
+        setRemotePlayers((prev) => new Map(prev).set(pos.userId, pos));
       }
     });
 
-    channel.on('broadcast', { event: 'position' }, ({ payload }) => {
-        const pos = payload as PlayerPosition;
-        console.log('[useMultiplayer] received position broadcast from', pos.userId, 'at', pos.x, pos.y);
-        if (pos.userId && pos.userId !== userId) {
-            setRemotePlayers((prev) => {
-            const next = new Map(prev);
-            next.set(pos.userId, pos);
-            return next;
-            });
-        }
-        });
+    const syncPresencePositions = () => {
+      const state = channel.presenceState() as Record<string, Array<Record<string, unknown>>>;
+      const positions = positionsFromPresence(state);
+      setRemotePlayers((prev) => {
+        const next = new Map(prev);
+        positions.forEach((position, key) => next.set(key, position));
+        return next;
+      });
+    };
 
     channel.on('presence', { event: 'join' }, () => {
       const state = channel.presenceState();
       const otherKeys = Object.keys(state).filter((k) => k !== userId);
       setPartnerOnline(otherKeys.length > 0);
+      syncPresencePositions();
+
+      // A partner who was already online may have broadcast before this client
+      // joined. Re-send our latest position so the new client can render us
+      // without waiting for movement.
+      if (latestPositionRef.current && channelStateRef.current === 'joined') {
+        channel.send({
+          type: 'broadcast',
+          event: 'position',
+          payload: { ...latestPositionRef.current, userId },
+        });
+      }
     });
 
     channel.on('presence', { event: 'leave' }, () => {
       const state = channel.presenceState();
       const otherKeys = Object.keys(state).filter((k) => k !== userId);
       setPartnerOnline(otherKeys.length > 0);
+      syncPresencePositions();
       if (otherKeys.length === 0) {
         setRemotePlayers(new Map());
       }
@@ -86,6 +118,7 @@ export function useMultiplayer(coupleId: string | null, userId: string | null) {
         channel.track({
           user_id: userId,
           online_at: new Date().toISOString(),
+          ...(latestPositionRef.current ?? {}),
         });
 
         // Send the latest known position immediately so the partner sees us
@@ -102,6 +135,11 @@ export function useMultiplayer(coupleId: string | null, userId: string | null) {
     sendFnRef.current = (pos) => {
       latestPositionRef.current = pos;
       if (channelStateRef.current !== 'joined') return;
+      channel.track({
+        user_id: userId,
+        online_at: new Date().toISOString(),
+        ...pos,
+      });
       channel.send({
         type: 'broadcast',
         event: 'position',

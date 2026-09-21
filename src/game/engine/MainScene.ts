@@ -655,10 +655,10 @@ export default class MainScene extends Phaser.Scene {
 
     const activeElement = document.activeElement;
     const isInteractiveElement = activeElement instanceof HTMLElement &&
-      (activeElement.matches('input, textarea, select, button, [contenteditable="true"]') ||
-        activeElement.closest('input, textarea, select, button, [contenteditable="true"]'));
+      (activeElement.matches('input, textarea, select, [contenteditable="true"]') ||
+        activeElement.closest('input, textarea, select, [contenteditable="true"]'));
     const hasActiveOverlay = document.querySelector(
-      '.chat-panel, .emoji-picker-backdrop, .call-panel, .game-ui-modal'
+      '.chat-panel, .emoji-picker-backdrop, .game-ui-modal'
     );
 
     return Boolean(isInteractiveElement || hasActiveOverlay);
