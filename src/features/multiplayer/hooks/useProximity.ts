@@ -15,8 +15,6 @@ interface UseProximityOptions {
   enabled: boolean;
 }
 
-const CONNECT_THRESHOLD = 150;
-const DISCONNECT_THRESHOLD = 190;
 const CONNECT_DEBOUNCE = 1000;
 const DISCONNECT_GRACE = 3000;
 const CHECK_INTERVAL = 400;
@@ -95,14 +93,10 @@ export function useProximity({
       }
 
       const sameRoom = local.room === remote.room;
-      const distance = Math.hypot(local.x - remote.x, local.y - remote.y);
-
-      // Hysteresis:
-      // - To connect, must be within CONNECT_THRESHOLD
-      // - To stay connected, can drift until DISCONNECT_THRESHOLD
-      const condition = nearRef.current
-        ? sameRoom && distance <= DISCONNECT_THRESHOLD
-        : sameRoom && distance <= CONNECT_THRESHOLD;
+      // Being in the same room is sufficient for an automatic call. The
+      // existing debounce still prevents a call from starting on a transient
+      // room transition, and leaving the room ends the call.
+      const condition = sameRoom;
 
       if (condition) {
         scheduleConnect();

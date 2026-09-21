@@ -405,7 +405,13 @@ export function useCall({
       return;
     }
 
-    if (near && callStateRef.current === 'idle' && !manualEndedRef.current) {
+    const shouldInitiate = Boolean(userId && partnerId && userId < partnerId);
+    if (
+      near &&
+      shouldInitiate &&
+      callStateRef.current === 'idle' &&
+      !manualEndedRef.current
+    ) {
       void startCall();
     }
 

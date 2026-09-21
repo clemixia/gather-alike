@@ -87,6 +87,9 @@ export function usePresence(
     channelRef.current = channel;
 
     return () => {
+      if (channelRef.current === channel) {
+        void channel.untrack();
+      }
       if (supabase) supabase.removeChannel(channel);
       channelRef.current = null;
     };
