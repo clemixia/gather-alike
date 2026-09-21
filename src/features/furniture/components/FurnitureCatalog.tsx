@@ -28,6 +28,7 @@ const ITEM_ICONS: Record<string, IconName> = {
 export default function FurnitureCatalog({ onSelect, onClose }: Props) {
   return (
     <div
+      className="game-ui-modal"
       style={{
         position: 'fixed',
         inset: 0,
