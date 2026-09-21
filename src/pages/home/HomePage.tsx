@@ -433,6 +433,7 @@ export default function HomePage() {
       {/* Action bar */}
       <ActionBar
         chatOpen={chatOpen}
+        emojiOpen={emojiOpen}
         unreadCount={unreadCount}
         editMode={editMode}
         onToggleChat={() => setChatOpen((o) => !o)}
