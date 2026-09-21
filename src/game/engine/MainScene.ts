@@ -927,15 +927,28 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-    const text = this.add.text(x, y - 40, emoji, { fontSize: '32px' }).setOrigin(0.5).setDepth(1000);
+    const text = this.add
+      .text(x, y - 48, emoji, { fontSize: '16px', padding: { top: 4, bottom: 4 } })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setDepth(1000);
     this.tweens.add({
       targets: text,
-      y: y - 100,
+      y: y - 72,
       alpha: 0,
-      scale: 1.5,
-      duration: 2000,
+      duration: 1100,
+      delay: 200,
       ease: 'Cubic.easeOut',
       onComplete: () => text.destroy(),
+    });
+    this.tweens.add({
+      targets: text,
+      x: { from: x - 4, to: x + 4 },
+      angle: { from: -4, to: 4 },
+      duration: 420,
+      yoyo: true,
+      repeat: 2,
+      ease: 'Sine.easeInOut',
     });
   }
 
@@ -949,7 +962,11 @@ export default class MainScene extends Phaser.Scene {
       x = this.localPhysicsBody.x;
       y = this.localPhysicsBody.y;
     }
-    const text = this.add.text(x + 16, y - 30, '👋', { fontSize: '28px' }).setOrigin(0.5).setDepth(1000);
+    const text = this.add
+      .text(x, y - 48, '👋', { fontSize: '16px', padding: { top: 4, bottom: 4 } })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setDepth(1000);
     this.tweens.add({
       targets: text,
       angle: { from: -15, to: 15 },
@@ -960,10 +977,10 @@ export default class MainScene extends Phaser.Scene {
     });
     this.tweens.add({
       targets: text,
-      y: y - 60,
+      y: y - 72,
       alpha: 0,
-      delay: 1200,
-      duration: 800,
+      delay: 200,
+      duration: 1100,
       ease: 'Cubic.easeOut',
       onComplete: () => text.destroy(),
     });
