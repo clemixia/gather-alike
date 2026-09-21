@@ -219,8 +219,8 @@
 
 .hud-room {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
+  left: max(14px, env(safe-area-inset-left, 0px));
+  bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 48px);
   z-index: 1100;
   max-width: min(220px, calc(100vw - 240px));
 }
