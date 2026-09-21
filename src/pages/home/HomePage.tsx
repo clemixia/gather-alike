@@ -68,7 +68,8 @@ export default function HomePage() {
 
   const { partnerStatus, markActive } = usePresence(
     couple?.couple_id ?? null,
-    session?.user?.id ?? null
+    session?.user?.id ?? null,
+    couple?.partner_id ?? null
   );
 
   const { furniture, loading: furnitureLoading, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =

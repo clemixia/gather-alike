@@ -6,7 +6,11 @@ export type PresenceStatus = 'online' | 'away' | 'offline';
 
 const AWAY_TIMEOUT_MS = 60_000;
 
-export function usePresence(coupleId: string | null, userId: string | null) {
+export function usePresence(
+  coupleId: string | null,
+  userId: string | null,
+  partnerId: string | null
+) {
   const [partnerStatus, setPartnerStatus] = useState<PresenceStatus>('offline');
   const [localStatus, setLocalStatus] = useState<PresenceStatus>('online');
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -48,12 +52,13 @@ export function usePresence(coupleId: string | null, userId: string | null) {
 
       console.log('[usePresence] updatePartnerStatus, otherKeys:', otherKeys.length);
 
-      if (otherKeys.length === 0) {
+      const partnerKey = partnerId && state[partnerId] ? partnerId : otherKeys[0];
+      if (!partnerKey) {
         setPartnerStatus('offline');
         return;
       }
 
-      const partnerPresence = state[otherKeys[0]]?.[0];
+      const partnerPresence = state[partnerKey]?.at(-1);
       if (!partnerPresence) {
         setPartnerStatus('offline');
         return;
@@ -75,6 +80,7 @@ export function usePresence(coupleId: string | null, userId: string | null) {
           status: 'online',
           last_active: new Date().toISOString(),
         });
+        updatePartnerStatus();
       }
     });
 
@@ -84,7 +90,7 @@ export function usePresence(coupleId: string | null, userId: string | null) {
       if (supabase) supabase.removeChannel(channel);
       channelRef.current = null;
     };
-  }, [coupleId, userId]);
+  }, [coupleId, userId, partnerId]);
 
   // Away detection timer
   useEffect(() => {
