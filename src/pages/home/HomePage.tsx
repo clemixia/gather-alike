@@ -46,6 +46,7 @@ export default function HomePage() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [callDismissed, setCallDismissed] = useState(false);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
   const [proximityEnabled] = useState(true);
   const {
@@ -82,6 +83,10 @@ export default function HomePage() {
     partnerOnline,
     enabled: proximityEnabled && sceneReady,
   });
+
+  useEffect(() => {
+    if (!near) setCallDismissed(false);
+  }, [near]);
 
     const {
     supported: webrtcSupported,
@@ -343,6 +348,12 @@ export default function HomePage() {
     scene?.clearFurnitureSelection();
   }
 
+  function handleEndCall() {
+    setCallDismissed(true);
+    endCall(true);
+    gameRef.current?.getScene()?.walkAwayFromPartner(couple.partner_id);
+  }
+
   const statusInfo = partnerOnline
     ? partnerStatus === 'away'
       ? { label: 'Away', tone: 'is-away' as const }
@@ -354,7 +365,8 @@ export default function HomePage() {
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const showCallPanel = Boolean(couple.partner_id) && (near || callState !== 'idle');
+  const showCallPanel =
+    Boolean(couple.partner_id) && !callDismissed && (near || callState !== 'idle');
 
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#fff7f8' }}>
@@ -416,15 +428,17 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Media controls */}
-      <MediaControls
-        supported={webrtcSupported}
-        callState={callState}
-        micEnabled={micPreference}
-        cameraEnabled={cameraPreference}
-        onToggleMic={() => void handleToggleMic()}
-        onToggleCamera={() => void handleToggleCamera()}
-      />
+      {/* Media preferences stay in the HUD until a call has its contextual controls. */}
+      {!showCallPanel && (
+        <MediaControls
+          supported={webrtcSupported}
+          callState={callState}
+          micEnabled={micPreference}
+          cameraEnabled={cameraPreference}
+          onToggleMic={() => void handleToggleMic()}
+          onToggleCamera={() => void handleToggleCamera()}
+        />
+      )}
 
       {sceneReady && (
         <MiniMap getScene={() => gameRef.current?.getScene() ?? null} />
@@ -458,7 +472,7 @@ export default function HomePage() {
           error={callError}
           onToggleMic={toggleMic}
           onToggleCamera={toggleCamera}
-          onEndCall={() => endCall(true)}
+          onEndCall={handleEndCall}
         />
       )}
 
