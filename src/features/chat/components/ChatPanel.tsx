@@ -1,5 +1,36 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import type { ChatMessage } from '../hooks/useChat';
+import '../../../styles/hud.css';
+
+const CHAT_POSITION_KEY = 'our-tiny-home:chat-position';
+const CHAT_MARGIN = 16;
+
+interface ChatPosition {
+  left: number;
+  top: number;
+}
+
+function readChatPosition(): ChatPosition | null {
+  try {
+    const value = localStorage.getItem(CHAT_POSITION_KEY);
+    if (!value) return null;
+    const position = JSON.parse(value) as Partial<ChatPosition>;
+    const left = position.left;
+    const top = position.top;
+    if (typeof left !== 'number' || typeof top !== 'number') return null;
+    return { left, top };
+  } catch {
+    return null;
+  }
+}
+
+function writeChatPosition(position: ChatPosition) {
+  try {
+    localStorage.setItem(CHAT_POSITION_KEY, JSON.stringify(position));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 interface Props {
   messages: ChatMessage[];
@@ -19,6 +50,10 @@ export default function ChatPanel({
   onClose,
 }: Props) {
   const [text, setText] = useState('');
+  const [position, setPosition] = useState<ChatPosition | null>(readChatPosition);
+  const [dragging, setDragging] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ offsetX: number; offsetY: number; pointerId: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const prevLengthRef = useRef(0);
 
@@ -47,46 +82,74 @@ export default function ChatPanel({
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
+  function clampPosition(left: number, top: number): ChatPosition {
+    const panel = panelRef.current;
+    const width = panel?.offsetWidth ?? 360;
+    const height = panel?.offsetHeight ?? 480;
+    return {
+      left: Math.min(Math.max(CHAT_MARGIN, left), Math.max(CHAT_MARGIN, window.innerWidth - width - CHAT_MARGIN)),
+      top: Math.min(Math.max(CHAT_MARGIN, top), Math.max(CHAT_MARGIN, window.innerHeight - height - CHAT_MARGIN)),
+    };
+  }
+
+  function handleDragStart(event: PointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest('button')) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const bounds = panel.getBoundingClientRect();
+    dragRef.current = {
+      offsetX: event.clientX - bounds.left,
+      offsetY: event.clientY - bounds.top,
+      pointerId: event.pointerId,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragging(true);
+    event.preventDefault();
+  }
+
+  function handleDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
+    const nextPosition = clampPosition(
+      event.clientX - dragRef.current.offsetX,
+      event.clientY - dragRef.current.offsetY,
+    );
+    setPosition(nextPosition);
+    writeChatPosition(nextPosition);
+  }
+
+  function handleDragEnd(event: PointerEvent<HTMLDivElement>) {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
   return (
     <div
-      style={{
-        position: 'fixed',
-        bottom: '80px',
-        left: '16px',
-        width: 'min(360px, calc(100vw - 32px))',
-        height: 'min(480px, calc(100vh - 160px))',
-        background: 'rgba(255, 255, 255, 0.95)',
-        backdropFilter: 'blur(12px)',
-        border: '2px solid var(--border)',
-        borderRadius: '20px',
-        boxShadow: 'var(--shadow)',
-        display: 'flex',
-        flexDirection: 'column',
-        zIndex: 1400,
-        overflow: 'hidden',
-      }}
+      ref={panelRef}
+      className={`chat-panel${dragging ? ' is-dragging' : ''}`}
+      style={position ? { left: position.left, top: position.top, right: 'auto', bottom: 'auto' } : undefined}
     >
       {/* Header */}
       <div
-        style={{
-          padding: '12px 16px',
-          borderBottom: '1px solid var(--border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: '#fff0f4',
-        }}
+        className="chat-panel__header"
+        onPointerDown={handleDragStart}
+        onPointerMove={handleDrag}
+        onPointerUp={handleDragEnd}
+        onPointerCancel={handleDragEnd}
+        aria-label="Drag chat window"
       >
-        <div>
-          <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>💬 Chat with {partnerName}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+        <div className="chat-panel__title">
+          <div>💬 Chat with {partnerName}</div>
+          <div className="chat-panel__count">
             {messages.length} message{messages.length !== 1 ? 's' : ''}
           </div>
         </div>
         <button
-          className="button secondary small"
+          className="chat-panel__close"
+          type="button"
           onClick={onClose}
-          style={{ padding: '4px 10px', fontSize: '0.85rem' }}
+          aria-label="Close chat"
         >
           ✕
         </button>
@@ -95,24 +158,10 @@ export default function ChatPanel({
       {/* Messages */}
       <div
         ref={scrollRef}
-        style={{
-          flex: 1,
-          overflowY: 'auto',
-          padding: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px',
-        }}
+        className="chat-panel__messages"
       >
         {messages.length === 0 ? (
-          <div
-            style={{
-              textAlign: 'center',
-              color: 'var(--muted)',
-              padding: '24px',
-              fontSize: '0.9rem',
-            }}
-          >
+          <div className="chat-panel__empty">
             Say hello 💕
           </div>
         ) : (
@@ -121,38 +170,12 @@ export default function ChatPanel({
             return (
               <div
                 key={msg.id}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: isMe ? 'flex-end' : 'flex-start',
-                }}
+                className={`chat-message${isMe ? ' is-mine' : ''}`}
               >
-                <div
-                  style={{
-                    maxWidth: '75%',
-                    padding: '8px 12px',
-                    borderRadius: '14px',
-                    background: isMe ? 'var(--accent)' : '#fff0f4',
-                    color: isMe ? '#fff' : 'var(--text)',
-                    border: isMe ? 'none' : '1px solid var(--border)',
-                    fontSize: '0.92rem',
-                    lineHeight: 1.4,
-                    wordBreak: 'break-word',
-                  }}
-                >
+                <div className="chat-message__bubble">
                   {msg.text}
                 </div>
-                <div
-                  style={{
-                    fontSize: '0.7rem',
-                    color: 'var(--muted)',
-                    marginTop: '2px',
-                    padding: '0 4px',
-                    display: 'flex',
-                    gap: '4px',
-                    alignItems: 'center',
-                  }}
-                >
+                <div className="chat-message__meta">
                   <span>{formatTime(msg.created_at)}</span>
                   {isMe && msg.read_at && <span>✓✓</span>}
                 </div>
@@ -165,13 +188,7 @@ export default function ChatPanel({
       {/* Input */}
       <form
         onSubmit={handleSubmit}
-        style={{
-          padding: '10px',
-          borderTop: '1px solid var(--border)',
-          display: 'flex',
-          gap: '8px',
-          background: '#fff',
-        }}
+        className="chat-panel__composer"
       >
         <input
           type="text"
@@ -179,23 +196,12 @@ export default function ChatPanel({
           onChange={(e) => setText(e.target.value)}
           placeholder="Type a message..."
           maxLength={2000}
-          style={{
-            flex: 1,
-            border: '2px solid var(--border)',
-            borderRadius: '12px',
-            padding: '8px 12px',
-            fontSize: '0.92rem',
-            outline: 'none',
-            fontFamily: 'inherit',
-          }}
-          onFocus={(e) => (e.target.style.borderColor = 'var(--accent)')}
-          onBlur={(e) => (e.target.style.borderColor = 'var(--border)')}
+          className="chat-panel__input"
         />
         <button
           type="submit"
-          className="button small"
+          className="chat-panel__send"
           disabled={!text.trim()}
-          style={{ padding: '8px 14px' }}
         >
           Send
         </button>
