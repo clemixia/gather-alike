@@ -61,7 +61,7 @@ export default class MainScene extends Phaser.Scene {
   private localPhysicsBody!: Phaser.GameObjects.Zone;
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
-  private speed = 200;
+  private speed = 80;
   /** Last axis the player committed to, so two keys never produce a diagonal. */
   private moveAxis: 'x' | 'y' = 'x';
 
@@ -225,7 +225,7 @@ export default class MainScene extends Phaser.Scene {
         A: Phaser.Input.Keyboard.KeyCodes.A,
         S: Phaser.Input.Keyboard.KeyCodes.S,
         D: Phaser.Input.Keyboard.KeyCodes.D,
-      }) as any;
+      }, false) as any;
     }
 
     // Furniture drag handlers (scene-level)
@@ -273,6 +273,9 @@ export default class MainScene extends Phaser.Scene {
     // 🖐️ Drag the room to look around. Registered after the furniture handlers
     // above, so a press that grabbed furniture never also pans the camera.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       if (this.draggingFurniture) return;
       this.panning = true;
       this.panStart = {
@@ -647,6 +650,20 @@ export default class MainScene extends Phaser.Scene {
     );
   }
 
+  private isMovementBlocked() {
+    if (typeof document === 'undefined') return false;
+
+    const activeElement = document.activeElement;
+    const isInteractiveElement = activeElement instanceof HTMLElement &&
+      (activeElement.matches('input, textarea, select, button, [contenteditable="true"]') ||
+        activeElement.closest('input, textarea, select, button, [contenteditable="true"]'));
+    const hasActiveOverlay = document.querySelector(
+      '.chat-panel, .emoji-picker-backdrop, .call-panel, .game-ui-modal'
+    );
+
+    return Boolean(isInteractiveElement || hasActiveOverlay);
+  }
+
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
     const dt = delta / 1000;
@@ -691,14 +708,20 @@ export default class MainScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(0);
+    const movementBlocked = this.isMovementBlocked();
+    if (movementBlocked) {
+      this.autoWalkTarget = null;
+      body.setVelocity(0, 0);
+      this.playerIsMoving = false;
+      this.currentDirection = 'idle';
+    }
 
     let vx = 0;
     let vy = 0;
-    const left = this.cursors.left?.isDown || this.wasd.A.isDown;
-    const right = this.cursors.right?.isDown || this.wasd.D.isDown;
-    const up = this.cursors.up?.isDown || this.wasd.W.isDown;
-    const down = this.cursors.down?.isDown || this.wasd.S.isDown;
+    const left = !movementBlocked && (this.cursors.left?.isDown || this.wasd.A.isDown);
+    const right = !movementBlocked && (this.cursors.right?.isDown || this.wasd.D.isDown);
+    const up = !movementBlocked && (this.cursors.up?.isDown || this.wasd.W.isDown);
+    const down = !movementBlocked && (this.cursors.down?.isDown || this.wasd.S.isDown);
 
     const wantX = left !== right;
     const wantY = up !== down;

@@ -34,6 +34,7 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
 
   return (
     <div
+      className="game-ui-modal"
       style={{
         position: 'fixed',
         inset: 0,
