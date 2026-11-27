@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { CallState } from '../webrtc/types';
 import Icon from '../../../ui/Icon';
 import '../../../styles/hud.css';
@@ -139,21 +139,10 @@ function CameraPreview({
 }
 
 function useVideoTrackActive(stream: MediaStream | null) {
-  const [active, setActive] = useState(false);
+  const track = stream?.getVideoTracks()[0];
 
-  useEffect(() => {
-    const track = stream?.getVideoTracks()[0];
-
-    if (!track) {
-      setActive(false);
-      return;
-    }
-
-    const update = () => {
-      setActive(track.readyState === 'live' && track.enabled);
-    };
-
-    update();
+  const subscribe = useCallback((update: () => void) => {
+    if (!track) return () => {};
 
     track.addEventListener('mute', update);
     track.addEventListener('unmute', update);
@@ -164,9 +153,9 @@ function useVideoTrackActive(stream: MediaStream | null) {
       track.removeEventListener('unmute', update);
       track.removeEventListener('ended', update);
     };
-  }, [stream]);
+  }, [track]);
 
-  return active;
+  return useSyncExternalStore(subscribe, () => track?.readyState === 'live' && track.enabled);
 }
 
 export default function CallPanel({
@@ -188,7 +177,7 @@ export default function CallPanel({
   const remoteVideoActive = useVideoTrackActive(remoteStream);
   const localVideoActive = useVideoTrackActive(localStream);
 
-  let statusText = '';
+  let statusText: string;
 
   if (!supported) {
     statusText = 'This browser does not support calls.';

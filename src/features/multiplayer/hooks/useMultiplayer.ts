@@ -28,33 +28,33 @@ export function useMultiplayer(
   const sendFnRef = useRef<(pos: Omit<PlayerPosition, 'userId'>) => void>(() => {});
   const sendAvatarFnRef = useRef<(avatar: AvatarConfig) => void>(() => {});
 
-  function positionsFromPresence(state: Record<string, Array<Record<string, unknown>>>) {
-    const positions = new Map<string, PlayerPosition>();
-    Object.entries(state).forEach(([presenceKey, metas]) => {
-      if (presenceKey === userId) return;
-      const meta = metas[metas.length - 1];
-      if (!meta || typeof meta.x !== 'number' || typeof meta.y !== 'number') return;
-
-      positions.set(presenceKey, {
-        userId: presenceKey,
-        x: meta.x,
-        y: meta.y,
-        room: typeof meta.room === 'string' ? meta.room : null,
-        direction:
-          meta.direction === 'up' ||
-          meta.direction === 'down' ||
-          meta.direction === 'left' ||
-          meta.direction === 'right'
-            ? meta.direction
-            : 'idle',
-        avatar: meta.avatar as AvatarConfig | undefined,
-      });
-    });
-    return positions;
-  }
-
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;
+
+    function positionsFromPresence(state: Record<string, Array<Record<string, unknown>>>) {
+      const positions = new Map<string, PlayerPosition>();
+      Object.entries(state).forEach(([presenceKey, metas]) => {
+        if (presenceKey === userId) return;
+        const meta = metas[metas.length - 1];
+        if (!meta || typeof meta.x !== 'number' || typeof meta.y !== 'number') return;
+
+        positions.set(presenceKey, {
+          userId: presenceKey,
+          x: meta.x,
+          y: meta.y,
+          room: typeof meta.room === 'string' ? meta.room : null,
+          direction:
+            meta.direction === 'up' ||
+            meta.direction === 'down' ||
+            meta.direction === 'left' ||
+            meta.direction === 'right'
+              ? meta.direction
+              : 'idle',
+          avatar: meta.avatar as AvatarConfig | undefined,
+        });
+      });
+      return positions;
+    }
 
     const channelName = `couple:${coupleId}`;
 

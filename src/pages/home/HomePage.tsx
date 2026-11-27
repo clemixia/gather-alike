@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useProfile } from '../../features/profile/hooks/useProfile';
@@ -76,9 +76,11 @@ export default function HomePage() {
   const partnerIsOnline = partnerOnline || partnerStatus !== 'offline';
 
   const { furniture, loading: furnitureLoading, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =
-    useFurniture(couple?.house_id ?? null, session?.user?.id ?? null);
+    useFurniture(couple?.house_id ?? null);
   const furnitureRef = useRef(furniture);
-  furnitureRef.current = furniture;
+  useLayoutEffect(() => {
+    furnitureRef.current = furniture;
+  }, [furniture]);
 
   const near = useProximity({
     localPositionRef,
@@ -88,11 +90,13 @@ export default function HomePage() {
     enabled: proximityEnabled && sceneReady,
   });
 
-  useEffect(() => {
+  const [previousNear, setPreviousNear] = useState(near);
+  if (previousNear !== near) {
+    setPreviousNear(near);
     if (!near) setCallDismissed(false);
-  }, [near]);
+  }
 
-    const {
+  const {
     supported: webrtcSupported,
     callState,
     localStream,

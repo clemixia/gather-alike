@@ -423,16 +423,11 @@ export function useCall({
     partnerOnline,
     proximityEnabled,
     supported,
+    userId,
+    partnerId,
     startCall,
     endCall,
   ]);
-
-  // Show unsupported message if near but browser cannot call.
-  useEffect(() => {
-    if (!supported && near) {
-      setError('This browser does not support voice/video calls.');
-    }
-  }, [supported, near]);
 
   // Cleanup on page unload.
   useEffect(() => {
@@ -513,7 +508,7 @@ export function useCall({
     remoteStream,
     micEnabled,
     cameraEnabled,
-    error,
+    error: !supported && near ? 'This browser does not support voice/video calls.' : error,
     toggleMic,
     toggleCamera,
     endCall,

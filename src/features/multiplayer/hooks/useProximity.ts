@@ -26,8 +26,13 @@ export function useProximity({
   partnerOnline,
   enabled,
 }: UseProximityOptions) {
+  const activePartnerId = enabled && partnerOnline ? partnerId : null;
   const [near, setNear] = useState(false);
-  const nearRef = useRef(false);
+  const [previousPartnerId, setPreviousPartnerId] = useState(activePartnerId);
+  if (previousPartnerId !== activePartnerId) {
+    setPreviousPartnerId(activePartnerId);
+    setNear(false);
+  }
 
   const remotePlayersRef = useRef<Map<string, PlayerPosition>>(remotePlayers);
 
@@ -36,12 +41,9 @@ export function useProximity({
   }, [remotePlayers]);
 
   useEffect(() => {
-    if (!enabled || !partnerOnline || !partnerId) {
-      nearRef.current = false;
-      setNear(false);
-      return;
-    }
+    if (!activePartnerId) return;
 
+    let isNear = false;
     let connectTimer: ReturnType<typeof setTimeout> | null = null;
     let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -62,9 +64,9 @@ export function useProximity({
     const scheduleConnect = () => {
       clearDisconnectTimer();
 
-      if (!nearRef.current && !connectTimer) {
+      if (!isNear && !connectTimer) {
         connectTimer = setTimeout(() => {
-          nearRef.current = true;
+          isNear = true;
           setNear(true);
           connectTimer = null;
         }, CONNECT_DEBOUNCE);
@@ -74,9 +76,9 @@ export function useProximity({
     const scheduleDisconnect = () => {
       clearConnectTimer();
 
-      if (nearRef.current && !disconnectTimer) {
+      if (isNear && !disconnectTimer) {
         disconnectTimer = setTimeout(() => {
-          nearRef.current = false;
+          isNear = false;
           setNear(false);
           disconnectTimer = null;
         }, DISCONNECT_GRACE);
@@ -85,20 +87,15 @@ export function useProximity({
 
     const check = () => {
       const local = localPositionRef.current;
-      const remote = remotePlayersRef.current.get(partnerId);
+      const remote = remotePlayersRef.current.get(activePartnerId);
 
       if (!local || !remote || !local.room || !remote.room) {
         scheduleDisconnect();
         return;
       }
 
-      const sameRoom = local.room === remote.room;
-      // Being in the same room is sufficient for an automatic call. The
-      // existing debounce still prevents a call from starting on a transient
-      // room transition, and leaving the room ends the call.
-      const condition = sameRoom;
-
-      if (condition) {
+      // Debounce transient room transitions before starting or ending a call.
+      if (local.room === remote.room) {
         scheduleConnect();
       } else {
         scheduleDisconnect();
@@ -113,7 +110,7 @@ export function useProximity({
       clearConnectTimer();
       clearDisconnectTimer();
     };
-  }, [enabled, partnerOnline, partnerId, localPositionRef]);
+  }, [activePartnerId, localPositionRef]);
 
   return near;
 }
