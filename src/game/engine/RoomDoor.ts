@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { Doorway } from '../world/layouts';
+import { FRONT_DOOR, type Doorway } from '../world/layouts';
 import type { Position } from '../world/callRange';
 
 const APPROACH_DISTANCE = 32;
@@ -11,6 +11,8 @@ const TRIM = 0xc49160;
 const WOOD = 0x98623f;
 const PANEL = 0xb67b4f;
 const BRASS = 0xe9c883;
+const FRONT_PAINT = 0xa15f66;
+const FRONT_INSET = 0xbe7a81;
 
 export class RoomDoor {
   private readonly graphics: Phaser.GameObjects.Graphics;
@@ -65,17 +67,23 @@ export class RoomDoor {
   }
 
   private draw() {
-    const { span, axis } = this.doorway;
+    const { span, axis, roomId } = this.doorway;
     const half = span / 2;
     const eased = this.progress ** 2 * (3 - 2 * this.progress);
     const exposed = Math.round(half * (1 - eased));
     const g = this.graphics.clear();
 
     if (axis === 'x') {
+      const isFrontDoor = roomId === FRONT_DOOR.roomId;
       g.fillStyle(OUTLINE, 0.32).fillRect(-half, -3, span, 6);
+      if (isFrontDoor) {
+        g.fillStyle(OUTLINE).fillRect(-half, -64, span, 15);
+        g.fillStyle(TRIM).fillRect(-half, -61, span, 9);
+        g.fillStyle(BRASS).fillRect(-half, -58, span, 2);
+      }
       if (exposed > 0) {
-        this.drawFrontPanel(-half, exposed, true);
-        this.drawFrontPanel(half - exposed, exposed, false);
+        this.drawFrontPanel(-half, exposed, true, isFrontDoor);
+        this.drawFrontPanel(half - exposed, exposed, false, isFrontDoor);
       }
       for (const x of [-half - 3, half - 2]) {
         g.fillStyle(OUTLINE).fillRect(x, -49, 5, 51);
@@ -94,13 +102,13 @@ export class RoomDoor {
     }
   }
 
-  private drawFrontPanel(x: number, width: number, left: boolean) {
+  private drawFrontPanel(x: number, width: number, left: boolean, painted: boolean) {
     const g = this.graphics;
     g.fillStyle(OUTLINE).fillRect(x, -46, width, 46);
     if (width < 5) return;
 
-    g.fillStyle(WOOD).fillRect(x + 1, -45, width - 2, 44);
-    g.fillStyle(PANEL).fillRect(x + 3, -42, width - 4, 18);
+    g.fillStyle(painted ? FRONT_PAINT : WOOD).fillRect(x + 1, -45, width - 2, 44);
+    g.fillStyle(painted ? FRONT_INSET : PANEL).fillRect(x + 3, -42, width - 4, 18);
     g.fillRect(x + 3, -18, width - 4, 14);
     if (width >= 9) {
       g.fillStyle(BRASS).fillRect(left ? x + width - 6 : x + 4, -23, 2, 3);

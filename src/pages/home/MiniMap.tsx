@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { getHouseLayout, getRoomAtPosition } from '../../game/world/layouts';
+import { FRONT_DOOR, getHouseLayout, getRoomAtPosition } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
 import '../../styles/minimap.css';
 
@@ -20,6 +20,8 @@ interface Props {
 
 export default function MiniMap({ getScene }: Props) {
   const layout = getHouseLayout(null);
+  const yard = layout.yard.bounds;
+  const mapHeight = layout.height + yard.height;
   const [shot, setShot] = useState<Snapshot | null>(null);
   const getSceneRef = useRef(getScene);
 
@@ -48,7 +50,7 @@ export default function MiniMap({ getScene }: Props) {
     const rect = event.currentTarget.getBoundingClientRect();
     return {
       x: layout.left + ((event.clientX - rect.left) / rect.width) * layout.width,
-      y: ((event.clientY - rect.top) / rect.height) * layout.height,
+      y: ((event.clientY - rect.top) / rect.height) * mapHeight,
     };
   }
 
@@ -79,11 +81,19 @@ export default function MiniMap({ getScene }: Props) {
 
       <svg
         className="minimap__board"
-        viewBox={`${layout.left} 0 ${layout.width} ${layout.height}`}
+        viewBox={`${layout.left} 0 ${layout.width} ${mapHeight}`}
         role="img"
-        aria-label="Floor plan. Click a room to look there."
+        aria-label="House and yard map. Click to look there."
         onClick={handleClick}
       >
+        <rect x={yard.x} y={yard.y} width={yard.width} height={yard.height} fill="#84975e" />
+        <rect
+          x={FRONT_DOOR.x - FRONT_DOOR.span / 2}
+          y={yard.y}
+          width={FRONT_DOOR.span}
+          height={yard.height}
+          fill="#d5ad91"
+        />
         {layout.rooms.map((room) => (
           <rect
             key={room.id}

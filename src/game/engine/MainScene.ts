@@ -18,16 +18,14 @@ import {
 import {
   preloadCharacterAssets,
   preloadHouseAssets,
-  prepareHouseTextures,
+  HOUSE_TEXTURES,
   createCharacterAnimations,
   INPUT_TO_COMPASS,
-  WALL_H_TILES,
-  WALL_V_TILES,
   type CompassDirection,
   preloadFurnitureAssets,
   prepareFurnitureTextures,
 } from '../assets/assets';
-import { createOutsideYardTexture, OUTSIDE_DIRT_COLOR, preloadOutsideAssets } from '../world/outside';
+import { createOutsideYardTexture, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
@@ -158,7 +156,7 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
     this.currentLayout = data.layout ?? getHouseLayout(null);
-    this.currentRooms = this.currentLayout.rooms;
+    this.currentRooms = [...this.currentLayout.rooms, this.currentLayout.yard];
     this.pendingFurniture = data.furniture ?? [];
   }
 
@@ -177,7 +175,7 @@ export default class MainScene extends Phaser.Scene {
     }
     if (config.layout && config.layout.id !== this.currentLayout?.id) {
       this.currentLayout = config.layout;
-      this.currentRooms = config.layout.rooms;
+      this.currentRooms = [...config.layout.rooms, config.layout.yard];
       this.rebuildWorld();
     }
   }
@@ -185,7 +183,6 @@ export default class MainScene extends Phaser.Scene {
   create() {
     this.resetSceneState();
     createCharacterAnimations(this);
-    prepareHouseTextures(this);
     prepareFurnitureTextures(this);
 
     this.doorBodies = this.physics.add.staticGroup();
@@ -391,12 +388,7 @@ export default class MainScene extends Phaser.Scene {
       return new RoomDoor(this, doorway, zone.body as Phaser.Physics.Arcade.StaticBody);
     });
 
-    const floorKey = `floor-${layout.id}`;
-    const wallHKey = `wall-h-${layout.id}`;
-    const wallVKey = `wall-v-${layout.id}`;
-    const bandVh = this.textures.exists(wallHKey)
-      ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
-      : 32;
+    const { floor: floorKey, horizontalWall, verticalWall } = HOUSE_TEXTURES;
 
     const centerX = layout.left + layout.width / 2;
 
@@ -407,13 +399,13 @@ export default class MainScene extends Phaser.Scene {
         layout.height / 2,
         layout.width + 4000,
         layout.height + 4000,
-        OUTSIDE_DIRT_COLOR
+        OUTSIDE_GRASS_COLOR
       )
       .setDepth(-20);
 
-    const yard = createOutsideYardTexture(this, layout.width, layout.height);
+    const yard = createOutsideYardTexture(this, layout);
     this.worldYard = this.add
-      .image(centerX, layout.height / 2, yard.key)
+      .image(centerX, layout.height / 2, yard)
       .setDepth(-18);
 
     // The floor meets the centers of the outer wall posts.
@@ -440,11 +432,11 @@ export default class MainScene extends Phaser.Scene {
     // ─── Visuals first so collision can copy the drawn size ───
     for (const wall of layout.walls) {
       if (wall.w < wall.h) continue;
-      this.pushWallVisual(wall, wallHKey, layout);
+      this.pushWallVisual(wall, horizontalWall, layout);
     }
     for (const wall of layout.walls) {
       if (wall.w >= wall.h) continue;
-      this.pushWallVisual(wall, wallVKey, layout);
+      this.pushWallVisual(wall, verticalWall, layout);
     }
     this.liftPostsOverBands();
 
@@ -454,11 +446,8 @@ export default class MainScene extends Phaser.Scene {
       const isHorizontal = wall.w >= wall.h;
 
       if (isHorizontal) {
-        const vh = this.textures.exists(wallHKey)
-          ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
-          : wall.h;
         const baseH = 16;
-        const baseY = wall.y + vh / 2 - baseH / 2;
+        const baseY = wall.y + wall.h / 2 - baseH / 2;
         this.addWallCollider(wall.x, baseY, wall.w, baseH);
         continue;
       }
@@ -466,24 +455,19 @@ export default class MainScene extends Phaser.Scene {
       const post = this.wallPosts[postIndex++];
       if (!post) continue;
 
-      // Pixel width of the drawn column — never the 32px layout slot, and never
-      // a Rectangle's default 64px Arcade body (Shapes have no displayWidth).
-      const vw = this.textures.exists(wallVKey)
-        ? this.textures.get(wallVKey).source[0].width
-        : post.width;
       let postTop = post.y - post.height / 2;
       const postBottom = post.y + post.height / 2;
       for (const hw of layout.walls) {
         if (hw.w < hw.h) continue;
-        const hwTop = hw.y - bandVh / 2;
-        const hwBottom = hw.y + bandVh / 2;
+        const hwTop = hw.y - hw.h / 2;
+        const hwBottom = hw.y + hw.h / 2;
         if (postTop >= hwTop - 1 && postTop <= hwBottom) {
           postTop = hwBottom - 16;
           break;
         }
       }
       const ph = postBottom - postTop;
-      this.addWallCollider(post.x, postTop + ph / 2, vw, ph);
+      this.addWallCollider(post.x, postTop + ph / 2, post.width, ph);
     }
   }
 
@@ -494,22 +478,17 @@ export default class MainScene extends Phaser.Scene {
   ) {
     const isHorizontal = wall.w >= wall.h;
     let visual: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle;
-    let visualHeight = wall.h;
 
     if (this.textures.exists(key)) {
       const tex = this.textures.get(key);
       tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const src = tex.source[0];
-      const vw = isHorizontal ? wall.w : src.width * WALL_V_TILES;
-      const vh = isHorizontal ? src.height * WALL_H_TILES : wall.h;
-      visualHeight = vh;
-      visual = this.add.tileSprite(wall.x, wall.y, vw, vh, key);
+      visual = this.add.tileSprite(wall.x, wall.y, wall.w, wall.h, key);
     } else {
       visual = this.add.rectangle(wall.x, wall.y, wall.w, wall.h, layout.wallColor);
     }
 
     if (isHorizontal) {
-      const baseY = wall.y + visualHeight / 2 - 8;
+      const baseY = wall.y + wall.h / 2 - 8;
       visual.setDepth(baseY);
       this.wallBases.push({ sprite: visual, baseY });
     } else {
@@ -566,7 +545,8 @@ export default class MainScene extends Phaser.Scene {
     if (this.localPhysicsBody && this.currentLayout) {
       const { left, width } = this.currentLayout;
       const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, left + 30, left + width - 30);
-      const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, this.currentLayout.height - 30);
+      const bottom = this.currentLayout.height + this.currentLayout.yard.bounds.height;
+      const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, bottom - 30);
       this.localPhysicsBody.setPosition(clampedX, clampedY);
     }
     this.rebuildFurnitureCollision();
@@ -575,9 +555,8 @@ export default class MainScene extends Phaser.Scene {
   private applyWorldBounds() {
     const layout = this.currentLayout;
     if (!layout) return;
-    // Physics bounds ONLY (keeps the player inside the house).
-    // No camera bounds → no more "mask box" clipping!
-    this.physics.world.setBounds(layout.left, 0, layout.width, layout.height);
+    // The playable area includes the yard in front of the house.
+    this.physics.world.setBounds(layout.left, 0, layout.width, layout.height + layout.yard.bounds.height);
   }
 
   /** Arrival shot: open on the whole house, then settle in on the character. */
@@ -652,7 +631,7 @@ export default class MainScene extends Phaser.Scene {
     this.panOffset.y = Phaser.Math.Clamp(
       this.panOffset.y,
       -PAN_MARGIN - y,
-      layout.height + PAN_MARGIN - y
+      layout.height + layout.yard.bounds.height + PAN_MARGIN - y
     );
   }
 
@@ -989,7 +968,7 @@ export default class MainScene extends Phaser.Scene {
   public walkAwayFromPartner() {
     const { x, y } = this.localPhysicsBody;
     const room = getRoomAtPosition(x, y, this.currentRooms);
-    this.planWalkAway(room?.id ?? null);
+    this.planWalkAway(room && room.id !== this.currentLayout?.yard.id ? room.id : null);
   }
 
   private planWalkAway(roomId: string | null) {

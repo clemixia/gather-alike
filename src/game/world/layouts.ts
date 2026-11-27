@@ -38,6 +38,7 @@ export interface HouseLayout {
   height: number;
   walls: WallRect[];
   doorways: readonly Doorway[];
+  yard: RoomZone;
   rooms: RoomZone[];
   furnitureSpots: FurnitureSpot[];
   spawnPoints: SpawnPoint[];
@@ -50,6 +51,7 @@ const HOUSE_LEFT = 200;
 const HOUSE_WIDTH = 500;
 const HOUSE_RIGHT = HOUSE_LEFT + HOUSE_WIDTH;
 const HOUSE_HEIGHT = 720;
+const WALL_HEIGHT = 64;
 export const HOUSE_SIDE_WALL_WIDTH = 8;
 
 const LEFT_POST = HOUSE_LEFT + HOUSE_SIDE_WALL_WIDTH / 2;
@@ -57,13 +59,28 @@ const RIGHT_POST = HOUSE_RIGHT - HOUSE_SIDE_WALL_WIDTH / 2;
 const ROOM_LEFT = HOUSE_LEFT + 16;
 const ROOM_RIGHT = HOUSE_RIGHT - 16;
 
+export const FRONT_DOOR: Doorway = {
+  roomId: 'yard',
+  x: HOUSE_LEFT + HOUSE_WIDTH / 2,
+  y: HOUSE_HEIGHT,
+  axis: 'x',
+  span: 64,
+};
+
+const FRONT_YARD: RoomZone = {
+  id: FRONT_DOOR.roomId,
+  name: 'Front Yard',
+  bounds: { x: HOUSE_LEFT, y: HOUSE_HEIGHT, width: HOUSE_WIDTH, height: 160 },
+};
+
 function horizontalWall(left: number, right: number, y: number): WallRect {
-  return { x: (left + right) / 2, y, w: right - left, h: 32 };
+  return { x: (left + right) / 2, y, w: right - left, h: WALL_HEIGHT };
 }
 
 const WALLS: WallRect[] = [
   horizontalWall(LEFT_POST, RIGHT_POST, 32),
-  horizontalWall(LEFT_POST, RIGHT_POST, 688),
+  horizontalWall(LEFT_POST, FRONT_DOOR.x - FRONT_DOOR.span / 2, HOUSE_HEIGHT - WALL_HEIGHT / 2),
+  horizontalWall(FRONT_DOOR.x + FRONT_DOOR.span / 2, RIGHT_POST, HOUSE_HEIGHT - WALL_HEIGHT / 2),
   { x: LEFT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
   { x: RIGHT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
 
@@ -74,25 +91,26 @@ const WALLS: WallRect[] = [
   horizontalWall(500, RIGHT_POST, 440),
 
   // Hall left posts
-  { x: 400, y: 224, w: 32, h: 112 },  // 168–280 · crosses living line completely
-  { x: 400, y: 416, w: 32, h: 112 },  // 360–472 · crosses middle divider completely
-  { x: 400, y: 464, w: 32, h: 112 },  // 408–520 · crosses middle divider completely
-  { x: 400, y: 621, w: 32, h: 70 },  // 600–720 · crosses bottom band completely
+  { x: 400, y: 224, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 168–280 · crosses living line completely
+  { x: 400, y: 416, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 360–472 · crosses middle divider completely
+  { x: 400, y: 464, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 408–520 · crosses middle divider completely
+  { x: 400, y: 621, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },  // 600–720 · crosses bottom band completely
 
   // Hall RIGHT posts — same treatment
-  { x: 500, y: 224, w: 32, h: 112 },  // 168–300
-  { x: 500, y: 407, w: 32, h: 92 },   // 380–472
-  { x: 500, y: 465, w: 32, h: 112 },  // 408–540
-  { x: 500, y: 621, w: 32, h: 70 },  // 620–720
+  { x: 500, y: 224, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 168–300
+  { x: 500, y: 407, w: HOUSE_SIDE_WALL_WIDTH, h: 92 },   // 380–472
+  { x: 500, y: 465, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 408–540
+  { x: 500, y: 621, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },  // 620–720
 ];
 
-// One doorway per opening shared with the hall. The axis follows the wall.
+// The hallway connects the interior rooms and the front yard. The axis follows the wall.
 const DOORWAYS: readonly Doorway[] = [
   { roomId: 'living', x: 450, y: 232, axis: 'x', span: 92 },
   { roomId: 'kitchen', x: 400, y: 320, axis: 'y', span: 80 },
   { roomId: 'bedroom1', x: 500, y: 320, axis: 'y', span: 80 },
   { roomId: 'shared', x: 400, y: 553, axis: 'y', span: 66 },
   { roomId: 'bedroom2', x: 500, y: 554, axis: 'y', span: 66 },
+  FRONT_DOOR,
 ];
 
 const ROOMS: RoomZone[] = [
@@ -139,6 +157,7 @@ function makeLayout(id: string, name: string, floorColor: number, wallColor: num
     height: HOUSE_HEIGHT,
     walls: WALLS,
     doorways: DOORWAYS,
+    yard: FRONT_YARD,
     rooms: ROOMS,
     furnitureSpots: SPOTS,
     spawnPoints: SPAWNS,
