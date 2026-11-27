@@ -5,7 +5,6 @@ import '../../../styles/hud.css';
 
 interface CallPanelProps {
   callState: CallState;
-  near: boolean;
   supported: boolean;
   partnerName: string;
   localStream: MediaStream | null;
@@ -160,7 +159,6 @@ function useVideoTrackActive(stream: MediaStream | null) {
 
 export default function CallPanel({
   callState,
-  near,
   supported,
   partnerName,
   localStream,
@@ -181,18 +179,12 @@ export default function CallPanel({
 
   if (!supported) {
     statusText = 'This browser does not support calls.';
-  } else if (callState === 'starting') {
-    statusText = 'Preparing microphone…';
-  } else if (callState === 'connecting') {
-    statusText = 'Connecting…';
   } else if (callState === 'connected') {
     statusText = 'Connected';
   } else if (callState === 'error') {
     statusText = error ?? 'Call error.';
-  } else if (near) {
-    statusText = 'Starting proximity call…';
   } else {
-    statusText = 'Call inactive';
+    statusText = 'Connecting…';
   }
 
   const showRemoteVideo = callState === 'connected' && remoteVideoActive;
@@ -210,13 +202,6 @@ export default function CallPanel({
       </div>
 
       <div className="call-panel__body">
-        {near && callState === 'idle' && (
-          <div className="call-panel__notice">
-            <Icon name="presence" size={15} />
-            You're near each other
-          </div>
-        )}
-
         <div className="call-panel__previews">
           <CameraPreview
             label={partnerName}

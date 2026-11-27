@@ -8,13 +8,12 @@ interface UseCallOptions {
   coupleId: string | null;
   userId: string | null;
   partnerId: string | null;
-  partnerOnline: boolean;
   near: boolean;
-  proximityEnabled: boolean;
   preferredMicEnabled: boolean;
   preferredCameraEnabled: boolean;
   onMicPreferenceChange: (enabled: boolean) => void;
   onCameraPreferenceChange: (enabled: boolean) => void;
+  onRemoteEnd: () => void;
 }
 
 function getMediaErrorMessage(error: unknown): string {
@@ -51,13 +50,12 @@ export function useCall({
   coupleId,
   userId,
   partnerId,
-  partnerOnline,
   near,
-  proximityEnabled,
   preferredMicEnabled,
   preferredCameraEnabled,
   onMicPreferenceChange,
   onCameraPreferenceChange,
+  onRemoteEnd,
 }: UseCallOptions) {
   const supported =
     typeof window !== 'undefined' &&
@@ -73,8 +71,6 @@ export function useCall({
 
   const callStateRef = useRef<CallState>(callState);
   const nearRef = useRef(near);
-  const partnerOnlineRef = useRef(partnerOnline);
-  const proximityEnabledRef = useRef(proximityEnabled);
   const supportedRef = useRef(supported);
 
   const preferredMicEnabledRef = useRef(preferredMicEnabled);
@@ -84,7 +80,7 @@ export function useCall({
   const onCameraPreferenceChangeRef = useRef(onCameraPreferenceChange);
 
   const manualEndedRef = useRef(false);
-  const startingRef = useRef(false);
+  const attemptRef = useRef<{ id: string; controller: AbortController } | null>(null);
 
   const peerRef = useRef<PeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -94,6 +90,8 @@ export function useCall({
 
   const handlerRef = useRef<(message: SignalMessage) => void>(() => {});
   const pendingSignalsRef = useRef<SignalMessage[]>([]);
+  const outgoingSignalsRef = useRef<SignalMessage[]>([]);
+  const remoteCallIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     callStateRef.current = callState;
@@ -102,14 +100,6 @@ export function useCall({
   useEffect(() => {
     nearRef.current = near;
   }, [near]);
-
-  useEffect(() => {
-    partnerOnlineRef.current = partnerOnline;
-  }, [partnerOnline]);
-
-  useEffect(() => {
-    proximityEnabledRef.current = proximityEnabled;
-  }, [proximityEnabled]);
 
   useEffect(() => {
     supportedRef.current = supported;
@@ -139,61 +129,35 @@ export function useCall({
     onCameraPreferenceChangeRef.current = onCameraPreferenceChange;
   }, [onCameraPreferenceChange]);
 
-  const sendSignal = useCallback(
-    (message: SignalMessage) => {
-      if (!joinedRef.current || !channelRef.current || !userId) return;
+  const broadcastSignal = useCallback((message: SignalMessage) => {
+    if (!joinedRef.current || !channelRef.current || !userId) return;
+    void channelRef.current.send({
+      type: 'broadcast',
+      event: 'signal',
+      payload: { ...message, from: userId },
+    });
+  }, [userId]);
 
-      channelRef.current.send({
-        type: 'broadcast',
-        event: 'signal',
-        payload: {
-          ...message,
-          from: userId,
-        },
+  const flushSignals = useCallback(() => {
+    const attempt = attemptRef.current;
+    const remoteId = remoteCallIdRef.current;
+    if (!attempt || !remoteId || !joinedRef.current) return;
+
+    for (const message of outgoingSignalsRef.current.splice(0)) {
+      broadcastSignal({ ...message, callId: attempt.id, replyTo: remoteId });
+    }
+  }, [broadcastSignal]);
+
+  const notifyHangup = useCallback(() => {
+    const attempt = attemptRef.current;
+    if (attempt) {
+      broadcastSignal({
+        kind: 'call-end',
+        callId: attempt.id,
+        replyTo: remoteCallIdRef.current ?? undefined,
       });
-    },
-    [userId]
-  );
-
-  // Signaling channel
-  useEffect(() => {
-    if (!coupleId || !userId || !supabase) return;
-
-    const channel = supabase.channel(`call:${coupleId}`, {
-      config: {
-        broadcast: {
-          self: false,
-          ack: false,
-        },
-      },
-    });
-
-    channel.on('broadcast', { event: 'signal' }, ({ payload }) => {
-      const message = payload as SignalMessage;
-
-      if (message.from && message.from !== userId) {
-        handlerRef.current(message);
-      }
-    });
-
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        joinedRef.current = true;
-      }
-    });
-
-    channelRef.current = channel;
-
-    return () => {
-      joinedRef.current = false;
-
-      if (supabase) {
-        supabase.removeChannel(channel);
-      }
-
-      channelRef.current = null;
-    };
-  }, [coupleId, userId]);
+    }
+  }, [broadcastSignal]);
 
   const refreshLocalStream = useCallback(() => {
     if (localStreamRef.current) {
@@ -202,8 +166,15 @@ export function useCall({
   }, []);
 
   const cleanupCall = useCallback(() => {
-    peerRef.current?.close();
+    attemptRef.current?.controller.abort();
+    attemptRef.current = null;
+    pendingSignalsRef.current = [];
+    outgoingSignalsRef.current = [];
+    remoteCallIdRef.current = null;
+
+    const peer = peerRef.current;
     peerRef.current = null;
+    peer?.close();
 
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -217,20 +188,50 @@ export function useCall({
     setMicEnabled(preferredMicEnabledRef.current);
     setCameraEnabled(preferredCameraEnabledRef.current);
 
+    callStateRef.current = 'idle';
     setCallState('idle');
   }, []);
 
-  const endCall = useCallback(
-    (manual = false) => {
-      if (manual) {
-        manualEndedRef.current = true;
-      }
+  const endCall = useCallback(() => {
+    manualEndedRef.current = true;
+    notifyHangup();
+    cleanupCall();
+  }, [notifyHangup, cleanupCall]);
 
-      sendSignal({ kind: 'call-end' });
+  useEffect(() => {
+    if (!coupleId || !userId || !supabase) return;
+
+    const channel = supabase.channel(`call:${coupleId}`, {
+      config: {
+        broadcast: { self: false, ack: false },
+      },
+    });
+
+    channel.on('broadcast', { event: 'signal' }, ({ payload }) => {
+      const message = payload as SignalMessage;
+      if (message.from === partnerId) handlerRef.current(message);
+    });
+
+    channelRef.current = channel;
+    channel.subscribe((status) => {
+      if (channelRef.current !== channel) return;
+      joinedRef.current = status === 'SUBSCRIBED';
+      if (!joinedRef.current) return;
+
+      const attempt = attemptRef.current;
+      if (attempt && nearRef.current && !manualEndedRef.current) {
+        broadcastSignal({ kind: 'call-start', callId: attempt.id });
+        flushSignals();
+      }
+    });
+
+    return () => {
+      joinedRef.current = false;
+      channelRef.current = null;
       cleanupCall();
-    },
-    [sendSignal, cleanupCall]
-  );
+      void supabase.removeChannel(channel);
+    };
+  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall]);
 
   const startCall = useCallback(async () => {
     if (
@@ -238,20 +239,20 @@ export function useCall({
       !coupleId ||
       !userId ||
       !partnerId ||
-      !partnerOnlineRef.current ||
       !nearRef.current ||
-      !proximityEnabledRef.current ||
       manualEndedRef.current
     ) {
       return;
     }
 
-    if (peerRef.current || callStateRef.current !== 'idle' || startingRef.current) {
-      return;
-    }
+    if (attemptRef.current || callStateRef.current !== 'idle') return;
 
-    startingRef.current = true;
+    const attempt = new AbortController();
+    const id = crypto.randomUUID();
+    attemptRef.current = { id, controller: attempt };
+    callStateRef.current = 'starting';
     setCallState('starting');
+    broadcastSignal({ kind: 'call-start', callId: id });
     setError(null);
 
     try {
@@ -266,6 +267,7 @@ export function useCall({
           video: wantVideo,
         });
       } catch (firstError) {
+        if (attempt.signal.aborted) return;
         // If camera failed, try audio-only.
         if (wantVideo) {
           try {
@@ -276,6 +278,7 @@ export function useCall({
 
             cameraFailed = true;
           } catch (audioOnlyError) {
+            if (attempt.signal.aborted) return;
             setError(getMediaErrorMessage(audioOnlyError));
             setCallState('error');
             return;
@@ -285,6 +288,11 @@ export function useCall({
           setCallState('error');
           return;
         }
+      }
+
+      if (attempt.signal.aborted) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
       }
 
       if (cameraFailed) {
@@ -312,11 +320,17 @@ export function useCall({
 
       const peer = new PeerConnection({
         polite,
-        onSignal: sendSignal,
+        onSignal: (message) => {
+          if (attempt.signal.aborted) return;
+          outgoingSignalsRef.current.push(message);
+          flushSignals();
+        },
         onRemoteStream: (incomingStream) => {
+          if (attempt.signal.aborted) return;
           setRemoteStream(new MediaStream(incomingStream.getTracks()));
         },
         onConnectionStateChange: (state) => {
+          if (attempt.signal.aborted) return;
           if (state === 'connected') {
             setCallState('connected');
           }
@@ -343,99 +357,77 @@ export function useCall({
       );
 
       for (const message of pending) {
+        if (attempt.signal.aborted) break;
         await peer.handleSignal(message);
       }
     } catch (err) {
+      if (attempt.signal.aborted) return;
+      cleanupCall();
       setError(getMediaErrorMessage(err));
       setCallState('error');
-      pendingSignalsRef.current = [];
-    } finally {
-      startingRef.current = false;
     }
-  }, [coupleId, userId, partnerId, sendSignal, cleanupCall]);
+  }, [coupleId, userId, partnerId, broadcastSignal, flushSignals, cleanupCall]);
 
-  // Signal handler
   useEffect(() => {
-    handlerRef.current = (message: SignalMessage) => {
+    handlerRef.current = (message) => {
+      const attempt = attemptRef.current;
+      if (!nearRef.current || manualEndedRef.current || !message.callId) return;
+
       if (message.kind === 'call-end') {
-        manualEndedRef.current = true;
-        cleanupCall();
-        return;
-      }
-
-      if (!peerRef.current) {
-        const canStart =
-          supportedRef.current &&
-          nearRef.current &&
-          partnerOnlineRef.current &&
-          proximityEnabledRef.current &&
-          !manualEndedRef.current;
-
-        if (
-          canStart &&
-          (message.kind === 'description' || message.kind === 'candidate')
-        ) {
-          pendingSignalsRef.current.push(message);
-
-          if (!startingRef.current && callStateRef.current === 'idle') {
-            void startCall();
-          }
+        const matches = message.replyTo
+          ? message.replyTo === attempt?.id
+          : !remoteCallIdRef.current || message.callId === remoteCallIdRef.current;
+        if (matches) {
+          manualEndedRef.current = true;
+          cleanupCall();
+          onRemoteEnd();
         }
-
         return;
       }
 
-      void peerRef.current.handleSignal(message);
-    };
-  }, [cleanupCall, startCall]);
+      if (!attempt) return;
 
-  // Reset manual end when proximity is lost.
-  useEffect(() => {
-    if (!near) {
-      manualEndedRef.current = false;
-    }
-  }, [near]);
-
-  // Auto start/end based on proximity.
-  useEffect(() => {
-    if (!supported || !proximityEnabled || !partnerOnline) {
-      if (callStateRef.current !== 'idle') {
-        endCall(false);
+      // Proximity updates and signaling are independent. Exchange attempt IDs
+      // before sending media signals so they never target a peer that is still
+      // out of range or an earlier call after a quick exit and re-entry.
+      if (message.kind === 'call-start') {
+        if (!message.replyTo) {
+          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
+        } else if (message.replyTo === attempt.id && remoteCallIdRef.current !== message.callId) {
+          remoteCallIdRef.current = message.callId;
+          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
+          flushSignals();
+        }
+        return;
       }
-      return;
+
+      if (message.replyTo !== attempt.id || message.callId !== remoteCallIdRef.current) return;
+      if (peerRef.current) {
+        void peerRef.current.handleSignal(message);
+      } else {
+        pendingSignalsRef.current.push(message);
+      }
+    };
+  }, [cleanupCall, onRemoteEnd, broadcastSignal, flushSignals]);
+
+  useEffect(() => {
+    if (near && supported) {
+      let current = true;
+      queueMicrotask(() => {
+        if (current) void startCall();
+      });
+      return () => { current = false; };
     }
 
-    const shouldInitiate = Boolean(userId && partnerId && userId < partnerId);
-    if (
-      near &&
-      shouldInitiate &&
-      callStateRef.current === 'idle' &&
-      !manualEndedRef.current
-    ) {
-      void startCall();
-    }
-
-    if (!near && callStateRef.current !== 'idle') {
-      endCall(false);
-    }
-  }, [
-    near,
-    partnerOnline,
-    proximityEnabled,
-    supported,
-    userId,
-    partnerId,
-    startCall,
-    endCall,
-  ]);
+    manualEndedRef.current = false;
+    if (callStateRef.current !== 'idle') cleanupCall();
+  }, [near, supported, startCall, cleanupCall]);
 
   // Cleanup on page unload.
   useEffect(() => {
     const handleBeforeUnload = () => {
-      if (peerRef.current) {
-        sendSignal({ kind: 'call-end' });
-        peerRef.current.close();
-      }
+      notifyHangup();
+      peerRef.current?.close();
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -443,7 +435,7 @@ export function useCall({
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [sendSignal]);
+  }, [notifyHangup]);
 
   const toggleMic = useCallback(() => {
     const track = localStreamRef.current?.getAudioTracks()[0];
@@ -487,6 +479,10 @@ export function useCall({
       });
 
       const videoTrack = videoStream.getVideoTracks()[0];
+      if (peerRef.current !== peer) {
+        videoTrack.stop();
+        return;
+      }
 
       stream.addTrack(videoTrack);
       peer.addTrack(videoTrack, stream);
@@ -495,6 +491,7 @@ export function useCall({
       onCameraPreferenceChangeRef.current(true);
       refreshLocalStream();
     } catch (err) {
+      if (peerRef.current !== peer) return;
       setError(getMediaErrorMessage(err));
       setCameraEnabled(false);
       onCameraPreferenceChangeRef.current(false);
