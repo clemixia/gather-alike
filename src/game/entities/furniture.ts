@@ -15,7 +15,7 @@ export interface FurnitureInstance {
   x: number;
   y: number;
   rotation: number;
-  props: Record<string, any>;
+  props: Record<string, unknown>;
   created_at?: string;
   updated_at?: string;
 }

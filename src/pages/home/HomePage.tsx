@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useProfile } from '../../features/profile/hooks/useProfile';
@@ -58,7 +58,8 @@ export default function HomePage() {
 
   const { remotePlayers, partnerOnline, sendPosition, sendAvatarUpdate } = useMultiplayer(
     couple?.couple_id ?? null,
-    session?.user?.id ?? null
+    session?.user?.id ?? null,
+    couple?.partner_id ?? null
   );
 
   const { messages, unreadCount, sendMessage, markAsRead } = useChat(
@@ -72,24 +73,30 @@ export default function HomePage() {
     couple?.partner_id ?? null
   );
 
+  const partnerIsOnline = partnerOnline || partnerStatus !== 'offline';
+
   const { furniture, loading: furnitureLoading, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =
-    useFurniture(couple?.house_id ?? null, session?.user?.id ?? null);
+    useFurniture(couple?.house_id ?? null);
   const furnitureRef = useRef(furniture);
-  furnitureRef.current = furniture;
+  useLayoutEffect(() => {
+    furnitureRef.current = furniture;
+  }, [furniture]);
 
   const near = useProximity({
     localPositionRef,
     remotePlayers,
     partnerId: couple?.partner_id ?? null,
-    partnerOnline,
+    partnerOnline: partnerIsOnline,
     enabled: proximityEnabled && sceneReady,
   });
 
-  useEffect(() => {
+  const [previousNear, setPreviousNear] = useState(near);
+  if (previousNear !== near) {
+    setPreviousNear(near);
     if (!near) setCallDismissed(false);
-  }, [near]);
+  }
 
-    const {
+  const {
     supported: webrtcSupported,
     callState,
     localStream,
@@ -104,7 +111,7 @@ export default function HomePage() {
     coupleId: couple?.couple_id ?? null,
     userId: session?.user?.id ?? null,
     partnerId: couple?.partner_id ?? null,
-    partnerOnline,
+    partnerOnline: partnerIsOnline,
     near,
     proximityEnabled,
     preferredMicEnabled: micPreference,
@@ -357,7 +364,7 @@ export default function HomePage() {
     }
   }
 
-  const statusInfo = partnerOnline
+  const statusInfo = partnerIsOnline
     ? partnerStatus === 'away'
       ? { label: 'Away', tone: 'is-away' as const }
       : { label: 'Online', tone: 'is-online' as const }

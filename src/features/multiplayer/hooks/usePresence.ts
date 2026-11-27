@@ -14,8 +14,7 @@ export function usePresence(
   const [partnerStatus, setPartnerStatus] = useState<PresenceStatus>('offline');
   const [localStatus, setLocalStatus] = useState<PresenceStatus>('online');
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const lastActivityRef = useRef<number>(Date.now());
-  const awayTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastActivityRef = useRef<number | null>(null);
 
   const markActive = useCallback(() => {
     const now = Date.now();
@@ -47,7 +46,7 @@ export function usePresence(
     });
 
     const updatePartnerStatus = () => {
-      const state = channel.presenceState();
+      const state = channel.presenceState<{ status?: PresenceStatus }>();
       const otherKeys = Object.keys(state).filter((k) => k !== userId);
 
       console.log('[usePresence] updatePartnerStatus, otherKeys:', otherKeys.length);
@@ -64,7 +63,7 @@ export function usePresence(
         return;
       }
 
-      const status = (partnerPresence as any).status as PresenceStatus | undefined;
+      const { status } = partnerPresence;
       console.log('[usePresence] partner status:', status);
       setPartnerStatus(status ?? 'online');
     };
@@ -87,6 +86,9 @@ export function usePresence(
     channelRef.current = channel;
 
     return () => {
+      if (channelRef.current === channel) {
+        void channel.untrack();
+      }
       if (supabase) supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -94,8 +96,11 @@ export function usePresence(
 
   // Away detection timer
   useEffect(() => {
-    awayTimerRef.current = setInterval(() => {
-      const elapsed = Date.now() - lastActivityRef.current;
+    lastActivityRef.current ??= Date.now();
+    const awayTimer = setInterval(() => {
+      const lastActivity = lastActivityRef.current;
+      if (lastActivity === null) return;
+      const elapsed = Date.now() - lastActivity;
       if (elapsed > AWAY_TIMEOUT_MS && localStatus === 'online') {
         console.log('[usePresence] going away after', elapsed, 'ms');
         setLocalStatus('away');
@@ -103,21 +108,14 @@ export function usePresence(
           channelRef.current.track({
             user_id: userId,
             status: 'away',
-            last_active: new Date(lastActivityRef.current).toISOString(),
+            last_active: new Date(lastActivity).toISOString(),
           });
         }
       }
     }, 5000);
 
-    return () => {
-      if (awayTimerRef.current) clearInterval(awayTimerRef.current);
-    };
+    return () => clearInterval(awayTimer);
   }, [userId, localStatus]);
-
-  // Mark active on mount
-  useEffect(() => {
-    markActive();
-  }, [markActive]);
 
   return { partnerStatus, localStatus, markActive };
 }

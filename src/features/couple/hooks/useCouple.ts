@@ -18,6 +18,13 @@ function withTimeout<T>(promise: PromiseLike<T>, milliseconds: number): Promise<
   ]);
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+    return error.message || fallback;
+  }
+  return fallback;
+}
+
 export function useCouple(userId: string | null) {
   const [couple, setCouple] = useState<CoupleData | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -25,7 +32,8 @@ export function useCouple(userId: string | null) {
   const [loadedUserId, setLoadedUserId] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCouple = useCallback(async () => {
+  const fetchCouple = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     if (!userId || !supabase) {
       setLoadedUserId(userId);
       setLoading(false);
@@ -41,9 +49,10 @@ export function useCouple(userId: string | null) {
         10000
       );
 
+      if (signal?.aborted) return;
       if (coupleError) throw coupleError;
 
-            const myCouple = coupleData?.[0] || null;
+      const myCouple = coupleData?.[0] ?? null;
 
       // 🛠️ Fallback: if the RPC didn't return house_id, fetch it from house_worlds
       if (myCouple && !myCouple.house_id && supabase) {
@@ -53,7 +62,8 @@ export function useCouple(userId: string | null) {
           .eq('couple_id', myCouple.couple_id)
           .order('created_at', { ascending: true })
           .limit(1);
-        if (hw && hw[0]) {
+        if (signal?.aborted) return;
+        if (hw?.[0]) {
           myCouple.house_id = hw[0].id;
           if (!myCouple.layout_id) myCouple.layout_id = hw[0].layout_id;
         }
@@ -71,24 +81,32 @@ export function useCouple(userId: string | null) {
           .order('created_at', { ascending: false })
           .limit(1);
 
+        if (signal?.aborted) return;
         if (inviteError) throw inviteError;
         setInviteCode(invites?.[0]?.code ?? null);
       } else {
         setInviteCode(null);
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load your home.');
+    } catch (err) {
+      if (signal?.aborted) return;
+      setError(errorMessage(err, 'Failed to load your home.'));
       setCouple(null);
       setInviteCode(null);
     } finally {
-      setLoadedUserId(userId);
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoadedUserId(userId);
+        setLoading(false);
+      }
     }
   }, [userId]);
 
   useEffect(() => {
-    fetchCouple();
+    const controller = new AbortController();
+    queueMicrotask(() => void fetchCouple(controller.signal));
+    return () => controller.abort();
   }, [fetchCouple]);
+
+  const refetch = useCallback(() => fetchCouple(), [fetchCouple]);
 
   const createCouple = useCallback(
     async (name: string = 'Our Home') => {
@@ -114,8 +132,8 @@ export function useCouple(userId: string | null) {
         await fetchCouple();
 
         return code;
-      } catch (err: any) {
-        setError(err.message || 'Failed to create couple.');
+      } catch (err) {
+        setError(errorMessage(err, 'Failed to create couple.'));
         return null;
       }
     },
@@ -141,8 +159,8 @@ export function useCouple(userId: string | null) {
 
       setInviteCode(code);
       return code;
-    } catch (err: any) {
-      setError(err.message || 'Failed to create invitation.');
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to create invitation.'));
       return null;
     }
   }, [userId, couple]);
@@ -162,9 +180,9 @@ export function useCouple(userId: string | null) {
 
         await fetchCouple();
         return true;
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to join couple:', err);
-        setError(err.message || 'Invalid or expired invitation code.');
+        setError(errorMessage(err, 'Invalid or expired invitation code.'));
         return false;
       }
     },
@@ -179,6 +197,6 @@ export function useCouple(userId: string | null) {
     createCouple,
     createInvite,
     joinCouple,
-    refetch: fetchCouple,
+    refetch,
   };
 }

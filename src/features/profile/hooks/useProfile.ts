@@ -14,7 +14,8 @@ export function useProfile(userId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchProfile = useCallback(async () => {
+  const fetchProfile = useCallback(async (signal?: AbortSignal) => {
+    if (signal?.aborted) return;
     if (!userId || !supabase) {
       setLoading(false);
       return;
@@ -29,6 +30,8 @@ export function useProfile(userId: string | null) {
       .eq('id', userId)
       .single();
 
+    if (signal?.aborted) return;
+
     if (fetchError) {
       setError(fetchError.message);
       setProfile(null);
@@ -40,8 +43,12 @@ export function useProfile(userId: string | null) {
   }, [userId]);
 
   useEffect(() => {
-    fetchProfile();
+    const controller = new AbortController();
+    queueMicrotask(() => void fetchProfile(controller.signal));
+    return () => controller.abort();
   }, [fetchProfile]);
+
+  const refetch = useCallback(() => fetchProfile(), [fetchProfile]);
 
   const updateProfile = useCallback(async (updates: Partial<Profile>) => {
     if (!userId || !supabase) return;
@@ -60,5 +67,5 @@ export function useProfile(userId: string | null) {
     }
   }, [userId]);
 
-  return { profile, loading, error, updateProfile, refetch: fetchProfile };
+  return { profile, loading, error, updateProfile, refetch };
 }

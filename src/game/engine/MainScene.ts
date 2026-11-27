@@ -225,7 +225,7 @@ export default class MainScene extends Phaser.Scene {
         A: Phaser.Input.Keyboard.KeyCodes.A,
         S: Phaser.Input.Keyboard.KeyCodes.S,
         D: Phaser.Input.Keyboard.KeyCodes.D,
-      }, false) as any;
+      }, false) as MainScene['wasd'];
     }
 
     // Furniture drag handlers (scene-level)
@@ -297,7 +297,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.isReady = true;
-    this.broadcastPosition(true);
+    this.broadcastPosition();
     this.callbacksRef.onReady?.();
   }
 
@@ -803,7 +803,7 @@ export default class MainScene extends Phaser.Scene {
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     if (now - this.lastBroadcastTime > this.broadcastInterval && moved) {
-      this.broadcastPosition(false);
+      this.broadcastPosition();
     }
 
     // Handle furniture dragging
@@ -868,7 +868,7 @@ export default class MainScene extends Phaser.Scene {
     this.updateCamera(delta);
   }
 
-  private broadcastPosition(_force: boolean) {
+  private broadcastPosition() {
     this.lastBroadcastTime = this.time.now;
     this.lastBroadcastX = this.localPhysicsBody.x;
     this.lastBroadcastY = this.localPhysicsBody.y;

@@ -13,7 +13,9 @@ export function useActions(
 ) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const onActionRef = useRef(onAction);
-  onActionRef.current = onAction;
+  useEffect(() => {
+    onActionRef.current = onAction;
+  }, [onAction]);
 
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;

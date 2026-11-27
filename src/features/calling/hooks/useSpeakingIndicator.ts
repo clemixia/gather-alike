@@ -5,24 +5,14 @@ export function useSpeakingIndicator(stream: MediaStream | null, enabled: boolea
   const speakingRef = useRef(false);
 
   useEffect(() => {
-    if (!stream || !enabled) {
-      if (speakingRef.current) {
-        speakingRef.current = false;
-        setSpeaking(false);
-      }
-      return;
-    }
+    if (!stream || !enabled) return;
 
     const audioTrack = stream.getAudioTracks()[0];
-
-    if (!audioTrack) {
-      setSpeaking(false);
-      return;
-    }
+    if (!audioTrack) return;
 
     const AudioContextClass =
       window.AudioContext ||
-      (window as any).webkitAudioContext;
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
     if (!AudioContextClass) {
       return;
@@ -93,7 +83,7 @@ export function useSpeakingIndicator(stream: MediaStream | null, enabled: boolea
 
     resume();
     window.addEventListener('pointerdown', resume);
-    tick();
+    raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);
@@ -106,5 +96,5 @@ export function useSpeakingIndicator(stream: MediaStream | null, enabled: boolea
     };
   }, [stream, enabled]);
 
-  return speaking;
+  return enabled && Boolean(stream) && speaking;
 }
