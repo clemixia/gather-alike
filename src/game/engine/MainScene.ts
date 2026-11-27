@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { getRoomAtPosition, type Room } from '../world/rooms';
-import { findRoomExit } from '../world/findRoomExit';
+import { findWalkAwayPath } from '../world/findWalkAwayPath';
+import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
@@ -27,6 +28,7 @@ export interface MainSceneConfig {
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
+  onCallRangeChange?: (inRange: boolean) => void;
   onReady?: () => void;
   onFurnitureMove?: (id: string, x: number, y: number) => void;
 }
@@ -109,7 +111,9 @@ export default class MainScene extends Phaser.Scene {
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
   private playerIsMoving = false;
-  private roomExit: { roomId: string; waypoints: { x: number; y: number }[] } | null = null;
+  private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
+  private callPartnerPosition: Position | null = null;
+  private partnerInCallRange = false;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -122,6 +126,7 @@ export default class MainScene extends Phaser.Scene {
   private callbacksRef: {
     onPositionUpdate?: MainSceneConfig['onPositionUpdate'];
     onRoomChange?: MainSceneConfig['onRoomChange'];
+    onCallRangeChange?: MainSceneConfig['onCallRangeChange'];
     onReady?: MainSceneConfig['onReady'];
     onFurnitureMove?: MainSceneConfig['onFurnitureMove'];
   } = {};
@@ -140,6 +145,7 @@ export default class MainScene extends Phaser.Scene {
   init(data: MainSceneConfig = {}) {
     this.callbacksRef.onPositionUpdate = data.onPositionUpdate;
     this.callbacksRef.onRoomChange = data.onRoomChange;
+    this.callbacksRef.onCallRangeChange = data.onCallRangeChange;
     this.callbacksRef.onReady = data.onReady;
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
@@ -151,6 +157,7 @@ export default class MainScene extends Phaser.Scene {
   public updateConfig(config: MainSceneConfig) {
     this.callbacksRef.onPositionUpdate = config.onPositionUpdate;
     this.callbacksRef.onRoomChange = config.onRoomChange;
+    this.callbacksRef.onCallRangeChange = config.onCallRangeChange;
     this.callbacksRef.onReady = config.onReady;
     this.callbacksRef.onFurnitureMove = config.onFurnitureMove;
     if (config.avatar) {
@@ -312,7 +319,8 @@ export default class MainScene extends Phaser.Scene {
     this.panning = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
-    this.roomExit = null;
+    this.walkAway = null;
+    this.setCallPartnerPosition(null);
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
     this.wallBases = [];
@@ -723,7 +731,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Newest key wins. Holding two directions at once stays on one axis.
     if (wantX || wantY) {
-      this.roomExit = null;
+      this.walkAway = null;
       if (this.justPressedX()) this.moveAxis = 'x';
       else if (this.justPressedY()) this.moveAxis = 'y';
       else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
@@ -742,8 +750,8 @@ export default class MainScene extends Phaser.Scene {
     const hasMoveInput = vx !== 0 || vy !== 0;
 
     const ease = Math.min(1, (delta / 1000) * 14);
-    if (this.roomExit) {
-      this.followRoomExit(body, this.roomExit.waypoints);
+    if (this.walkAway) {
+      this.followWalkAway(body, this.walkAway);
     } else if (movementBlocked) {
       body.setVelocity(0, 0);
     } else if (vx !== 0) {
@@ -786,7 +794,9 @@ export default class MainScene extends Phaser.Scene {
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     const roomChanged = this.updateRoom();
-    if (roomChanged || (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
+    const callRangeChanged = this.updateCallRange();
+    if (roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
+        (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
       this.broadcastPosition();
     }
 
@@ -941,13 +951,34 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  public walkOutOfRoom() {
-    const { x, y } = this.localPhysicsBody;
-    const room = getRoomAtPosition(x, y, this.currentRooms);
-    if (room) this.planRoomExit(room.id);
+  public setCallPartnerPosition(position: Position | null) {
+    this.callPartnerPosition = position;
+    this.updateCallRange();
   }
 
-  private planRoomExit(roomId: string) {
+  private updateCallRange() {
+    const inRange = this.callPartnerPosition !== null &&
+      isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
+    if (inRange === this.partnerInCallRange) return false;
+
+    this.partnerInCallRange = inRange;
+    this.callbacksRef.onCallRangeChange?.(inRange);
+    return true;
+  }
+
+  public walkAwayFromPartner() {
+    const { x, y } = this.localPhysicsBody;
+    const room = getRoomAtPosition(x, y, this.currentRooms);
+    this.planWalkAway(room?.id ?? null);
+  }
+
+  private planWalkAway(roomId: string | null) {
+    const partner = this.callPartnerPosition;
+    if (!partner) {
+      this.walkAway = null;
+      return;
+    }
+
     const obstacles = [this.walls, this.furnitureBodies].flatMap((group) =>
       (group?.getChildren() ?? []).map((child) => {
         const { left, top, right, bottom } = (child as Phaser.GameObjects.Zone)
@@ -956,16 +987,16 @@ export default class MainScene extends Phaser.Scene {
       })
     );
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
-    const waypoints = findRoomExit(
-      this.localPhysicsBody, roomId, this.currentRooms, this.physics.world.bounds, obstacles, body
+    const waypoints = findWalkAwayPath(
+      this.localPhysicsBody, partner, roomId, this.currentRooms, this.physics.world.bounds, obstacles, body
     );
-    if (this.roomExit || waypoints.length) body.stop();
-    this.roomExit = waypoints.length ? { roomId, waypoints } : null;
+    if (this.walkAway || waypoints.length) body.stop();
+    this.walkAway = waypoints.length ? { roomId, waypoints } : null;
   }
 
-  private followRoomExit(
+  private followWalkAway(
     body: Phaser.Physics.Arcade.Body,
-    waypoints: { x: number; y: number }[]
+    { roomId, waypoints }: NonNullable<MainScene['walkAway']>
   ) {
     const { x, y } = this.localPhysicsBody;
     const target = waypoints[0];
@@ -975,7 +1006,12 @@ export default class MainScene extends Phaser.Scene {
     if (Math.hypot(dx, dy) <= 0.5) {
       body.reset(target.x, target.y);
       waypoints.shift();
-      if (waypoints.length === 0) this.roomExit = null;
+      if (waypoints.length === 0) {
+        this.walkAway = null;
+        if (this.callPartnerPosition && isWithinCallRange(target, this.callPartnerPosition)) {
+          this.planWalkAway(roomId);
+        }
+      }
     } else if (target.y === y) {
       body.setVelocity(Math.sign(dx) * Math.min(this.speed, Math.abs(dx) * 15), 0);
     } else {
@@ -1267,7 +1303,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
-    if (this.roomExit) this.planRoomExit(this.roomExit.roomId);
+    if (this.walkAway) this.planWalkAway(this.walkAway.roomId);
   }
 }
 

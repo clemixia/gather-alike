@@ -8,7 +8,6 @@ interface UseCallOptions {
   coupleId: string | null;
   userId: string | null;
   partnerId: string | null;
-  roomId: string | null;
   near: boolean;
   preferredMicEnabled: boolean;
   preferredCameraEnabled: boolean;
@@ -51,7 +50,6 @@ export function useCall({
   coupleId,
   userId,
   partnerId,
-  roomId,
   near,
   preferredMicEnabled,
   preferredCameraEnabled,
@@ -73,7 +71,6 @@ export function useCall({
 
   const callStateRef = useRef<CallState>(callState);
   const nearRef = useRef(near);
-  const roomIdRef = useRef(roomId);
   const supportedRef = useRef(supported);
 
   const preferredMicEnabledRef = useRef(preferredMicEnabled);
@@ -83,7 +80,7 @@ export function useCall({
   const onCameraPreferenceChangeRef = useRef(onCameraPreferenceChange);
 
   const manualEndedRef = useRef(false);
-  const attemptRef = useRef<AbortController | null>(null);
+  const attemptRef = useRef<{ id: string; controller: AbortController } | null>(null);
 
   const peerRef = useRef<PeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -94,7 +91,7 @@ export function useCall({
   const handlerRef = useRef<(message: SignalMessage) => void>(() => {});
   const pendingSignalsRef = useRef<SignalMessage[]>([]);
   const outgoingSignalsRef = useRef<SignalMessage[]>([]);
-  const readyRoomRef = useRef<string | null>(null);
+  const remoteCallIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     callStateRef.current = callState;
@@ -103,10 +100,6 @@ export function useCall({
   useEffect(() => {
     nearRef.current = near;
   }, [near]);
-
-  useEffect(() => {
-    roomIdRef.current = roomId;
-  }, [roomId]);
 
   useEffect(() => {
     supportedRef.current = supported;
@@ -136,30 +129,35 @@ export function useCall({
     onCameraPreferenceChangeRef.current = onCameraPreferenceChange;
   }, [onCameraPreferenceChange]);
 
-  const flushSignals = useCallback(() => {
-    const channel = channelRef.current;
-    if (!joinedRef.current || !channel || !userId) return;
-
-    // Keep descriptions and ICE candidates until the partner's signaling
-    // channel is ready. Room updates and call signals travel on separate topics.
-    outgoingSignalsRef.current = outgoingSignalsRef.current.filter((message) => {
-      if (message.kind !== 'call-start' && message.kind !== 'call-end' &&
-          message.room !== readyRoomRef.current) return true;
-      void channel.send({
-        type: 'broadcast',
-        event: 'signal',
-        payload: { ...message, from: userId },
-      });
-      return false;
+  const broadcastSignal = useCallback((message: SignalMessage) => {
+    if (!joinedRef.current || !channelRef.current || !userId) return;
+    void channelRef.current.send({
+      type: 'broadcast',
+      event: 'signal',
+      payload: { ...message, from: userId },
     });
   }, [userId]);
 
-  const sendSignal = useCallback((message: SignalMessage) => {
-    const room = roomIdRef.current;
-    if (!room) return;
-    outgoingSignalsRef.current.push({ ...message, room });
-    flushSignals();
-  }, [flushSignals]);
+  const flushSignals = useCallback(() => {
+    const attempt = attemptRef.current;
+    const remoteId = remoteCallIdRef.current;
+    if (!attempt || !remoteId || !joinedRef.current) return;
+
+    for (const message of outgoingSignalsRef.current.splice(0)) {
+      broadcastSignal({ ...message, callId: attempt.id, replyTo: remoteId });
+    }
+  }, [broadcastSignal]);
+
+  const notifyHangup = useCallback(() => {
+    const attempt = attemptRef.current;
+    if (attempt) {
+      broadcastSignal({
+        kind: 'call-end',
+        callId: attempt.id,
+        replyTo: remoteCallIdRef.current ?? undefined,
+      });
+    }
+  }, [broadcastSignal]);
 
   const refreshLocalStream = useCallback(() => {
     if (localStreamRef.current) {
@@ -168,11 +166,11 @@ export function useCall({
   }, []);
 
   const cleanupCall = useCallback(() => {
-    attemptRef.current?.abort();
+    attemptRef.current?.controller.abort();
     attemptRef.current = null;
     pendingSignalsRef.current = [];
     outgoingSignalsRef.current = [];
-    readyRoomRef.current = null;
+    remoteCallIdRef.current = null;
 
     const peer = peerRef.current;
     peerRef.current = null;
@@ -196,9 +194,9 @@ export function useCall({
 
   const endCall = useCallback(() => {
     manualEndedRef.current = true;
+    notifyHangup();
     cleanupCall();
-    sendSignal({ kind: 'call-end' });
-  }, [sendSignal, cleanupCall]);
+  }, [notifyHangup, cleanupCall]);
 
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;
@@ -220,9 +218,9 @@ export function useCall({
       joinedRef.current = status === 'SUBSCRIBED';
       if (!joinedRef.current) return;
 
-      if (nearRef.current && !manualEndedRef.current) {
-        sendSignal({ kind: 'call-start' });
-      } else {
+      const attempt = attemptRef.current;
+      if (attempt && nearRef.current && !manualEndedRef.current) {
+        broadcastSignal({ kind: 'call-start', callId: attempt.id });
         flushSignals();
       }
     });
@@ -233,7 +231,7 @@ export function useCall({
       cleanupCall();
       void supabase.removeChannel(channel);
     };
-  }, [coupleId, userId, partnerId, flushSignals, sendSignal, cleanupCall]);
+  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall]);
 
   const startCall = useCallback(async () => {
     if (
@@ -250,10 +248,11 @@ export function useCall({
     if (attemptRef.current || callStateRef.current !== 'idle') return;
 
     const attempt = new AbortController();
-    attemptRef.current = attempt;
+    const id = crypto.randomUUID();
+    attemptRef.current = { id, controller: attempt };
     callStateRef.current = 'starting';
     setCallState('starting');
-    sendSignal({ kind: 'call-start' });
+    broadcastSignal({ kind: 'call-start', callId: id });
     setError(null);
 
     try {
@@ -322,7 +321,9 @@ export function useCall({
       const peer = new PeerConnection({
         polite,
         onSignal: (message) => {
-          if (!attempt.signal.aborted) sendSignal(message);
+          if (attempt.signal.aborted) return;
+          outgoingSignalsRef.current.push(message);
+          flushSignals();
         },
         onRemoteStream: (incomingStream) => {
           if (attempt.signal.aborted) return;
@@ -357,9 +358,7 @@ export function useCall({
 
       for (const message of pending) {
         if (attempt.signal.aborted) break;
-        if (!message.room || message.room === roomIdRef.current) {
-          await peer.handleSignal(message);
-        }
+        await peer.handleSignal(message);
       }
     } catch (err) {
       if (attempt.signal.aborted) return;
@@ -367,38 +366,49 @@ export function useCall({
       setError(getMediaErrorMessage(err));
       setCallState('error');
     }
-  }, [coupleId, userId, partnerId, sendSignal, cleanupCall]);
+  }, [coupleId, userId, partnerId, broadcastSignal, flushSignals, cleanupCall]);
 
   useEffect(() => {
     handlerRef.current = (message) => {
-      const room = roomIdRef.current;
-      if (!room || (message.room ? message.room !== room : !nearRef.current)) return;
+      const attempt = attemptRef.current;
+      if (!nearRef.current || manualEndedRef.current || !message.callId) return;
 
       if (message.kind === 'call-end') {
-        if (nearRef.current) {
+        const matches = message.replyTo
+          ? message.replyTo === attempt?.id
+          : !remoteCallIdRef.current || message.callId === remoteCallIdRef.current;
+        if (matches) {
           manualEndedRef.current = true;
           cleanupCall();
           onRemoteEnd();
         }
         return;
       }
-      if (manualEndedRef.current) return;
 
-      // A signal can arrive before the position update that puts us in the
-      // same room. Keep it until our room state catches up.
-      if (readyRoomRef.current !== room) {
-        readyRoomRef.current = room;
-        if (nearRef.current) sendSignal({ kind: 'call-start' });
+      if (!attempt) return;
+
+      // Proximity updates and signaling are independent. Exchange attempt IDs
+      // before sending media signals so they never target a peer that is still
+      // out of range or an earlier call after a quick exit and re-entry.
+      if (message.kind === 'call-start') {
+        if (!message.replyTo) {
+          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
+        } else if (message.replyTo === attempt.id && remoteCallIdRef.current !== message.callId) {
+          remoteCallIdRef.current = message.callId;
+          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
+          flushSignals();
+        }
+        return;
       }
-      if (message.kind === 'call-start') return;
 
+      if (message.replyTo !== attempt.id || message.callId !== remoteCallIdRef.current) return;
       if (peerRef.current) {
         void peerRef.current.handleSignal(message);
       } else {
         pendingSignalsRef.current.push(message);
       }
     };
-  }, [cleanupCall, onRemoteEnd, sendSignal]);
+  }, [cleanupCall, onRemoteEnd, broadcastSignal, flushSignals]);
 
   useEffect(() => {
     if (near && supported) {
@@ -416,10 +426,8 @@ export function useCall({
   // Cleanup on page unload.
   useEffect(() => {
     const handleBeforeUnload = () => {
-      if (peerRef.current) {
-        sendSignal({ kind: 'call-end' });
-        peerRef.current.close();
-      }
+      notifyHangup();
+      peerRef.current?.close();
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
@@ -427,7 +435,7 @@ export function useCall({
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [sendSignal]);
+  }, [notifyHangup]);
 
   const toggleMic = useCallback(() => {
     const track = localStreamRef.current?.getAudioTracks()[0];

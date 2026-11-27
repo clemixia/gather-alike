@@ -41,6 +41,7 @@ export default function HomePage() {
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [partnerInCallRange, setPartnerInCallRange] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -80,9 +81,9 @@ export default function HomePage() {
     furnitureRef.current = furniture;
   }, [furniture]);
 
-  const roomId = currentRoom?.id ?? null;
-  const partnerRoomId = couple?.partner_id ? remotePlayers.get(couple.partner_id)?.room : null;
-  const near = sceneReady && partnerIsOnline && roomId !== null && roomId === partnerRoomId;
+  const partnerId = couple?.partner_id ?? null;
+  const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
+  const near = sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
 
   const [previousNear, setPreviousNear] = useState(near);
   if (previousNear !== near) {
@@ -106,7 +107,6 @@ export default function HomePage() {
     coupleId: couple?.couple_id ?? null,
     userId: session?.user?.id ?? null,
     partnerId: couple?.partner_id ?? null,
-    roomId,
     near,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
@@ -225,6 +225,11 @@ export default function HomePage() {
     };
   }, [markActive]);
 
+  useLayoutEffect(() => {
+    if (!sceneReady) return;
+    gameRef.current?.getScene()?.setCallPartnerPosition(partnerIsOnline ? partnerPosition ?? null : null);
+  }, [partnerPosition, partnerIsOnline, sceneReady]);
+
   // Sync remote players to scene
   useEffect(() => {
     if (!sceneReady) return;
@@ -294,6 +299,7 @@ export default function HomePage() {
       sendPosition({ ...pos, avatar });
       markActive();
     },
+    onCallRangeChange: setPartnerInCallRange,
     onRoomChange: (room: Room | null) => {
       setCurrentRoom(room);
     },
@@ -353,7 +359,7 @@ export default function HomePage() {
   function handleEndCall() {
     dismissCall();
     endCall();
-    gameRef.current?.getScene()?.walkOutOfRoom();
+    gameRef.current?.getScene()?.walkAwayFromPartner();
   }
 
   const statusInfo = partnerIsOnline
