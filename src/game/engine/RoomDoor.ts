@@ -13,6 +13,10 @@ const PANEL = 0xb67b4f;
 const BRASS = 0xe9c883;
 const FRONT_PAINT = 0xa15f66;
 const FRONT_INSET = 0xbe7a81;
+const GATE_METAL = 0x34383b;
+const GATE_HIGHLIGHT = 0x696b69;
+const GATE_TIMBER = 0xb47c4e;
+const GATE_GRAIN = 0x8c5739;
 
 export class RoomDoor {
   private readonly graphics: Phaser.GameObjects.Graphics;
@@ -112,25 +116,38 @@ export class RoomDoor {
     const angle = eased * Math.PI / 2;
     const projectedWidth = Math.round(Math.cos(angle) * half);
     const projectedDepth = Math.round(Math.sin(angle) * half * 0.75);
-    g.fillStyle(OUTLINE, 0.22).fillRect(-half, -2, half * 2, 4);
+    g.fillStyle(GATE_METAL, 0.22).fillRect(-half, -2, half * 2, 4);
 
     for (const side of [-1, 1]) {
       const hinge = side * half;
       const tip = hinge - side * projectedWidth;
-      for (const y of [-18, -8]) {
-        g.lineStyle(5, OUTLINE).lineBetween(hinge, y, tip, y - projectedDepth);
-        g.lineStyle(3, WOOD).lineBetween(hinge, y - 1, tip, y - projectedDepth - 1);
+      for (let bar = 0; bar <= 6; bar++) {
+        const x = Math.round(hinge - side * projectedWidth * bar / 6);
+        const y = -Math.round(projectedDepth * bar / 6);
+        g.fillStyle(GATE_METAL).fillRect(x - 1, y - 46, 3, 46);
+        g.fillStyle(GATE_HIGHLIGHT).fillRect(x - 1, y - 45, 1, 44);
       }
-      for (const progress of [0.13, 0.37, 0.62, 0.87]) {
-        const x = Math.round(hinge - side * projectedWidth * progress);
-        const y = -Math.round(projectedDepth * progress);
-        g.fillStyle(OUTLINE).fillRect(x - 2, y - 25, 5, 25);
-        g.fillStyle(TRIM).fillRect(x - 1, y - 24, 3, 23);
-        g.fillStyle(BRASS).fillRect(x - 1, y - 24, 2, 2);
+
+      if (projectedWidth > 0) {
+        g.fillStyle(GATE_TIMBER).beginPath();
+        g.moveTo(hinge, -34);
+        g.lineTo(tip, -34 - projectedDepth);
+        g.lineTo(tip, -13 - projectedDepth);
+        g.lineTo(hinge, -13);
+        g.closePath().fillPath();
+        for (let slat = 1; slat < 8; slat++) {
+          const x = Math.round(hinge - side * projectedWidth * slat / 8);
+          const y = -Math.round(projectedDepth * slat / 8);
+          g.fillStyle(GATE_GRAIN).fillRect(x, y - 33, 1, 20);
+        }
       }
-      g.fillStyle(OUTLINE).fillRect(tip - 2, -projectedDepth - 27, 5, 27);
-      g.fillStyle(TRIM).fillRect(tip - 1, -projectedDepth - 26, 3, 25);
-      if (side === -1) g.fillStyle(BRASS).fillRect(tip - 2, -projectedDepth - 15, 4, 3);
+
+      for (const y of [-46, -34, -13, -2]) {
+        g.lineStyle(4, GATE_METAL).lineBetween(hinge, y, tip, y - projectedDepth);
+        g.lineStyle(1, GATE_HIGHLIGHT).lineBetween(hinge, y - 1, tip, y - projectedDepth - 1);
+      }
+      g.fillStyle(GATE_METAL).fillRect(tip - 2, -projectedDepth - 47, 4, 47);
+      if (side === -1) g.fillStyle(BRASS).fillRect(tip - 4, -projectedDepth - 22, 4, 3);
     }
   }
 

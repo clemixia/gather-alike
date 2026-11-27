@@ -21,7 +21,7 @@ interface Props {
 export default function MiniMap({ getScene }: Props) {
   const layout = getHouseLayout(null);
   const map = getWalkableBounds(layout);
-  const { bounds, gate, entryDepth, playground, garden } = layout.property;
+  const { bounds, gate, entryDepth, garden } = layout.property;
   const [shot, setShot] = useState<Snapshot | null>(null);
   const getSceneRef = useRef(getScene);
 
@@ -87,7 +87,6 @@ export default function MiniMap({ getScene }: Props) {
         onClick={handleClick}
       >
         <rect {...bounds} fill="#84975e" />
-        <rect {...playground} fill="#dfb38a" />
         <rect {...garden} fill="#77915b" />
         <rect
           x={FRONT_DOOR.x - FRONT_DOOR.span / 2}
@@ -125,7 +124,7 @@ export default function MiniMap({ getScene }: Props) {
             y={segment.y - segment.h / 2}
             width={segment.w}
             height={segment.h}
-            fill="#8b654b"
+            fill="#77746c"
           />
         ))}
 
