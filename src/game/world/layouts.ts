@@ -5,6 +5,14 @@ export interface WallRect {
   h: number;
 }
 
+export interface Doorway {
+  roomId: string;
+  x: number;
+  y: number;
+  axis: 'x' | 'y';
+  span: number;
+}
+
 export interface RoomZone {
   id: string;
   name: string;
@@ -29,6 +37,7 @@ export interface HouseLayout {
   width: number;
   height: number;
   walls: WallRect[];
+  doorways: readonly Doorway[];
   rooms: RoomZone[];
   furnitureSpots: FurnitureSpot[];
   spawnPoints: SpawnPoint[];
@@ -77,6 +86,15 @@ const WALLS: WallRect[] = [
   { x: 500, y: 621, w: 32, h: 70 },  // 620–720
 ];
 
+// One doorway per opening shared with the hall. The axis follows the wall.
+const DOORWAYS: readonly Doorway[] = [
+  { roomId: 'living', x: 450, y: 232, axis: 'x', span: 92 },
+  { roomId: 'kitchen', x: 400, y: 320, axis: 'y', span: 80 },
+  { roomId: 'bedroom1', x: 500, y: 320, axis: 'y', span: 80 },
+  { roomId: 'shared', x: 400, y: 553, axis: 'y', span: 66 },
+  { roomId: 'bedroom2', x: 500, y: 554, axis: 'y', span: 66 },
+];
+
 const ROOMS: RoomZone[] = [
   { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 64, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
   { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 232, width: 364 - ROOM_LEFT, height: 176 } },
@@ -120,6 +138,7 @@ function makeLayout(id: string, name: string, floorColor: number, wallColor: num
     width: HOUSE_WIDTH,
     height: HOUSE_HEIGHT,
     walls: WALLS,
+    doorways: DOORWAYS,
     rooms: ROOMS,
     furnitureSpots: SPOTS,
     spawnPoints: SPAWNS,

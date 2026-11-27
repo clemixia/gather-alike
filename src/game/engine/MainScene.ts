@@ -5,6 +5,7 @@ import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
+import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
 import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../entities/furniture';
 import {
@@ -85,6 +86,8 @@ export default class MainScene extends Phaser.Scene {
 
   // World
   private walls!: Phaser.Physics.Arcade.StaticGroup;
+  private doorBodies!: Phaser.Physics.Arcade.StaticGroup;
+  private roomDoors: RoomDoor[] = [];
   private currentRoom: Room | null = null;
   private currentLayout: HouseLayout | null = null;
   private currentRooms: Room[] = [];
@@ -185,6 +188,7 @@ export default class MainScene extends Phaser.Scene {
     prepareHouseTextures(this);
     prepareFurnitureTextures(this);
 
+    this.doorBodies = this.physics.add.staticGroup();
     this.buildWorld();
 
     const spawnX = this.currentLayout?.spawn.x ?? 400;
@@ -210,6 +214,7 @@ export default class MainScene extends Phaser.Scene {
     spawnBody.setSize(12, 8);
     spawnBody.setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
+    this.physics.add.collider(this.localPhysicsBody, this.doorBodies);
 
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
@@ -337,6 +342,8 @@ export default class MainScene extends Phaser.Scene {
     this.wallBases = [];
     this.wallPosts = [];
     this.worldWallVisuals = [];
+    this.roomDoors.forEach((door) => door.destroy());
+    this.roomDoors = [];
     this.worldFloor = null;
     this.worldLawn = null;
     this.worldYard = null;
@@ -373,6 +380,16 @@ export default class MainScene extends Phaser.Scene {
     } else {
       this.walls = this.physics.add.staticGroup();
     }
+
+    this.doorBodies.clear(true, true);
+    this.roomDoors.forEach((door) => door.destroy());
+    this.roomDoors = layout.doorways.map((doorway) => {
+      const { x, y, axis, span } = doorway;
+      const zone = this.addStaticBox(
+        this.doorBodies, x, y, axis === 'x' ? span : 8, axis === 'y' ? span : 8
+      );
+      return new RoomDoor(this, doorway, zone.body as Phaser.Physics.Arcade.StaticBody);
+    });
 
     const floorKey = `floor-${layout.id}`;
     const wallHKey = `wall-h-${layout.id}`;
@@ -831,6 +848,12 @@ export default class MainScene extends Phaser.Scene {
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
+
+    const occupants: Position[] = [this.localPhysicsBody];
+    for (const player of this.remotePlayers.values()) {
+      occupants.push(player.avatar.getContainer());
+    }
+    for (const door of this.roomDoors) door.update(delta, occupants);
 
     // Speaking indicator above partner avatar
     const firstRemote = this.remotePlayers.values().next().value;
