@@ -69,7 +69,7 @@ export default class MainScene extends Phaser.Scene {
   private moveAxis: 'x' | 'y' = 'x';
 
   // Input
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private cursors!: Pick<Phaser.Types.Input.Keyboard.CursorKeys, 'up' | 'down' | 'left' | 'right'>;
   private wasd!: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -227,7 +227,13 @@ export default class MainScene extends Phaser.Scene {
 
     // Input
     if (this.input.keyboard) {
-      this.cursors = this.input.keyboard.createCursorKeys();
+      // Leave native text editing keys available while the game is open.
+      this.cursors = this.input.keyboard.addKeys({
+        up: Phaser.Input.Keyboard.KeyCodes.UP,
+        down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+        left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+        right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      }, false) as MainScene['cursors'];
       this.wasd = this.input.keyboard.addKeys({
         W: Phaser.Input.Keyboard.KeyCodes.W,
         A: Phaser.Input.Keyboard.KeyCodes.A,
