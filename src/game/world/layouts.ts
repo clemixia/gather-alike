@@ -84,68 +84,68 @@ const WALLS: WallRect[] = [
   { x: LEFT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
   { x: RIGHT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
 
-  // Keep the existing openings and hallway posts at their world coordinates.
-  horizontalWall(LEFT_POST, 396, 200),
-  horizontalWall(500, RIGHT_POST, 200),
-  horizontalWall(LEFT_POST, 396, 440),
-  horizontalWall(500, RIGHT_POST, 440),
+  // Interior dividers leave the central hall open into the living room.
+  horizontalWall(LEFT_POST, 396, 280),
+  horizontalWall(500, RIGHT_POST, 280),
+  horizontalWall(LEFT_POST, 396, 520),
+  horizontalWall(500, RIGHT_POST, 520),
 
-  // Hall left posts
-  { x: 400, y: 224, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 168–280 · crosses living line completely
-  { x: 400, y: 416, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 360–472 · crosses middle divider completely
-  { x: 400, y: 464, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 408–520 · crosses middle divider completely
-  { x: 400, y: 621, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },  // 600–720 · crosses bottom band completely
+  // Hall left posts, from the north wall down to the living room.
+  { x: 400, y: 99, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },
+  { x: 400, y: 256, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
+  { x: 400, y: 304, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
+  { x: 400, y: 496, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
 
-  // Hall RIGHT posts — same treatment
-  { x: 500, y: 224, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 168–300
-  { x: 500, y: 407, w: HOUSE_SIDE_WALL_WIDTH, h: 92 },   // 380–472
-  { x: 500, y: 465, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },  // 408–540
-  { x: 500, y: 621, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },  // 620–720
+  // Hall right posts.
+  { x: 500, y: 99, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },
+  { x: 500, y: 255, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
+  { x: 500, y: 313, w: HOUSE_SIDE_WALL_WIDTH, h: 92 },
+  { x: 500, y: 496, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
 ];
 
-// The hallway connects the interior rooms and the front yard. The axis follows the wall.
+// The front door leads straight from the living room into the yard.
 const DOORWAYS: readonly Doorway[] = [
-  { roomId: 'living', x: 450, y: 232, axis: 'x', span: 92 },
-  { roomId: 'kitchen', x: 400, y: 320, axis: 'y', span: 80 },
-  { roomId: 'bedroom1', x: 500, y: 320, axis: 'y', span: 80 },
-  { roomId: 'shared', x: 400, y: 553, axis: 'y', span: 66 },
-  { roomId: 'bedroom2', x: 500, y: 554, axis: 'y', span: 66 },
+  { roomId: 'living', x: 450, y: 552, axis: 'x', span: 92 },
+  { roomId: 'kitchen', x: 400, y: 400, axis: 'y', span: 80 },
+  { roomId: 'bedroom1', x: 500, y: 400, axis: 'y', span: 80 },
+  { roomId: 'shared', x: 400, y: 167, axis: 'y', span: 66 },
+  { roomId: 'bedroom2', x: 500, y: 166, axis: 'y', span: 66 },
   FRONT_DOOR,
 ];
 
 const ROOMS: RoomZone[] = [
-  { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 64, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
-  { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 232, width: 364 - ROOM_LEFT, height: 176 } },
-  { id: 'hall', name: 'Hall', bounds: { x: 396, y: 232, width: 104, height: 424 } },
-  { id: 'bedroom1', name: 'Bedroom 1', bounds: { x: 532, y: 232, width: ROOM_RIGHT - 532, height: 176 } },
-  { id: 'shared', name: 'Shared Bedroom', bounds: { x: ROOM_LEFT, y: 472, width: 364 - ROOM_LEFT, height: 184 } },
-  { id: 'bedroom2', name: 'Bedroom 2', bounds: { x: 532, y: 472, width: ROOM_RIGHT - 532, height: 184 } },
+  { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 552, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
+  { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 312, width: 364 - ROOM_LEFT, height: 176 } },
+  { id: 'hall', name: 'Hall', bounds: { x: 396, y: 64, width: 104, height: 424 } },
+  { id: 'bedroom1', name: 'Bedroom 1', bounds: { x: 532, y: 312, width: ROOM_RIGHT - 532, height: 176 } },
+  { id: 'shared', name: 'Shared Bedroom', bounds: { x: ROOM_LEFT, y: 64, width: 364 - ROOM_LEFT, height: 184 } },
+  { id: 'bedroom2', name: 'Bedroom 2', bounds: { x: 532, y: 64, width: ROOM_RIGHT - 532, height: 184 } },
 ];
 
 const SPOTS: FurnitureSpot[] = [
-  { x: 480, y: 110, type: 'sofa' },
-  { x: 480, y: 64, type: 'computer' },
-  { x: 280, y: 110, type: 'table' },
-  { x: 630, y: 110, type: 'bookshelf' },
-  { x: 276, y: 260, type: 'table' },
-  { x: 240, y: 260, type: 'cabinet' },
-  { x: 288, y: 380, type: 'table' },
-  { x: 448, y: 660, type: 'chair' },
-  { x: 600, y: 300, type: 'bed' },
-  { x: 636, y: 250, type: 'bookshelf' },
-  { x: 288, y: 560, type: 'sharebed' },
-  { x: 320, y: 490, type: 'cabinet' },
-  { x: 600, y: 560, type: 'bed' },
-  { x: 636, y: 500, type: 'computer' },
+  { x: 480, y: 610, type: 'sofa' },
+  { x: 480, y: 656, type: 'computer' },
+  { x: 280, y: 610, type: 'table' },
+  { x: 630, y: 610, type: 'bookshelf' },
+  { x: 276, y: 460, type: 'table' },
+  { x: 240, y: 460, type: 'cabinet' },
+  { x: 288, y: 340, type: 'table' },
+  { x: 448, y: 60, type: 'chair' },
+  { x: 600, y: 420, type: 'bed' },
+  { x: 636, y: 470, type: 'bookshelf' },
+  { x: 288, y: 160, type: 'sharebed' },
+  { x: 320, y: 230, type: 'cabinet' },
+  { x: 600, y: 160, type: 'bed' },
+  { x: 636, y: 220, type: 'computer' },
 ];
 
 const SPAWNS: SpawnPoint[] = [
-  { x: 480, y: 110 },
-  { x: 448, y: 300 },
-  { x: 288, y: 320 },
-  { x: 600, y: 320 },
-  { x: 600, y: 560 },
-  { x: 288, y: 560 },
+  { x: 480, y: 610 },
+  { x: 448, y: 420 },
+  { x: 288, y: 400 },
+  { x: 600, y: 400 },
+  { x: 600, y: 160 },
+  { x: 288, y: 160 },
 ];
 
 function makeLayout(id: string, name: string, floorColor: number, wallColor: number): HouseLayout {
@@ -161,7 +161,7 @@ function makeLayout(id: string, name: string, floorColor: number, wallColor: num
     rooms: ROOMS,
     furnitureSpots: SPOTS,
     spawnPoints: SPAWNS,
-    spawn: { x: 480, y: 110 },
+    spawn: SPAWNS[0],
     floorColor,
     wallColor,
   };
@@ -190,6 +190,11 @@ export function getRoomAtPosition(
       y >= r.bounds.y &&
       y <= r.bounds.y + r.bounds.height
   );
+}
+
+// Stored furniture uses the original floor plan's coordinates.
+export function mirrorHouseY(y: number): number {
+  return HOUSE_HEIGHT - y;
 }
 
 export function clampFurnitureX(layout: HouseLayout, x: number, width: number): number {
