@@ -75,11 +75,12 @@ function pickTile(
   const worldX = localCol * OUTSIDE_TILE_SIZE;
   const worldY = localRow * OUTSIDE_TILE_SIZE;
   const houseH = house.rows * OUTSIDE_TILE_SIZE;
+  const centerX = house.cols * OUTSIDE_TILE_SIZE / 2;
 
   const onFrontPath =
     worldY >= houseH - OUTSIDE_TILE_SIZE &&
-    worldX >= 400 &&
-    worldX < 512;
+    worldX >= centerX - 48 &&
+    worldX < centerX + 48;
 
   if (onFrontPath) return { id: pick(DIRT_TILES, col, row, 1), ground: 'dirt' };
 

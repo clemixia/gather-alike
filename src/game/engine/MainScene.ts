@@ -7,7 +7,13 @@ import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
 import { DEFAULT_AVATAR } from '../types';
 import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../entities/furniture';
-import { getHouseLayout, findFreeSpot, type HouseLayout } from '../world/layouts';
+import {
+  clampFurnitureX,
+  findFreeSpot,
+  getHouseLayout,
+  HOUSE_SIDE_WALL_WIDTH,
+  type HouseLayout,
+} from '../world/layouts';
 import {
   preloadCharacterAssets,
   preloadHouseAssets,
@@ -379,10 +385,12 @@ export default class MainScene extends Phaser.Scene {
       ? this.textures.get(wallHKey).source[0].height * WALL_H_TILES
       : 32;
 
+    const centerX = layout.left + layout.width / 2;
+
     // 🌳 Far dirt so zoom-out never hits a void, plus a tiled yard around the house
     this.worldLawn = this.add
       .rectangle(
-        layout.width / 2,
+        centerX,
         layout.height / 2,
         layout.width + 4000,
         layout.height + 4000,
@@ -392,24 +400,24 @@ export default class MainScene extends Phaser.Scene {
 
     const yard = createOutsideYardTexture(this, layout.width, layout.height);
     this.worldYard = this.add
-      .image(layout.width / 2, layout.height / 2, yard.key)
+      .image(centerX, layout.height / 2, yard.key)
       .setDepth(-18);
 
-    // ─── Floor: inset 16px per side so it never peeks outside the walls ───
+    // The floor meets the centers of the outer wall posts.
     if (this.textures.exists(floorKey)) {
       this.textures.get(floorKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
       this.worldFloor = this.add.tileSprite(
-        layout.width / 2,
+        centerX,
         layout.height / 2,
-        layout.width - 32,
+        layout.width - HOUSE_SIDE_WALL_WIDTH,
         layout.height - 32,
         floorKey
       );
     } else {
       this.worldFloor = this.add.rectangle(
-        layout.width / 2,
+        centerX,
         layout.height / 2,
-        layout.width - 32,
+        layout.width - HOUSE_SIDE_WALL_WIDTH,
         layout.height - 32,
         layout.floorColor
       );
@@ -557,7 +565,8 @@ export default class MainScene extends Phaser.Scene {
     this.buildWorld();
     this.applyWorldBounds();
     if (this.localPhysicsBody && this.currentLayout) {
-      const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, 30, this.currentLayout.width - 30);
+      const { left, width } = this.currentLayout;
+      const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, left + 30, left + width - 30);
       const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, this.currentLayout.height - 30);
       this.localPhysicsBody.setPosition(clampedX, clampedY);
     }
@@ -569,7 +578,7 @@ export default class MainScene extends Phaser.Scene {
     if (!layout) return;
     // Physics bounds ONLY (keeps the player inside the house).
     // No camera bounds → no more "mask box" clipping!
-    this.physics.world.setBounds(0, 0, layout.width, layout.height);
+    this.physics.world.setBounds(layout.left, 0, layout.width, layout.height);
   }
 
   /** Arrival shot: open on the whole house, then settle in on the character. */
@@ -638,8 +647,8 @@ export default class MainScene extends Phaser.Scene {
     const { x, y } = this.localPhysicsBody;
     this.panOffset.x = Phaser.Math.Clamp(
       this.panOffset.x,
-      -PAN_MARGIN - x,
-      layout.width + PAN_MARGIN - x
+      layout.left - PAN_MARGIN - x,
+      layout.left + layout.width + PAN_MARGIN - x
     );
     this.panOffset.y = Phaser.Math.Clamp(
       this.panOffset.y,
@@ -1127,12 +1136,11 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
-    const x = Number(item.x);
-    const y = Number(item.y);
-    const container = this.add.container(x, y);
+    const container = this.add.container();
     container.setData('type', item.type);
     container.setData('furnitureId', item.id);
     this.applyFurnitureVisual(container, item);
+    this.positionFurnitureSprite(container, item);
     container.setDepth(this.furnitureDepth(container));
     return container;
   }
@@ -1142,26 +1150,41 @@ export default class MainScene extends Phaser.Scene {
     return (['south', 'west', 'north', 'east'] as const)[step];
   }
 
-  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const type = getFurnitureType(item.type);
-    const dir = this.getFurnitureDirection(item.rotation);
-    const dirKey = `furniture-${item.type}-${dir}`;
+  private getFurnitureVisual(typeId: string, rotation: number) {
+    const type = getFurnitureType(typeId);
+    const direction = this.getFurnitureDirection(rotation);
+    const dirKey = `furniture-${typeId}-${direction}`;
     const hasArt = !!type && this.textures.exists(dirKey);
+    const scale = FURNITURE_SCALE_OVERRIDES[typeId] ?? 1;
+    const source = hasArt ? this.textures.get(dirKey).source[0] : null;
+    const sideways = direction === 'east' || direction === 'west';
+    const baseWidth = type?.width ?? 32;
+    const baseHeight = type?.height ?? 32;
+    return {
+      w: Math.round((source?.width ?? (sideways ? baseHeight : baseWidth)) * scale),
+      h: Math.round((source?.height ?? (sideways ? baseWidth : baseHeight)) * scale),
+      type,
+      textureKey: hasArt ? dirKey : null,
+      scale,
+    };
+  }
 
-        const scale = FURNITURE_SCALE_OVERRIDES[item.type] ?? 1;
-    let w: number;
-    let h: number;
-    if (hasArt) {
-      const src = this.textures.get(dirKey).source[0];
-      w = Math.round(src.width * scale);
-      h = Math.round(src.height * scale);
-    } else {
-      const baseW = type?.width ?? 32;
-      const baseH = type?.height ?? 32;
-      const sideways = dir === 'east' || dir === 'west';
-      w = Math.round((sideways ? baseH : baseW) * scale);
-      h = Math.round((sideways ? baseW : baseH) * scale);
-    }
+  public getFurniturePlacement(typeId: string, x: number, y: number) {
+    if (!this.currentLayout) return { x, y };
+    const { w, h } = this.getFurnitureVisual(typeId, 0);
+    return findFreeSpot(this.currentLayout, x, y, w, h);
+  }
+
+  private positionFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    const { x, y } = item;
+    const width = sprite.getData('width') as number;
+    // Keep old furniture available at the nearest side of the smaller house.
+    const visibleX = this.currentLayout ? clampFurnitureX(this.currentLayout, x, width) : x;
+    sprite.setPosition(visibleX, y);
+  }
+
+  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    const { w, h, type, textureKey, scale } = this.getFurnitureVisual(item.type, item.rotation);
 
     container.setData('width', w);
     container.setData('height', h);
@@ -1178,9 +1201,9 @@ export default class MainScene extends Phaser.Scene {
     );
     container.add(shadow);
 
-    if (hasArt) {
-      this.textures.get(dirKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const sprite = this.add.sprite(0, 0, dirKey);
+    if (textureKey) {
+      this.textures.get(textureKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const sprite = this.add.sprite(0, 0, textureKey);
       sprite.setOrigin(0.5);
       sprite.setScale(scale); // EXACT PNG size
       container.add(sprite);
@@ -1198,8 +1221,8 @@ export default class MainScene extends Phaser.Scene {
 
   private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
     if (this.draggingFurniture?.id === item.id) return;
-    sprite.setPosition(Number(item.x), Number(item.y));
     this.applyFurnitureVisual(sprite, item);
+    this.positionFurnitureSprite(sprite, item);
     sprite.setDepth(this.furnitureDepth(sprite));
   }
 
