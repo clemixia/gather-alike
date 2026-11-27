@@ -8,7 +8,6 @@ export interface WallRect {
 export interface RoomZone {
   id: string;
   name: string;
-  emoji: string;
   bounds: { x: number; y: number; width: number; height: number };
 }
 
@@ -79,12 +78,12 @@ const WALLS: WallRect[] = [
 ];
 
 const ROOMS: RoomZone[] = [
-  { id: 'living', name: 'Living Room', emoji: '🛋️', bounds: { x: ROOM_LEFT, y: 64, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
-  { id: 'kitchen', name: 'Kitchen', emoji: '🍳', bounds: { x: ROOM_LEFT, y: 232, width: 364 - ROOM_LEFT, height: 176 } },
-  { id: 'hall', name: 'Hall', emoji: '🚪', bounds: { x: 396, y: 232, width: 104, height: 424 } },
-  { id: 'bedroom1', name: 'Bedroom 1', emoji: '🛏️', bounds: { x: 532, y: 232, width: ROOM_RIGHT - 532, height: 176 } },
-  { id: 'shared', name: 'Shared Bedroom', emoji: '💞', bounds: { x: ROOM_LEFT, y: 472, width: 364 - ROOM_LEFT, height: 184 } },
-  { id: 'bedroom2', name: 'Bedroom 2', emoji: '🧸', bounds: { x: 532, y: 472, width: ROOM_RIGHT - 532, height: 184 } },
+  { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 64, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
+  { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 232, width: 364 - ROOM_LEFT, height: 176 } },
+  { id: 'hall', name: 'Hall', bounds: { x: 396, y: 232, width: 104, height: 424 } },
+  { id: 'bedroom1', name: 'Bedroom 1', bounds: { x: 532, y: 232, width: ROOM_RIGHT - 532, height: 176 } },
+  { id: 'shared', name: 'Shared Bedroom', bounds: { x: ROOM_LEFT, y: 472, width: 364 - ROOM_LEFT, height: 184 } },
+  { id: 'bedroom2', name: 'Bedroom 2', bounds: { x: 532, y: 472, width: ROOM_RIGHT - 532, height: 184 } },
 ];
 
 const SPOTS: FurnitureSpot[] = [

@@ -94,7 +94,6 @@ export default class MainScene extends Phaser.Scene {
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
-  private worldRoomLabels: Phaser.GameObjects.Text[] = [];
 
   // Remote players
   private remotePlayers = new Map<string, RemotePlayer>();
@@ -338,7 +337,6 @@ export default class MainScene extends Phaser.Scene {
     this.wallBases = [];
     this.wallPosts = [];
     this.worldWallVisuals = [];
-    this.worldRoomLabels = [];
     this.worldFloor = null;
     this.worldLawn = null;
     this.worldYard = null;
@@ -370,8 +368,6 @@ export default class MainScene extends Phaser.Scene {
     this.worldWallVisuals = [];
     this.wallBases = [];
     this.wallPosts = [];
-    this.worldRoomLabels.forEach((label) => label.destroy());
-    this.worldRoomLabels = [];
     if (this.walls) {
       this.walls.clear(true, true);
     } else {
@@ -423,20 +419,6 @@ export default class MainScene extends Phaser.Scene {
       );
     }
     this.worldFloor.setDepth(-10);
-
-    // ─── Room emoji labels ───
-    for (const room of layout.rooms) {
-      if (room.emoji) {
-        const cx = room.bounds.x + room.bounds.width / 2;
-        const cy = room.bounds.y + room.bounds.height / 2;
-        const label = this.add
-          .text(cx, cy, room.emoji, { fontSize: '32px' })
-          .setOrigin(0.5)
-          .setAlpha(0.4)
-          .setDepth(-5);
-        this.worldRoomLabels.push(label);
-      }
-    }
 
     // ─── Visuals first so collision can copy the drawn size ───
     for (const wall of layout.walls) {
