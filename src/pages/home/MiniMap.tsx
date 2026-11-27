@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { getHouseLayout } from '../../game/world/layouts';
+import { getHouseLayout, getRoomAtPosition } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
 import '../../styles/minimap.css';
-
-const MAP_W = 200;
-const MAP_H = 150;
 
 interface Marker {
   x: number;
@@ -47,13 +44,10 @@ export default function MiniMap({ getScene }: Props) {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const sx = MAP_W / layout.width;
-  const sy = MAP_H / layout.height;
-
   function worldFromEvent(event: MouseEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     return {
-      x: ((event.clientX - rect.left) / rect.width) * layout.width,
+      x: layout.left + ((event.clientX - rect.left) / rect.width) * layout.width,
       y: ((event.clientY - rect.top) / rect.height) * layout.height,
     };
   }
@@ -65,15 +59,7 @@ export default function MiniMap({ getScene }: Props) {
     getScene()?.lookAt(world.x, world.y);
   }
 
-  const roomId = shot
-    ? layout.rooms.find(
-        (room) =>
-          shot.you.x >= room.bounds.x &&
-          shot.you.x <= room.bounds.x + room.bounds.width &&
-          shot.you.y >= room.bounds.y &&
-          shot.you.y <= room.bounds.y + room.bounds.height
-      )?.id
-    : null;
+  const roomId = shot ? getRoomAtPosition(layout, shot.you.x, shot.you.y)?.id : null;
 
   return (
     <aside className="minimap" aria-label="House map">
@@ -93,7 +79,7 @@ export default function MiniMap({ getScene }: Props) {
 
       <svg
         className="minimap__board"
-        viewBox={`0 0 ${MAP_W} ${MAP_H}`}
+        viewBox={`${layout.left} 0 ${layout.width} ${layout.height}`}
         role="img"
         aria-label="Floor plan. Click a room to look there."
         onClick={handleClick}
@@ -101,10 +87,10 @@ export default function MiniMap({ getScene }: Props) {
         {layout.rooms.map((room) => (
           <rect
             key={room.id}
-            x={room.bounds.x * sx}
-            y={room.bounds.y * sy}
-            width={room.bounds.width * sx}
-            height={room.bounds.height * sy}
+            x={room.bounds.x}
+            y={room.bounds.y}
+            width={room.bounds.width}
+            height={room.bounds.height}
             fill={room.id === roomId ? '#ffd7de' : '#f5e6d3'}
           />
         ))}
@@ -112,48 +98,51 @@ export default function MiniMap({ getScene }: Props) {
         {layout.walls.map((wall, i) => (
           <rect
             key={`w${i}`}
-            x={(wall.x - wall.w / 2) * sx}
-            y={(wall.y - wall.h / 2) * sy}
-            width={wall.w * sx}
-            height={wall.h * sy}
+            x={wall.x - wall.w / 2}
+            y={wall.y - wall.h / 2}
+            width={wall.w}
+            height={wall.h}
             fill="#8b7355"
           />
         ))}
 
         {shot && (
           <rect
-            x={shot.view.x * sx}
-            y={shot.view.y * sy}
-            width={shot.view.width * sx}
-            height={shot.view.height * sy}
+            x={shot.view.x}
+            y={shot.view.y}
+            width={shot.view.width}
+            height={shot.view.height}
             fill="rgba(242, 95, 127, 0.12)"
             stroke="#f25f7f"
             strokeWidth={1.4}
-            rx={1}
+            vectorEffect="non-scaling-stroke"
+            rx={5}
           />
         )}
 
         {shot?.others.map((other, i) => (
           <circle
             key={`p${i}`}
-            cx={other.x * sx}
-            cy={other.y * sy}
-            r={4}
+            cx={other.x}
+            cy={other.y}
+            r={19}
             fill="#2e7d5b"
             stroke="#fff"
             strokeWidth={1.4}
+            vectorEffect="non-scaling-stroke"
           />
         ))}
 
         {shot && (
           <circle
             className="minimap__you"
-            cx={shot.you.x * sx}
-            cy={shot.you.y * sy}
-            r={4.5}
+            cx={shot.you.x}
+            cy={shot.you.y}
+            r={22}
             fill="#f25f7f"
             stroke="#fff"
             strokeWidth={1.6}
+            vectorEffect="non-scaling-stroke"
           />
         )}
       </svg>

@@ -3,7 +3,6 @@
 export interface Room {
   id: string;
   name: string;
-  emoji?: string; // ← This is the line that was missing!
   bounds: {
     x: number;
     y: number;

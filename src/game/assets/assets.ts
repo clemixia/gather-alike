@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HOUSE_LAYOUTS } from '../world/layouts';
+import { HOUSE_LAYOUTS, HOUSE_SIDE_WALL_WIDTH } from '../world/layouts';
 import { FURNITURE_CATALOG } from '../entities/furniture';
 
 export const CHARACTER_LOOKS = ['boy', 'girl'];
@@ -233,7 +233,7 @@ export function fitThickness(scene: Phaser.Scene, key: string, target: number, a
 }
 
 export const WALL_THICKNESS = 64;   // horizontal wall thickness (keep!)
-export const WALL_V_THICKNESS = 8; // vertical wall thickness → try 12 / 16 / 20
+const WALL_V_THICKNESS = HOUSE_SIDE_WALL_WIDTH;
 
 export function prepareHouseTextures(scene: Phaser.Scene): void {
   for (const layout of HOUSE_LAYOUTS) {

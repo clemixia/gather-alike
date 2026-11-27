@@ -1,12 +1,11 @@
 .minimap {
-  --minimap-w: 200px;
   --minimap-h: 150px;
 
   position: fixed;
   right: 16px;
   bottom: 16px;
   z-index: 1200;
-  width: var(--minimap-w);
+  width: max-content;
   padding: 8px;
   background: rgba(255, 255, 255, 0.92);
   border: 2px solid var(--border);
@@ -65,8 +64,9 @@
 
 .minimap__board {
   display: block;
-  width: 100%;
+  width: auto;
   height: var(--minimap-h);
+  margin-inline: auto;
   border-radius: 10px;
   overflow: hidden;
   background: #a6b04f;

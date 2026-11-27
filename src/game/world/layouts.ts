@@ -8,7 +8,6 @@ export interface WallRect {
 export interface RoomZone {
   id: string;
   name: string;
-  emoji: string;
   bounds: { x: number; y: number; width: number; height: number };
 }
 
@@ -26,6 +25,7 @@ export interface SpawnPoint {
 export interface HouseLayout {
   id: string;
   name: string;
+  left: number;
   width: number;
   height: number;
   walls: WallRect[];
@@ -37,28 +37,34 @@ export interface HouseLayout {
   wallColor: number;
 }
 
-// ─── YOUR NEW HOUSE (960×720, wall thickness 32) ───────────────────────────
-// Outer walls: top/bottom span the FULL width, left/right fit exactly
-// between them → perfect corners, zero excess.
+const HOUSE_LEFT = 200;
+const HOUSE_WIDTH = 500;
+const HOUSE_RIGHT = HOUSE_LEFT + HOUSE_WIDTH;
+const HOUSE_HEIGHT = 720;
+export const HOUSE_SIDE_WALL_WIDTH = 8;
+
+const LEFT_POST = HOUSE_LEFT + HOUSE_SIDE_WALL_WIDTH / 2;
+const RIGHT_POST = HOUSE_RIGHT - HOUSE_SIDE_WALL_WIDTH / 2;
+const ROOM_LEFT = HOUSE_LEFT + 16;
+const ROOM_RIGHT = HOUSE_RIGHT - 16;
+
+function horizontalWall(left: number, right: number, y: number): WallRect {
+  return { x: (left + right) / 2, y, w: right - left, h: 32 };
+}
 
 const WALLS: WallRect[] = [
-  // Outer bands = EXACTLY floor width (16 → 944): no excess over the edges
-  { x: 480, y: 32, w: 928, h: 32 },   // top band
-  { x: 480, y: 688, w: 928, h: 32 },  // bottom band
+  horizontalWall(LEFT_POST, RIGHT_POST, 32),
+  horizontalWall(LEFT_POST, RIGHT_POST, 688),
+  { x: LEFT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
+  { x: RIGHT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
 
-  // Edge posts = FULL height (0 → 720): they sit ON TOP of both bands
-  { x: 16, y: 360, w: 32, h: 720 },   // LEFT post
-  { x: 944, y: 360, w: 32, h: 720 },  // RIGHT post
+  // Keep the existing openings and hallway posts at their world coordinates.
+  horizontalWall(LEFT_POST, 396, 200),
+  horizontalWall(500, RIGHT_POST, 200),
+  horizontalWall(LEFT_POST, 396, 440),
+  horizontalWall(500, RIGHT_POST, 440),
 
-  // Living room line (gap 396–500 = hall entrance) — ends exactly at floor edge
-  { x: 206, y: 200, w: 380, h: 32 },
-  { x: 722, y: 200, w: 444, h: 32 },
-
-  // Middle divider — ends exactly at floor edge
-  { x: 206, y: 440, w: 380, h: 32 },
-  { x: 722, y: 440, w: 444, h: 32 },
-
-    // Hall LEFT posts — plug through the FULL band thickness
+  // Hall left posts
   { x: 400, y: 224, w: 32, h: 112 },  // 168–280 · crosses living line completely
   { x: 400, y: 416, w: 32, h: 112 },  // 360–472 · crosses middle divider completely
   { x: 400, y: 464, w: 32, h: 112 },  // 408–520 · crosses middle divider completely
@@ -72,46 +78,47 @@ const WALLS: WallRect[] = [
 ];
 
 const ROOMS: RoomZone[] = [
-  { id: 'living', name: 'Living Room', emoji: '🛋️', bounds: { x: 32, y: 64, width: 896, height: 104 } },
-  { id: 'kitchen', name: 'Kitchen', emoji: '🍳', bounds: { x: 32, y: 232, width: 332, height: 176 } },
-  { id: 'hall', name: 'Hall', emoji: '🚪', bounds: { x: 396, y: 232, width: 104, height: 424 } },
-  { id: 'bedroom1', name: 'Bedroom 1', emoji: '🛏️', bounds: { x: 532, y: 232, width: 396, height: 176 } },
-  { id: 'shared', name: 'Shared Bedroom', emoji: '💞', bounds: { x: 32, y: 472, width: 332, height: 184 } },
-  { id: 'bedroom2', name: 'Bedroom 2', emoji: '🧸', bounds: { x: 532, y: 472, width: 396, height: 184 } },
+  { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 64, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
+  { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 232, width: 364 - ROOM_LEFT, height: 176 } },
+  { id: 'hall', name: 'Hall', bounds: { x: 396, y: 232, width: 104, height: 424 } },
+  { id: 'bedroom1', name: 'Bedroom 1', bounds: { x: 532, y: 232, width: ROOM_RIGHT - 532, height: 176 } },
+  { id: 'shared', name: 'Shared Bedroom', bounds: { x: ROOM_LEFT, y: 472, width: 364 - ROOM_LEFT, height: 184 } },
+  { id: 'bedroom2', name: 'Bedroom 2', bounds: { x: 532, y: 472, width: ROOM_RIGHT - 532, height: 184 } },
 ];
 
 const SPOTS: FurnitureSpot[] = [
   { x: 480, y: 110, type: 'sofa' },
   { x: 480, y: 64, type: 'computer' },
-  { x: 200, y: 110, type: 'table' },
-  { x: 780, y: 110, type: 'bookshelf' },
-  { x: 120, y: 260, type: 'table' },
+  { x: 280, y: 110, type: 'table' },
+  { x: 630, y: 110, type: 'bookshelf' },
+  { x: 276, y: 260, type: 'table' },
   { x: 240, y: 260, type: 'cabinet' },
-  { x: 180, y: 380, type: 'table' },
+  { x: 288, y: 380, type: 'table' },
   { x: 448, y: 660, type: 'chair' },
-  { x: 720, y: 300, type: 'bed' },
-  { x: 900, y: 250, type: 'bookshelf' },
-  { x: 180, y: 560, type: 'sharebed' },
+  { x: 600, y: 300, type: 'bed' },
+  { x: 636, y: 250, type: 'bookshelf' },
+  { x: 288, y: 560, type: 'sharebed' },
   { x: 320, y: 490, type: 'cabinet' },
-  { x: 720, y: 560, type: 'bed' },
-  { x: 900, y: 500, type: 'computer' },
+  { x: 600, y: 560, type: 'bed' },
+  { x: 636, y: 500, type: 'computer' },
 ];
 
 const SPAWNS: SpawnPoint[] = [
   { x: 480, y: 110 },
   { x: 448, y: 300 },
-  { x: 180, y: 320 },
-  { x: 720, y: 320 },
-  { x: 720, y: 560 },
-  { x: 180, y: 560 },
+  { x: 288, y: 320 },
+  { x: 600, y: 320 },
+  { x: 600, y: 560 },
+  { x: 288, y: 560 },
 ];
 
 function makeLayout(id: string, name: string, floorColor: number, wallColor: number): HouseLayout {
   return {
     id,
     name,
-    width: 960,
-    height: 720,
+    left: HOUSE_LEFT,
+    width: HOUSE_WIDTH,
+    height: HOUSE_HEIGHT,
     walls: WALLS,
     rooms: ROOMS,
     furnitureSpots: SPOTS,
@@ -147,6 +154,13 @@ export function getRoomAtPosition(
   );
 }
 
+export function clampFurnitureX(layout: HouseLayout, x: number, width: number): number {
+  const inset = HOUSE_SIDE_WALL_WIDTH + width / 2;
+  const minX = layout.left + inset;
+  const maxX = layout.left + layout.width - inset;
+  return minX <= maxX ? Math.min(Math.max(x, minX), maxX) : layout.left + layout.width / 2;
+}
+
 export function findFreeSpot(
   layout: HouseLayout,
   x: number,
@@ -156,12 +170,10 @@ export function findFreeSpot(
 ): { x: number; y: number } {
   // Clamp the dropped furniture inside the outer walls
   const margin = 48;
-  const minX = margin + w / 2;
-  const maxX = layout.width - margin - w / 2;
   const minY = margin + h / 2;
   const maxY = layout.height - margin - h / 2;
   return {
-    x: Math.min(Math.max(x, minX), Math.max(minX, maxX)),
+    x: clampFurnitureX(layout, x, w),
     y: Math.min(Math.max(y, minY), Math.max(minY, maxY)),
   };
 }

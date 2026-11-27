@@ -327,7 +327,8 @@ export default function HomePage() {
   const y = pos ? pos.y : 300;
   
   console.log('🪑 Attempting to add:', type.id, 'at', x, y);
-  const result = await addFurniture(type.id, x, y);
+  const spot = gameRef.current?.getScene()?.getFurniturePlacement(type.id, x, y) ?? { x, y };
+  const result = await addFurniture(type.id, spot.x, spot.y);
   
   if (!result) {
     console.error('❌ Supabase rejected the insert! Check F12 console for the exact error.');
