@@ -9,7 +9,6 @@ import { useChat } from '../../features/chat/hooks/useChat';
 import { useActions, type ActionEvent } from '../../features/interactions/hooks/useActions';
 import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
-import { useProximity, type LocalPosition } from '../../features/multiplayer/hooks/useProximity';
 import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
@@ -37,7 +36,7 @@ export default function HomePage() {
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
   const gameRef = useRef<GameCanvasHandle>(null);
-  const localPositionRef = useRef<LocalPosition | null>(null);
+  const localPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
   const [showCustomizer, setShowCustomizer] = useState(false);
@@ -48,7 +47,6 @@ export default function HomePage() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [callDismissed, setCallDismissed] = useState(false);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
-  const [proximityEnabled] = useState(true);
   const {
     micEnabled: micPreference,
     cameraEnabled: cameraPreference,
@@ -82,13 +80,9 @@ export default function HomePage() {
     furnitureRef.current = furniture;
   }, [furniture]);
 
-  const near = useProximity({
-    localPositionRef,
-    remotePlayers,
-    partnerId: couple?.partner_id ?? null,
-    partnerOnline: partnerIsOnline,
-    enabled: proximityEnabled && sceneReady,
-  });
+  const roomId = currentRoom?.id ?? null;
+  const partnerRoomId = couple?.partner_id ? remotePlayers.get(couple.partner_id)?.room : null;
+  const near = sceneReady && partnerIsOnline && roomId !== null && roomId === partnerRoomId;
 
   const [previousNear, setPreviousNear] = useState(near);
   if (previousNear !== near) {
@@ -96,6 +90,7 @@ export default function HomePage() {
     if (!near) setCallDismissed(false);
   }
 
+  const dismissCall = useCallback(() => setCallDismissed(true), []);
   const {
     supported: webrtcSupported,
     callState,
@@ -111,13 +106,13 @@ export default function HomePage() {
     coupleId: couple?.couple_id ?? null,
     userId: session?.user?.id ?? null,
     partnerId: couple?.partner_id ?? null,
-    partnerOnline: partnerIsOnline,
+    roomId,
     near,
-    proximityEnabled,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
     onCameraPreferenceChange: setCameraPreference,
+    onRemoteEnd: dismissCall,
   });
 
   const partnerSpeaking = useSpeakingIndicator(remoteStream, callState === 'connected');
@@ -294,7 +289,6 @@ export default function HomePage() {
       localPositionRef.current = {
         x: pos.x,
         y: pos.y,
-        room: pos.room,
       };
 
       sendPosition({ ...pos, avatar });
@@ -357,8 +351,8 @@ export default function HomePage() {
   }
 
   function handleEndCall() {
-    setCallDismissed(true);
-    endCall(true);
+    dismissCall();
+    endCall();
     gameRef.current?.getScene()?.walkOutOfRoom();
   }
 
@@ -374,7 +368,7 @@ export default function HomePage() {
     'Partner';
 
   const showCallPanel =
-    Boolean(couple.partner_id) && !callDismissed && (near || callState !== 'idle');
+    near && !callDismissed;
 
   return (
     <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#fff7f8' }}>
@@ -468,7 +462,6 @@ export default function HomePage() {
       {showCallPanel && (
         <CallPanel
           callState={callState}
-          near={near}
           supported={webrtcSupported}
           partnerName={partnerName}
           localStream={localStream}

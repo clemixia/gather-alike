@@ -20,6 +20,8 @@ export class PeerConnection {
   private polite: boolean;
   private makingOffer = false;
   private ignoreOffer = false;
+  private signalQueue = Promise.resolve();
+  private pendingCandidates: RTCIceCandidateInit[] = [];
   private options: PeerConnectionOptions;
 
   constructor(options: PeerConnectionOptions) {
@@ -42,8 +44,7 @@ export class PeerConnection {
     this.pc.onnegotiationneeded = async () => {
       try {
         this.makingOffer = true;
-        const offer = await this.pc.createOffer();
-        await this.pc.setLocalDescription(offer);
+        await this.pc.setLocalDescription();
 
         this.options.onSignal({
           kind: 'description',
@@ -72,14 +73,26 @@ export class PeerConnection {
     this.pc.addTrack(track, stream);
   }
 
-  async handleSignal(message: SignalMessage) {
+  handleSignal(message: SignalMessage) {
+    // Keep ICE and SDP in arrival order, even while a description is applying.
+    this.signalQueue = this.signalQueue.then(() => this.applySignal(message));
+    return this.signalQueue;
+  }
+
+  private async applySignal(message: SignalMessage) {
+    if (this.pc.signalingState === 'closed') return;
+
     try {
       if (message.kind === 'description' && message.description) {
         await this.handleDescription(message.description);
       }
 
-      if (message.kind === 'candidate' && message.candidate) {
-        await this.pc.addIceCandidate(message.candidate);
+      if (message.kind === 'candidate' && message.candidate && !this.ignoreOffer) {
+        if (this.pc.remoteDescription) {
+          await this.pc.addIceCandidate(message.candidate);
+        } else {
+          this.pendingCandidates.push(message.candidate);
+        }
       }
     } catch (error) {
       if (!this.ignoreOffer) {
@@ -99,15 +112,14 @@ export class PeerConnection {
       return;
     }
 
-    if (offerCollision) {
-      await this.pc.setLocalDescription({ type: 'rollback' });
+    // Applying the remote offer implicitly rolls back a colliding local offer.
+    await this.pc.setRemoteDescription(description);
+    for (const candidate of this.pendingCandidates.splice(0)) {
+      await this.pc.addIceCandidate(candidate).catch(() => {});
     }
 
-    await this.pc.setRemoteDescription(description);
-
     if (description.type === 'offer') {
-      const answer = await this.pc.createAnswer();
-      await this.pc.setLocalDescription(answer);
+      await this.pc.setLocalDescription();
 
       this.options.onSignal({
         kind: 'description',

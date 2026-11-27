@@ -85,7 +85,10 @@ export function useMultiplayer(
       const positions = positionsFromPresence(state);
       setRemotePlayers((prev) => {
         const next = new Map(prev);
-        positions.forEach((position, key) => next.set(key, position));
+        // Presence stores the join-time position. Broadcasts carry live room changes.
+        positions.forEach((position, key) => {
+          if (!next.has(key)) next.set(key, position);
+        });
         return next;
       });
     };
