@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getRoomAtPosition, type Room } from '../world/rooms';
+import { findRoomExit } from '../world/findRoomExit';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
@@ -108,7 +109,7 @@ export default class MainScene extends Phaser.Scene {
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
   private playerIsMoving = false;
-  private autoWalkTarget: { x: number; y: number } | null = null;
+  private roomExit: { roomId: string; waypoints: { x: number; y: number }[] } | null = null;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -311,6 +312,7 @@ export default class MainScene extends Phaser.Scene {
     this.panning = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
+    this.roomExit = null;
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
     this.wallBases = [];
@@ -709,13 +711,6 @@ export default class MainScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
-    if (movementBlocked) {
-      this.autoWalkTarget = null;
-      body.setVelocity(0, 0);
-      this.playerIsMoving = false;
-      this.currentDirection = 'idle';
-    }
-
     let vx = 0;
     let vy = 0;
     const left = !movementBlocked && (this.cursors.left?.isDown || this.wasd.A.isDown);
@@ -726,25 +721,9 @@ export default class MainScene extends Phaser.Scene {
     const wantX = left !== right;
     const wantY = up !== down;
 
-    if (!wantX && !wantY && this.autoWalkTarget) {
-      const target = this.autoWalkTarget;
-      const deltaX = target.x - this.localPhysicsBody.x;
-      const deltaY = target.y - this.localPhysicsBody.y;
-
-      if (Math.hypot(deltaX, deltaY) < 8) {
-        this.autoWalkTarget = null;
-      } else if (Math.abs(deltaX) >= Math.abs(deltaY)) {
-        vx = deltaX < 0 ? -this.speed : this.speed;
-        this.currentDirection = deltaX < 0 ? 'left' : 'right';
-      } else {
-        vy = deltaY < 0 ? -this.speed : this.speed;
-        this.currentDirection = deltaY < 0 ? 'up' : 'down';
-      }
-    }
-
     // Newest key wins. Holding two directions at once stays on one axis.
     if (wantX || wantY) {
-      this.autoWalkTarget = null;
+      this.roomExit = null;
       if (this.justPressedX()) this.moveAxis = 'x';
       else if (this.justPressedY()) this.moveAxis = 'y';
       else if (wantX !== wantY) this.moveAxis = wantX ? 'x' : 'y';
@@ -763,7 +742,11 @@ export default class MainScene extends Phaser.Scene {
     const hasMoveInput = vx !== 0 || vy !== 0;
 
     const ease = Math.min(1, (delta / 1000) * 14);
-    if (vx !== 0) {
+    if (this.roomExit) {
+      this.followRoomExit(body, this.roomExit.waypoints);
+    } else if (movementBlocked) {
+      body.setVelocity(0, 0);
+    } else if (vx !== 0) {
       body.setVelocity(Phaser.Math.Linear(body.velocity.x, vx, ease), 0);
     } else if (vy !== 0) {
       body.setVelocity(0, Phaser.Math.Linear(body.velocity.y, vy, ease));
@@ -802,7 +785,8 @@ export default class MainScene extends Phaser.Scene {
     const dx = this.localPhysicsBody.x - this.lastBroadcastX;
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
-    if (now - this.lastBroadcastTime > this.broadcastInterval && moved) {
+    const roomChanged = this.updateRoom();
+    if (roomChanged || (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
       this.broadcastPosition();
     }
 
@@ -829,8 +813,6 @@ export default class MainScene extends Phaser.Scene {
         this.rebuildFurnitureCollision();
       }
     }
-
-    this.updateRoom();
 
     // Interpolate remote players
     this.remotePlayers.forEach((rp) => {
@@ -884,10 +866,10 @@ export default class MainScene extends Phaser.Scene {
 
   private updateRoom() {
     const room = getRoomAtPosition(this.localPhysicsBody.x, this.localPhysicsBody.y, this.currentRooms);
-    if (room?.id !== this.currentRoom?.id) {
-      this.currentRoom = room;
-      this.callbacksRef.onRoomChange?.(room);
-    }
+    if (room?.id === this.currentRoom?.id) return false;
+    this.currentRoom = room;
+    this.callbacksRef.onRoomChange?.(room);
+    return true;
   }
 
   // ─── Remote Players ───
@@ -959,32 +941,46 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  public walkAwayFromPartner(partnerId: string | null) {
-    if (!partnerId || !this.localPhysicsBody || !this.currentLayout) return;
+  public walkOutOfRoom() {
+    const { x, y } = this.localPhysicsBody;
+    const room = getRoomAtPosition(x, y, this.currentRooms);
+    if (room) this.planRoomExit(room.id);
+  }
 
-    const partner = this.remotePlayers.get(partnerId);
-    if (!partner) return;
-
-    const localX = this.localPhysicsBody.x;
-    const localY = this.localPhysicsBody.y;
-    const deltaX = localX - partner.avatar.getContainer().x;
-    const deltaY = localY - partner.avatar.getContainer().y;
-    const distance = Math.hypot(deltaX, deltaY);
-    const directionX = distance > 0 ? deltaX / distance : 1;
-    const directionY = distance > 0 ? deltaY / distance : 0;
-    const separation = 240;
-    const targetX = Phaser.Math.Clamp(
-      localX + directionX * separation,
-      30,
-      this.currentLayout.width - 30
+  private planRoomExit(roomId: string) {
+    const obstacles = [this.walls, this.furnitureBodies].flatMap((group) =>
+      (group?.getChildren() ?? []).map((child) => {
+        const { left, top, right, bottom } = (child as Phaser.GameObjects.Zone)
+          .body as Phaser.Physics.Arcade.StaticBody;
+        return { left, top, right, bottom };
+      })
     );
-    const targetY = Phaser.Math.Clamp(
-      localY + directionY * separation,
-      30,
-      this.currentLayout.height - 30
+    const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    const waypoints = findRoomExit(
+      this.localPhysicsBody, roomId, this.currentRooms, this.physics.world.bounds, obstacles, body
     );
+    if (this.roomExit || waypoints.length) body.stop();
+    this.roomExit = waypoints.length ? { roomId, waypoints } : null;
+  }
 
-    this.autoWalkTarget = { x: targetX, y: targetY };
+  private followRoomExit(
+    body: Phaser.Physics.Arcade.Body,
+    waypoints: { x: number; y: number }[]
+  ) {
+    const { x, y } = this.localPhysicsBody;
+    const target = waypoints[0];
+    const dx = target.x - x;
+    const dy = target.y - y;
+
+    if (Math.hypot(dx, dy) <= 0.5) {
+      body.reset(target.x, target.y);
+      waypoints.shift();
+      if (waypoints.length === 0) this.roomExit = null;
+    } else if (target.y === y) {
+      body.setVelocity(Math.sign(dx) * Math.min(this.speed, Math.abs(dx) * 15), 0);
+    } else {
+      body.setVelocity(0, Math.sign(dy) * Math.min(this.speed, Math.abs(dy) * 15));
+    }
   }
 
   // ─── Floating Emoji / Wave ───
@@ -1271,6 +1267,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
+    if (this.roomExit) this.planRoomExit(this.roomExit.roomId);
   }
 }
 
