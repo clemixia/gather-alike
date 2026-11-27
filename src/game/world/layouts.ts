@@ -50,7 +50,7 @@ export interface HouseLayout {
 const HOUSE_LEFT = 200;
 const HOUSE_WIDTH = 500;
 const HOUSE_RIGHT = HOUSE_LEFT + HOUSE_WIDTH;
-const HOUSE_HEIGHT = 720;
+const HOUSE_HEIGHT = 520;
 const WALL_HEIGHT = 64;
 export const HOUSE_SIDE_WALL_WIDTH = 8;
 
@@ -77,75 +77,95 @@ function horizontalWall(left: number, right: number, y: number): WallRect {
   return { x: (left + right) / 2, y, w: right - left, h: WALL_HEIGHT };
 }
 
+const UPPER_DIVIDER = 160;
+const LOWER_DIVIDER = 330;
+const MIDDLE_ROOM_TOP = UPPER_DIVIDER + WALL_HEIGHT;
+const LIVING_ROOM_TOP = LOWER_DIVIDER + WALL_HEIGHT;
+const UPPER_DOOR_Y = (WALL_HEIGHT + UPPER_DIVIDER) / 2;
+const MIDDLE_DOOR_Y = (MIDDLE_ROOM_TOP + LOWER_DIVIDER) / 2;
+const UPPER_DOOR_SPAN = 66;
+const MIDDLE_DOOR_SPAN = 80;
+
+function hallPosts(x: number): WallRect[] {
+  const post = (top: number, bottom: number): WallRect => ({
+    x, y: (top + bottom) / 2, w: HOUSE_SIDE_WALL_WIDTH, h: bottom - top,
+  });
+  return [
+    post(WALL_HEIGHT, UPPER_DOOR_Y - UPPER_DOOR_SPAN / 2),
+    post(UPPER_DOOR_Y + UPPER_DOOR_SPAN / 2, MIDDLE_DOOR_Y - MIDDLE_DOOR_SPAN / 2),
+    post(MIDDLE_DOOR_Y + MIDDLE_DOOR_SPAN / 2, LIVING_ROOM_TOP),
+  ];
+}
+
 const WALLS: WallRect[] = [
-  horizontalWall(LEFT_POST, RIGHT_POST, 32),
+  horizontalWall(LEFT_POST, RIGHT_POST, WALL_HEIGHT / 2),
   horizontalWall(LEFT_POST, FRONT_DOOR.x - FRONT_DOOR.span / 2, HOUSE_HEIGHT - WALL_HEIGHT / 2),
   horizontalWall(FRONT_DOOR.x + FRONT_DOOR.span / 2, RIGHT_POST, HOUSE_HEIGHT - WALL_HEIGHT / 2),
   { x: LEFT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
   { x: RIGHT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
 
-  // Interior dividers leave the central hall open into the living room.
-  horizontalWall(LEFT_POST, 396, 280),
-  horizontalWall(500, RIGHT_POST, 280),
-  horizontalWall(LEFT_POST, 396, 520),
-  horizontalWall(500, RIGHT_POST, 520),
-
-  // Hall left posts, from the north wall down to the living room.
-  { x: 400, y: 99, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },
-  { x: 400, y: 256, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
-  { x: 400, y: 304, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
-  { x: 400, y: 496, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
-
-  // Hall right posts.
-  { x: 500, y: 99, w: HOUSE_SIDE_WALL_WIDTH, h: 70 },
-  { x: 500, y: 255, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
-  { x: 500, y: 313, w: HOUSE_SIDE_WALL_WIDTH, h: 92 },
-  { x: 500, y: 496, w: HOUSE_SIDE_WALL_WIDTH, h: 112 },
+  horizontalWall(LEFT_POST, 396, UPPER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(500, RIGHT_POST, UPPER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(LEFT_POST, 396, LOWER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(500, RIGHT_POST, LOWER_DIVIDER + WALL_HEIGHT / 2),
+  ...hallPosts(400),
+  ...hallPosts(500),
 ];
 
-// The front door leads straight from the living room into the yard.
 const DOORWAYS: readonly Doorway[] = [
-  { roomId: 'living', x: 450, y: 552, axis: 'x', span: 92 },
-  { roomId: 'kitchen', x: 400, y: 400, axis: 'y', span: 80 },
-  { roomId: 'bedroom1', x: 500, y: 400, axis: 'y', span: 80 },
-  { roomId: 'shared', x: 400, y: 167, axis: 'y', span: 66 },
-  { roomId: 'bedroom2', x: 500, y: 166, axis: 'y', span: 66 },
+  { roomId: 'living', x: 450, y: LIVING_ROOM_TOP, axis: 'x', span: 92 },
+  { roomId: 'kitchen', x: 400, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
+  { roomId: 'bedroom1', x: 500, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
+  { roomId: 'shared', x: 400, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN },
+  { roomId: 'bedroom2', x: 500, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN },
   FRONT_DOOR,
 ];
 
 const ROOMS: RoomZone[] = [
-  { id: 'living', name: 'Living Room', bounds: { x: ROOM_LEFT, y: 552, width: ROOM_RIGHT - ROOM_LEFT, height: 104 } },
-  { id: 'kitchen', name: 'Kitchen', bounds: { x: ROOM_LEFT, y: 312, width: 364 - ROOM_LEFT, height: 176 } },
-  { id: 'hall', name: 'Hall', bounds: { x: 396, y: 64, width: 104, height: 424 } },
-  { id: 'bedroom1', name: 'Bedroom 1', bounds: { x: 532, y: 312, width: ROOM_RIGHT - 532, height: 176 } },
-  { id: 'shared', name: 'Shared Bedroom', bounds: { x: ROOM_LEFT, y: 64, width: 364 - ROOM_LEFT, height: 184 } },
-  { id: 'bedroom2', name: 'Bedroom 2', bounds: { x: 532, y: 64, width: ROOM_RIGHT - 532, height: 184 } },
+  { id: 'living', name: 'Living Room', bounds: {
+    x: ROOM_LEFT, y: LIVING_ROOM_TOP, width: ROOM_RIGHT - ROOM_LEFT, height: HOUSE_HEIGHT - WALL_HEIGHT - LIVING_ROOM_TOP,
+  } },
+  { id: 'kitchen', name: 'Kitchen', bounds: {
+    x: ROOM_LEFT, y: MIDDLE_ROOM_TOP, width: 364 - ROOM_LEFT, height: LOWER_DIVIDER - MIDDLE_ROOM_TOP,
+  } },
+  { id: 'hall', name: 'Hall', bounds: {
+    x: 396, y: WALL_HEIGHT, width: 104, height: LOWER_DIVIDER - WALL_HEIGHT,
+  } },
+  { id: 'bedroom1', name: 'Bedroom 1', bounds: {
+    x: 532, y: MIDDLE_ROOM_TOP, width: ROOM_RIGHT - 532, height: LOWER_DIVIDER - MIDDLE_ROOM_TOP,
+  } },
+  { id: 'shared', name: 'Shared Bedroom', bounds: {
+    x: ROOM_LEFT, y: WALL_HEIGHT, width: 364 - ROOM_LEFT, height: UPPER_DIVIDER - WALL_HEIGHT,
+  } },
+  { id: 'bedroom2', name: 'Bedroom 2', bounds: {
+    x: 532, y: WALL_HEIGHT, width: ROOM_RIGHT - 532, height: UPPER_DIVIDER - WALL_HEIGHT,
+  } },
 ];
 
 const SPOTS: FurnitureSpot[] = [
-  { x: 480, y: 610, type: 'sofa' },
-  { x: 480, y: 656, type: 'computer' },
-  { x: 280, y: 610, type: 'table' },
-  { x: 630, y: 610, type: 'bookshelf' },
-  { x: 276, y: 460, type: 'table' },
-  { x: 240, y: 460, type: 'cabinet' },
-  { x: 288, y: 340, type: 'table' },
-  { x: 448, y: 60, type: 'chair' },
-  { x: 600, y: 420, type: 'bed' },
-  { x: 636, y: 470, type: 'bookshelf' },
-  { x: 288, y: 160, type: 'sharebed' },
-  { x: 320, y: 230, type: 'cabinet' },
-  { x: 600, y: 160, type: 'bed' },
-  { x: 636, y: 220, type: 'computer' },
+  { x: 480, y: 428, type: 'sofa' },
+  { x: 480, y: 450, type: 'computer' },
+  { x: 280, y: 428, type: 'table' },
+  { x: 630, y: 428, type: 'bookshelf' },
+  { x: 276, y: 312, type: 'table' },
+  { x: 240, y: 312, type: 'cabinet' },
+  { x: 288, y: 240, type: 'table' },
+  { x: 448, y: 76, type: 'chair' },
+  { x: 600, y: 288, type: 'bed' },
+  { x: 636, y: 318, type: 'bookshelf' },
+  { x: 288, y: 114, type: 'sharebed' },
+  { x: 320, y: 150, type: 'cabinet' },
+  { x: 600, y: 114, type: 'bed' },
+  { x: 636, y: 144, type: 'computer' },
 ];
 
 const SPAWNS: SpawnPoint[] = [
-  { x: 480, y: 610 },
-  { x: 448, y: 420 },
-  { x: 288, y: 400 },
-  { x: 600, y: 400 },
-  { x: 600, y: 160 },
-  { x: 288, y: 160 },
+  { x: 480, y: 428 },
+  { x: 448, y: 288 },
+  { x: 288, y: 278 },
+  { x: 600, y: 278 },
+  { x: 600, y: 114 },
+  { x: 288, y: 114 },
 ];
 
 function makeLayout(id: string, name: string, floorColor: number, wallColor: number): HouseLayout {
@@ -192,9 +212,38 @@ export function getRoomAtPosition(
   );
 }
 
-// Stored furniture uses the original floor plan's coordinates.
-export function mirrorHouseY(y: number): number {
-  return HOUSE_HEIGHT - y;
+// Furniture remains stored in the unflipped 720px floor plan. Map each room
+// band separately so its contents follow the corresponding room when resized.
+const ORIGINAL_HOUSE_HEIGHT = 720;
+const FURNITURE_Y_BOUNDARIES = [
+  { previous: 0, current: 0 },
+  { previous: 64, current: WALL_HEIGHT },
+  { previous: 248, current: UPPER_DIVIDER },
+  { previous: 312, current: MIDDLE_ROOM_TOP },
+  { previous: 488, current: LOWER_DIVIDER },
+  { previous: 552, current: LIVING_ROOM_TOP },
+  { previous: 656, current: HOUSE_HEIGHT - WALL_HEIGHT },
+  { previous: ORIGINAL_HOUSE_HEIGHT, current: HOUSE_HEIGHT },
+];
+
+type FurnitureYAxis = 'previous' | 'current';
+
+function mapFurnitureY(y: number, from: FurnitureYAxis, to: FurnitureYAxis): number {
+  let end = 1;
+  while (end < FURNITURE_Y_BOUNDARIES.length - 1 && y > FURNITURE_Y_BOUNDARIES[end][from]) {
+    end++;
+  }
+  const a = FURNITURE_Y_BOUNDARIES[end - 1];
+  const b = FURNITURE_Y_BOUNDARIES[end];
+  return a[to] + (y - a[from]) * (b[to] - a[to]) / (b[from] - a[from]);
+}
+
+export function furnitureYFromStorage(y: number): number {
+  return mapFurnitureY(ORIGINAL_HOUSE_HEIGHT - y, 'previous', 'current');
+}
+
+export function furnitureYToStorage(y: number): number {
+  return ORIGINAL_HOUSE_HEIGHT - mapFurnitureY(y, 'current', 'previous');
 }
 
 export function clampFurnitureX(layout: HouseLayout, x: number, width: number): number {
