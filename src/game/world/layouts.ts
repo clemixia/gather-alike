@@ -13,10 +13,25 @@ export interface Doorway {
   span: number;
 }
 
+interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface RoomZone {
   id: string;
   name: string;
-  bounds: { x: number; y: number; width: number; height: number };
+  bounds: Area;
+}
+
+interface PropertyLayout {
+  bounds: Area;
+  gate: Doorway;
+  entryDepth: number;
+  playground: Area;
+  garden: Area;
 }
 
 export interface FurnitureSpot {
@@ -39,6 +54,7 @@ export interface HouseLayout {
   walls: WallRect[];
   doorways: readonly Doorway[];
   yard: RoomZone;
+  property: PropertyLayout;
   rooms: RoomZone[];
   furnitureSpots: FurnitureSpot[];
   spawnPoints: SpawnPoint[];
@@ -67,11 +83,65 @@ export const FRONT_DOOR: Doorway = {
   span: 64,
 };
 
+const PROPERTY_WIDTH = 832;
+const BACK_YARD_DEPTH = 90;
+const FRONT_YARD_DEPTH = 160;
+const PROPERTY_BOUNDS = {
+  x: FRONT_DOOR.x - PROPERTY_WIDTH / 2,
+  y: -BACK_YARD_DEPTH,
+  width: PROPERTY_WIDTH,
+  height: BACK_YARD_DEPTH + HOUSE_HEIGHT + FRONT_YARD_DEPTH,
+};
+
+export const FRONT_GATE: Doorway = {
+  roomId: 'gate',
+  x: FRONT_DOOR.x,
+  y: PROPERTY_BOUNDS.y + PROPERTY_BOUNDS.height,
+  axis: 'x',
+  span: FRONT_DOOR.span,
+};
+
+const PROPERTY: PropertyLayout = {
+  bounds: PROPERTY_BOUNDS,
+  gate: FRONT_GATE,
+  entryDepth: 96,
+  playground: { x: 104, y: HOUSE_HEIGHT + 17, width: 238, height: 126 },
+  garden: { x: 558, y: HOUSE_HEIGHT + 17, width: 238, height: 126 },
+};
+
 const FRONT_YARD: RoomZone = {
   id: FRONT_DOOR.roomId,
   name: 'Front Yard',
-  bounds: { x: HOUSE_LEFT, y: HOUSE_HEIGHT, width: HOUSE_WIDTH, height: 160 },
+  bounds: {
+    x: PROPERTY_BOUNDS.x,
+    y: HOUSE_HEIGHT,
+    width: PROPERTY_BOUNDS.width,
+    height: FRONT_GATE.y - HOUSE_HEIGHT,
+  },
 };
+
+export function getWalkableBounds(layout: HouseLayout): Area {
+  const { bounds, entryDepth } = layout.property;
+  return { ...bounds, height: bounds.height + entryDepth };
+}
+
+export function getFenceSegments(layout: HouseLayout): WallRect[] {
+  const { bounds, gate } = layout.property;
+  const { x: left, y: top, width, height } = bounds;
+  const right = left + width;
+  const bottom = top + height;
+  const openingLeft = gate.x - gate.span / 2;
+  const openingRight = gate.x + gate.span / 2;
+  const thickness = 10;
+
+  return [
+    { x: left + width / 2, y: top, w: width, h: thickness },
+    { x: left, y: top + height / 2, w: thickness, h: height },
+    { x: right, y: top + height / 2, w: thickness, h: height },
+    { x: (left + openingLeft) / 2, y: bottom, w: openingLeft - left, h: thickness },
+    { x: (openingRight + right) / 2, y: bottom, w: right - openingRight, h: thickness },
+  ];
+}
 
 function horizontalWall(left: number, right: number, y: number): WallRect {
   return { x: (left + right) / 2, y, w: right - left, h: WALL_HEIGHT };
@@ -178,6 +248,7 @@ function makeLayout(id: string, name: string, floorColor: number, wallColor: num
     walls: WALLS,
     doorways: DOORWAYS,
     yard: FRONT_YARD,
+    property: PROPERTY,
     rooms: ROOMS,
     furnitureSpots: SPOTS,
     spawnPoints: SPAWNS,

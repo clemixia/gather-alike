@@ -83,13 +83,14 @@ export function createOutsideYardTexture(scene: Phaser.Scene, house: HouseLayout
     }
   }
 
-  // Put the path flush against the hallway floor, using the door's world position
+  // Put the path flush against the living room floor, using the door's world position
   // so it stays centered even when the yard texture rounds to whole tiles.
   const originX = house.left + house.width / 2 - canvas.width / 2;
   const originY = house.height / 2 - canvas.height / 2;
   const pathX = FRONT_DOOR.x - FRONT_DOOR.span / 2 - originX;
   const pathY = FRONT_DOOR.y - 16 - originY;
-  const pathHeight = house.yard.bounds.height + 16;
+  const { gate, entryDepth } = house.property;
+  const pathHeight = gate.y - FRONT_DOOR.y + entryDepth + 16;
   const pathTile = sourceFor('yard-path');
   ctx.fillStyle = (pathTile && ctx.createPattern(pathTile, 'repeat')) || '#d5ad91';
   ctx.fillRect(pathX, pathY, FRONT_DOOR.span, pathHeight);

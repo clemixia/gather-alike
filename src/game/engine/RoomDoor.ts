@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { FRONT_DOOR, type Doorway } from '../world/layouts';
+import { FRONT_DOOR, FRONT_GATE, type Doorway } from '../world/layouts';
 import type { Position } from '../world/callRange';
 
 const APPROACH_DISTANCE = 32;
@@ -73,6 +73,11 @@ export class RoomDoor {
     const exposed = Math.round(half * (1 - eased));
     const g = this.graphics.clear();
 
+    if (roomId === FRONT_GATE.roomId) {
+      this.drawGate(half, eased);
+      return;
+    }
+
     if (axis === 'x') {
       const isFrontDoor = roomId === FRONT_DOOR.roomId;
       g.fillStyle(OUTLINE, 0.32).fillRect(-half, -3, span, 6);
@@ -99,6 +104,33 @@ export class RoomDoor {
         g.fillStyle(OUTLINE).fillRect(-7, y, 14, 5);
         g.fillStyle(TRIM).fillRect(-6, y + 1, 12, 3);
       }
+    }
+  }
+
+  private drawGate(half: number, eased: number) {
+    const g = this.graphics;
+    const angle = eased * Math.PI / 2;
+    const projectedWidth = Math.round(Math.cos(angle) * half);
+    const projectedDepth = Math.round(Math.sin(angle) * half * 0.75);
+    g.fillStyle(OUTLINE, 0.22).fillRect(-half, -2, half * 2, 4);
+
+    for (const side of [-1, 1]) {
+      const hinge = side * half;
+      const tip = hinge - side * projectedWidth;
+      for (const y of [-18, -8]) {
+        g.lineStyle(5, OUTLINE).lineBetween(hinge, y, tip, y - projectedDepth);
+        g.lineStyle(3, WOOD).lineBetween(hinge, y - 1, tip, y - projectedDepth - 1);
+      }
+      for (const progress of [0.13, 0.37, 0.62, 0.87]) {
+        const x = Math.round(hinge - side * projectedWidth * progress);
+        const y = -Math.round(projectedDepth * progress);
+        g.fillStyle(OUTLINE).fillRect(x - 2, y - 25, 5, 25);
+        g.fillStyle(TRIM).fillRect(x - 1, y - 24, 3, 23);
+        g.fillStyle(BRASS).fillRect(x - 1, y - 24, 2, 2);
+      }
+      g.fillStyle(OUTLINE).fillRect(tip - 2, -projectedDepth - 27, 5, 27);
+      g.fillStyle(TRIM).fillRect(tip - 1, -projectedDepth - 26, 3, 25);
+      if (side === -1) g.fillStyle(BRASS).fillRect(tip - 2, -projectedDepth - 15, 4, 3);
     }
   }
 

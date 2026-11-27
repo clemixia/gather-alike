@@ -12,6 +12,7 @@ import {
   clampFurnitureX,
   findFreeSpot,
   getHouseLayout,
+  getWalkableBounds,
   HOUSE_SIDE_WALL_WIDTH,
   type HouseLayout,
 } from '../world/layouts';
@@ -26,6 +27,7 @@ import {
   prepareFurnitureTextures,
 } from '../assets/assets';
 import { createOutsideYardTexture, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
+import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
@@ -92,6 +94,7 @@ export default class MainScene extends Phaser.Scene {
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldYard: Phaser.GameObjects.Image | null = null;
+  private yardFeatures: Phaser.GameObjects.GameObject[] = [];
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
@@ -146,6 +149,7 @@ export default class MainScene extends Phaser.Scene {
     preloadHouseAssets(this);
     preloadFurnitureAssets(this);
     preloadOutsideAssets(this);
+    preloadYardFeatures(this);
   }
 
   init(data: MainSceneConfig = {}) {
@@ -344,6 +348,7 @@ export default class MainScene extends Phaser.Scene {
     this.worldFloor = null;
     this.worldLawn = null;
     this.worldYard = null;
+    this.yardFeatures = [];
     this.draggingFurniture = null;
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
@@ -368,6 +373,7 @@ export default class MainScene extends Phaser.Scene {
       this.worldYard.destroy();
       this.worldYard = null;
     }
+    this.yardFeatures.forEach((feature) => feature.destroy());
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
     this.wallBases = [];
@@ -380,7 +386,7 @@ export default class MainScene extends Phaser.Scene {
 
     this.doorBodies.clear(true, true);
     this.roomDoors.forEach((door) => door.destroy());
-    this.roomDoors = layout.doorways.map((doorway) => {
+    this.roomDoors = [...layout.doorways, layout.property.gate].map((doorway) => {
       const { x, y, axis, span } = doorway;
       const zone = this.addStaticBox(
         this.doorBodies, x, y, axis === 'x' ? span : 8, axis === 'y' ? span : 8
@@ -401,12 +407,18 @@ export default class MainScene extends Phaser.Scene {
         layout.height + 4000,
         OUTSIDE_GRASS_COLOR
       )
-      .setDepth(-20);
+      .setDepth(-1002);
 
     const yard = createOutsideYardTexture(this, layout);
     this.worldYard = this.add
       .image(centerX, layout.height / 2, yard)
-      .setDepth(-18);
+      .setDepth(-1001);
+
+    const { visuals, obstacles } = buildYardFeatures(this, layout);
+    this.yardFeatures = visuals;
+    for (const obstacle of obstacles) {
+      this.addWallCollider(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
+    }
 
     // The floor meets the centers of the outer wall posts.
     if (this.textures.exists(floorKey)) {
@@ -543,11 +555,12 @@ export default class MainScene extends Phaser.Scene {
     this.buildWorld();
     this.applyWorldBounds();
     if (this.localPhysicsBody && this.currentLayout) {
-      const { left, width } = this.currentLayout;
-      const clampedX = Phaser.Math.Clamp(this.localPhysicsBody.x, left + 30, left + width - 30);
-      const bottom = this.currentLayout.height + this.currentLayout.yard.bounds.height;
-      const clampedY = Phaser.Math.Clamp(this.localPhysicsBody.y, 30, bottom - 30);
-      this.localPhysicsBody.setPosition(clampedX, clampedY);
+      const { x, y, width, height } = getWalkableBounds(this.currentLayout);
+      const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+      body.reset(
+        Phaser.Math.Clamp(this.localPhysicsBody.x, x + body.halfWidth, x + width - body.halfWidth),
+        Phaser.Math.Clamp(this.localPhysicsBody.y, y + body.halfHeight, y + height - body.halfHeight)
+      );
     }
     this.rebuildFurnitureCollision();
   }
@@ -555,8 +568,8 @@ export default class MainScene extends Phaser.Scene {
   private applyWorldBounds() {
     const layout = this.currentLayout;
     if (!layout) return;
-    // The playable area includes the yard in front of the house.
-    this.physics.world.setBounds(layout.left, 0, layout.width, layout.height + layout.yard.bounds.height);
+    const { x, y, width, height } = getWalkableBounds(layout);
+    this.physics.world.setBounds(x, y, width, height);
   }
 
   /** Arrival shot: open on the whole house, then settle in on the character. */
@@ -623,15 +636,16 @@ export default class MainScene extends Phaser.Scene {
     const layout = this.currentLayout;
     if (!layout) return;
     const { x, y } = this.localPhysicsBody;
+    const bounds = getWalkableBounds(layout);
     this.panOffset.x = Phaser.Math.Clamp(
       this.panOffset.x,
-      layout.left - PAN_MARGIN - x,
-      layout.left + layout.width + PAN_MARGIN - x
+      bounds.x - PAN_MARGIN - x,
+      bounds.x + bounds.width + PAN_MARGIN - x
     );
     this.panOffset.y = Phaser.Math.Clamp(
       this.panOffset.y,
-      -PAN_MARGIN - y,
-      layout.height + layout.yard.bounds.height + PAN_MARGIN - y
+      bounds.y - PAN_MARGIN - y,
+      bounds.y + bounds.height + PAN_MARGIN - y
     );
   }
 
