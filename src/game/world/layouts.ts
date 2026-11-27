@@ -183,7 +183,6 @@ const WALLS: WallRect[] = [
 ];
 
 const DOORWAYS: readonly Doorway[] = [
-  { roomId: 'living', x: 450, y: LIVING_ROOM_TOP, axis: 'x', span: 92 },
   { roomId: 'kitchen', x: 400, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
   { roomId: 'bedroom1', x: 500, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
   { roomId: 'shared', x: 400, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN },
