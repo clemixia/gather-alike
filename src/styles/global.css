@@ -135,6 +135,10 @@ a:hover {
   cursor: pointer;
   background: var(--accent);
   color: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   transition: transform 120ms ease, opacity 120ms ease;
 }
 
@@ -177,6 +181,32 @@ a:hover {
   margin-bottom: 18px;
 }
 
+.modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-title .icon {
+  color: var(--accent-dark);
+  flex-shrink: 0;
+}
+
+.icon-close {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.label-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
@@ -210,4 +240,70 @@ a:hover {
 #game-container {
   width: 100%;
   height: 100%;
+}
+
+.speaking-indicator {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  margin-left: 6px;
+}
+
+.speaking-indicator span {
+  width: 3px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--success);
+  animation: speaking-wave 0.9s ease-in-out infinite;
+}
+
+.speaking-indicator span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.speaking-indicator span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+@keyframes speaking-wave {
+  0%,
+  100% {
+    height: 4px;
+    opacity: 0.65;
+  }
+  50% {
+    height: 14px;
+    opacity: 1;
+  }
+}
+
+.version-mark {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 1400;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.version-mark--hud {
+  background: rgba(32, 22, 28, 0.70);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 24px rgba(32, 22, 28, 0.22);
+}
+
+.version-mark--page {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow);
 }

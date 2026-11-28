@@ -1,0 +1,190 @@
+.avatar-customizer {
+  width: min(448px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #704e60;
+  border-radius: 20px;
+  background: #2a202a;
+  color: #fff0f6;
+  box-shadow: 0 24px 72px rgba(15, 9, 16, 0.55);
+  scrollbar-width: thin;
+  scrollbar-color: #7d5568 transparent;
+}
+
+.avatar-customizer::backdrop {
+  background: rgba(20, 13, 21, 0.62);
+}
+
+.avatar-customizer__header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 213, 225, 0.12);
+  background: #392833;
+}
+
+.avatar-customizer__header h2 {
+  flex: 1;
+  font-size: 1.08rem;
+}
+
+.avatar-customizer__icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 11px;
+  background: #593747;
+  color: #ffc2d7;
+}
+
+.avatar-customizer__stage {
+  display: grid;
+  min-height: 142px;
+  place-items: center;
+  margin: 14px 16px 0;
+  overflow: hidden;
+  border: 1px solid #8b615d;
+  border-radius: 13px;
+  background: linear-gradient(to bottom, rgba(69, 35, 49, 0.13), rgba(69, 35, 49, 0.35)),
+    url('/assets/house/cozy-house/floor.png') repeat center;
+  image-rendering: pixelated;
+}
+
+.avatar-customizer__stage img {
+  object-fit: contain;
+  filter: drop-shadow(0 4px 0 rgba(52, 33, 33, 0.24));
+}
+
+.avatar-customizer__fields {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.avatar-customizer__name {
+  display: grid;
+  gap: 6px;
+}
+
+.avatar-customizer :is(label, legend) {
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.avatar-customizer__name input {
+  width: 100%;
+  height: 42px;
+  padding: 0 11px;
+  border: 1px solid #6c4b5b;
+  border-radius: 10px;
+  background: #211922;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.avatar-customizer__name input:focus-visible {
+  border-color: #ffb2cd;
+  box-shadow: 0 0 0 2px rgba(255, 178, 205, 0.22);
+}
+
+.avatar-customizer__looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.avatar-customizer__looks legend {
+  margin-bottom: 7px;
+  padding: 0;
+}
+
+.avatar-customizer__option {
+  position: relative;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid #604452;
+  border-radius: 11px;
+  background: rgba(255, 220, 235, 0.05);
+  cursor: pointer;
+}
+
+.avatar-customizer__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.avatar-customizer__option img {
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.avatar-customizer__option:has(:checked) {
+  border-color: #e28aa9;
+  background: #553345;
+  color: #fff0f6;
+}
+
+.avatar-customizer__option:has(:focus-visible) {
+  outline: 2px solid #ffb2cd;
+  outline-offset: 2px;
+}
+
+.avatar-customizer__check {
+  flex: none;
+  margin-left: auto;
+  visibility: hidden;
+  color: #ffb2cd;
+}
+
+.avatar-customizer__option:has(:checked) .avatar-customizer__check {
+  visibility: visible;
+}
+
+.avatar-customizer__save {
+  display: flex;
+  min-height: 42px;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 11px;
+  background: #ffc0d7;
+  color: #3a1c2a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.avatar-customizer__save:hover:enabled {
+  background: #ffd7e5;
+}
+
+.avatar-customizer__save:focus-visible {
+  outline: 2px solid #ffe0eb;
+  outline-offset: 2px;
+}
+
+.avatar-customizer :disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.avatar-customizer__error {
+  color: #ffbecf;
+  font-size: 0.8rem;
+}
