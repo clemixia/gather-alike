@@ -377,95 +377,87 @@ export default function HomePage() {
     near && !callDismissed;
 
   return (
-    <div style={{ width: '100vw', height: '100vh', position: 'relative', background: '#fff7f8' }}>
+    <div className="hud-home">
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
-      <div className="hud-couple hud-card">
-        <img
-          className="hud-couple__logo"
-          src="/assets/logo/logo.png"
-          alt=""
-          width={36}
-          height={36}
-        />
-        <div className="hud-couple__meta">
-          <p className="hud-couple__name">{couple.couple_name}</p>
-          <p className="hud-couple__you">{profile?.display_name}</p>
-          <p className={`hud-status ${statusInfo.tone}`}>
-            <span className="hud-status__dot" />
-            Partner {statusInfo.label.toLowerCase()}
-          </p>
+      <aside className="hud-sidebar hud-card" aria-label="Home controls">
+        <header className="hud-couple">
+          <img className="hud-couple__logo" src="/assets/logo/logo.png" alt="" width={36} height={36} />
+          <div className="hud-couple__meta">
+            <p className="hud-couple__name">{couple.couple_name}</p>
+            <p className="hud-couple__you">{profile?.display_name}</p>
+            <p className={`hud-status ${statusInfo.tone}`}>
+              <span className="hud-status__dot" />
+              Partner {statusInfo.label.toLowerCase()}
+            </p>
+          </div>
+        </header>
+
+        <div className="hud-room">
+          <Icon name="home" size={17} />
+          <div>
+            <p className="hud-room__kicker">You are in</p>
+            <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
+          </div>
         </div>
-      </div>
 
-      <div className="hud-actions">
-        <button className="hud-pill" type="button" onClick={() => setShowCustomizer(true)}>
-          <Icon name="sparkles" size={16} />
-          Customize
-        </button>
-        <button className="hud-pill" type="button" onClick={() => void signOut()}>
-          <Icon name="logout" size={16} />
-          Log out
-        </button>
-      </div>
-
-      <div className="hud-room hud-card">
-        <p className="hud-room__kicker">You are in</p>
-        <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
-      </div>
-
-      {editMode && (
-        <div className="hud-edit hud-cluster">
-          <button className="hud-pill" type="button" aria-expanded={catalogOpen} aria-controls="furniture-picker"
-            onClick={() => setCatalogOpen((open) => !open)}>
-            <Icon name="plus" size={16} />
-            Add furniture
+        <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
+          <button className="hud-sidebar__action" type="button" aria-label="Edit furniture"
+            aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
+            <Icon name="sofa" size={17} />
+            <span>Furniture</span>
           </button>
-
-          {selectedFurnitureId && (
-            <>
-              <button className="hud-pill" type="button" onClick={handleRotateSelected}>
-                <Icon name="rotate" size={16} />
-                Rotate
-              </button>
-              <button className="hud-pill is-danger" type="button" onClick={handleDeleteSelected}>
-                <Icon name="trash" size={16} />
-                Delete
-              </button>
-            </>
-          )}
+          <button className="hud-sidebar__action" type="button" aria-pressed={chatOpen}
+            onClick={() => setChatOpen((open) => !open)}>
+            <Icon name="message" size={17} />
+            <span>Chat</span>
+            {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+          </button>
+          <button className="hud-sidebar__action" type="button" onClick={() => setShowCustomizer(true)}>
+            <Icon name="sparkles" size={17} />
+            <span>Customize</span>
+          </button>
+          <button className="hud-sidebar__action" type="button" onClick={() => void signOut()}>
+            <Icon name="logout" size={17} />
+            <span>Log out</span>
+          </button>
         </div>
-      )}
 
-      {/* Media preferences stay in the HUD until a call has its contextual controls. */}
-      {!showCallPanel && (
+        {editMode && (
+          <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions">
+            <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
+              aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
+              <Icon name="plus" size={16} />
+              <span>Add</span>
+            </button>
+            {selectedFurnitureId && (
+              <>
+                <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
+                  <Icon name="rotate" size={17} />
+                </button>
+                <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
+                  <Icon name="trash" size={17} />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </aside>
+
+      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}>
         <MediaControls
           supported={webrtcSupported}
-          callState={callState}
-          micEnabled={micPreference}
-          cameraEnabled={cameraPreference}
+          micEnabled={localStream ? micEnabled : micPreference}
+          cameraEnabled={localStream ? cameraEnabled : cameraPreference}
           onToggleMic={() => void handleToggleMic()}
           onToggleCamera={() => void handleToggleCamera()}
         />
-      )}
+      </ActionBar>
 
       {sceneReady && (
         <MiniMap getScene={() => gameRef.current?.getScene() ?? null} />
       )}
 
-      {/* Action bar */}
-      <ActionBar
-        chatOpen={chatOpen}
-        emojiOpen={emojiOpen}
-        unreadCount={unreadCount}
-        editMode={editMode}
-        onToggleChat={() => setChatOpen((o) => !o)}
-        onWave={sendWave}
-        onOpenEmoji={() => setEmojiOpen(true)}
-        onToggleEdit={handleToggleFurnitureEdit}
-      />
-
-            {/* Call panel */}
       {showCallPanel && (
         <CallPanel
           callState={callState}
@@ -473,13 +465,10 @@ export default function HomePage() {
           partnerName={partnerName}
           localStream={localStream}
           remoteStream={remoteStream}
-          micEnabled={micEnabled}
           cameraEnabled={cameraEnabled}
           partnerSpeaking={partnerSpeaking}
           localSpeaking={localSpeaking}
           error={callError}
-          onToggleMic={toggleMic}
-          onToggleCamera={toggleCamera}
           onEndCall={handleEndCall}
         />
       )}

@@ -1,10 +1,8 @@
-import type { CallState } from '../webrtc/types';
 import Icon from '../../../ui/Icon';
 import '../../../styles/hud.css';
 
 interface MediaControlsProps {
   supported: boolean;
-  callState: CallState;
   micEnabled: boolean;
   cameraEnabled: boolean;
   onToggleMic: () => void;
@@ -13,31 +11,21 @@ interface MediaControlsProps {
 
 export default function MediaControls({
   supported,
-  callState,
   micEnabled,
   cameraEnabled,
   onToggleMic,
   onToggleCamera,
 }: MediaControlsProps) {
-  const callLabel =
-    callState === 'connected'
-      ? 'In call'
-      : callState === 'connecting'
-        ? 'Connecting…'
-        : callState === 'starting'
-          ? 'Starting…'
-          : callState === 'error'
-            ? 'Call error'
-            : 'Media';
+  const micLabel = micEnabled ? 'Mute microphone' : 'Unmute microphone';
+  const cameraLabel = cameraEnabled ? 'Turn camera off' : 'Turn camera on';
 
   return (
-    <div className="hud-media hud-cluster" role="toolbar" aria-label="Media">
-      <span className="hud-media__label">{callLabel}</span>
-
+    <div className="hud-media" role="group" aria-label="Media">
       <button
         type="button"
         className={`hud-btn ${micEnabled ? '' : 'is-off'}`}
-        title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+        title={micLabel}
+        aria-label={micLabel}
         aria-pressed={micEnabled}
         onClick={onToggleMic}
         disabled={!supported}
@@ -48,7 +36,8 @@ export default function MediaControls({
       <button
         type="button"
         className={`hud-btn ${cameraEnabled ? '' : 'is-off'}`}
-        title={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+        title={cameraLabel}
+        aria-label={cameraLabel}
         aria-pressed={cameraEnabled}
         onClick={onToggleCamera}
         disabled={!supported}
