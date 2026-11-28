@@ -9,6 +9,7 @@ export interface Room {
     width: number;
     height: number;
   };
+  lightingAreas?: readonly Room['bounds'][];
 }
 
 export function getRoomAtPosition(

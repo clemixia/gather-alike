@@ -248,18 +248,23 @@
   color: rgba(255, 255, 255, 0.55);
 }
 
-.hud-room {
+.hud-room-stack {
   position: fixed;
   bottom: var(--hud-room-bottom);
   left: var(--hud-left);
   z-index: 1100;
+  display: grid;
+  gap: 6px;
+  max-width: 208px;
+  pointer-events: none;
+}
+
+.hud-room {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 208px;
   padding: 7px 8px;
   border-radius: 10px;
-  pointer-events: none;
 }
 
 .hud-room > .icon {
@@ -285,6 +290,64 @@
   font-size: 0.86rem;
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+.hud-room-light {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  color: #f6dce5;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hud-room-light:hover {
+  background: rgba(47, 31, 39, 0.9);
+}
+
+.hud-room-light:focus-visible {
+  outline: 2px solid #ffc0d0;
+  outline-offset: 2px;
+}
+
+.hud-room-light .icon {
+  flex: none;
+  color: #ffc0d0;
+}
+
+.hud-room-light__track {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin-inline-start: auto;
+  border-radius: 999px;
+  background: #6f6268;
+  transition: background-color 200ms ease;
+}
+
+.hud-room-light__track::after {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 14px;
+  border-radius: 50%;
+  background: #fff5f7;
+  content: '';
+  transition: transform 200ms cubic-bezier(0.22, 0.68, 0.28, 1);
+}
+
+.hud-room-light[aria-checked='true'] .hud-room-light__track {
+  background: #a44862;
+}
+
+.hud-room-light[aria-checked='true'] .hud-room-light__track::after {
+  transform: translateX(14px);
 }
 
 .hud-sidebar__actions {
@@ -412,7 +475,9 @@
   .hud-sidebar .hud-couple__meta,
   .hud-sidebar__toggle,
   .hud-sidebar__label,
-  .hud-sidebar__toggle .icon {
+  .hud-sidebar__toggle .icon,
+  .hud-room-light__track,
+  .hud-room-light__track::after {
     transition: none;
   }
 }
@@ -885,7 +950,7 @@
     min-height: 32px;
   }
 
-  .hud-room {
+  .hud-room-stack {
     max-width: min(208px, calc(100vw - var(--hud-left) - var(--hud-right) - var(--hud-map-width) - 8px));
   }
 
@@ -900,6 +965,10 @@
     bottom: calc(var(--hud-room-bottom) + 68px);
     left: var(--hud-left, 14px);
     width: min(220px, calc(100vw - var(--hud-left) - var(--hud-right) - var(--hud-map-width) - 8px));
+  }
+
+  .hud-home:has(.hud-room-light) .call-panel {
+    bottom: calc(var(--hud-room-bottom) + 118px);
   }
 
   .call-panel__header {

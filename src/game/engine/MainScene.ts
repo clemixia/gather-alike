@@ -33,10 +33,14 @@ import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
+import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
+import { WorldLighting } from './WorldLighting';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
   layout?: HouseLayout;
+  timeOfDay?: TimeOfDay;
+  darkRooms?: ReadonlySet<string>;
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
@@ -113,6 +117,9 @@ export default class MainScene extends Phaser.Scene {
   private worldYard: Phaser.GameObjects.Image | null = null;
   private yardFeatures: Phaser.GameObjects.GameObject[] = [];
   private street: Street | null = null;
+  private timeOfDay: TimeOfDay = 'morning';
+  private darkRooms: ReadonlySet<string> = new Set();
+  private worldLighting: WorldLighting | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
@@ -179,6 +186,8 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
     this.currentLayout = data.layout ?? getHouseLayout(null);
+    this.timeOfDay = data.timeOfDay ?? getTimeOfDay(new Date());
+    this.darkRooms = data.darkRooms ?? new Set();
     this.currentRooms = [...this.currentLayout.rooms, this.currentLayout.yard];
     this.pendingFurniture = data.furniture ?? [];
   }
@@ -189,6 +198,15 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onCallRangeChange = config.onCallRangeChange;
     this.callbacksRef.onReady = config.onReady;
     this.callbacksRef.onFurnitureMove = config.onFurnitureMove;
+    if (config.timeOfDay && config.timeOfDay !== this.timeOfDay) {
+      this.timeOfDay = config.timeOfDay;
+      this.worldLighting?.setPhase(this.timeOfDay);
+    }
+    const darkRooms = config.darkRooms;
+    if (darkRooms && this.darkRooms !== darkRooms) {
+      this.darkRooms = darkRooms;
+      this.worldLighting?.setRoomLights(darkRooms);
+    }
     if (config.avatar) {
       this.localAvatarConfig = config.avatar;
       if (this.localAvatar) {
@@ -209,6 +227,7 @@ export default class MainScene extends Phaser.Scene {
     prepareFurnitureTextures(this);
 
     this.doorBodies = this.physics.add.staticGroup();
+    this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
     this.buildWorld();
 
     const spawnX = this.currentLayout?.spawn.x ?? 400;
@@ -242,6 +261,7 @@ export default class MainScene extends Phaser.Scene {
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
     this.setupCamera();
+    this.street?.setLightStrength(this.worldLighting.update(this.cameras.main));
 
     // 🔍 Zoom: mouse wheel OR + / - keys
     this.input.on(
@@ -360,6 +380,8 @@ export default class MainScene extends Phaser.Scene {
     this.yardFeatures = [];
     this.street?.destroy();
     this.street = null;
+    this.worldLighting?.destroy();
+    this.worldLighting = null;
     this.draggingFurniture = null;
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
@@ -370,6 +392,7 @@ export default class MainScene extends Phaser.Scene {
   private buildWorld() {
     const layout = this.currentLayout;
     if (!layout) return;
+    this.worldLighting?.setLayout(layout, this.darkRooms);
 
     // Clear previous visuals
     if (this.worldFloor) {
@@ -866,6 +889,10 @@ export default class MainScene extends Phaser.Scene {
 
     // 🎥 Centred on the character, draggable, no mask
     this.updateCamera(delta);
+    if (this.worldLighting) {
+      const lightStrength = this.worldLighting.update(this.cameras.main);
+      this.street?.setLightStrength(lightStrength);
+    }
   }
 
   private broadcastPosition() {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getStreetLayout, getWalkableBounds } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
+import { TIME_OF_DAY_LABELS, type TimeOfDay } from '../../game/world/timeOfDay';
 import Icon from '../../ui/Icon';
 import '../../styles/minimap.css';
 
@@ -17,9 +18,10 @@ interface Snapshot {
 
 interface Props {
   getScene: () => MainScene | null;
+  clock?: { label: string; value: string; phase: TimeOfDay };
 }
 
-export default function MiniMap({ getScene }: Props) {
+export default function MiniMap({ getScene, clock }: Props) {
   const layout = getHouseLayout(null);
   const map = getWalkableBounds(layout);
   const { bounds, gate, entryDepth, garden } = layout.property;
@@ -70,6 +72,12 @@ export default function MiniMap({ getScene }: Props) {
       <div className="minimap__head">
         <Icon name="map" size={15} />
         <h2 className="minimap__title">Map</h2>
+        {clock && (
+          <time className="minimap__clock" dateTime={clock.value}
+            title={`${TIME_OF_DAY_LABELS[clock.phase]} · Device time`}>
+            {clock.label}
+          </time>
+        )}
       </div>
 
       <svg
