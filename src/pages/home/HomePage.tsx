@@ -42,7 +42,13 @@ export default function HomePage() {
 
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
   const deviceTime = useDeviceTime();
-  const { darkRooms, toggleRoomLight } = useRoomLights(couple?.house_id ?? null);
+  const {
+    darkRooms,
+    status: roomLightsStatus,
+    pending: pendingRoomLights,
+    failedRoom: failedRoomLight,
+    setRoomLight,
+  } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [partnerInCallRange, setPartnerInCallRange] = useState(false);
@@ -385,6 +391,15 @@ export default function HomePage() {
   const sidebarToggleLabel = sidebarCollapsed ? 'Expand home controls' : 'Collapse home controls';
   const roomWithLights = currentRoom?.lightingAreas?.length ? currentRoom : null;
   const roomLightOn = roomWithLights ? !darkRooms.has(roomWithLights.id) : false;
+  const roomLightSaving = roomWithLights ? pendingRoomLights.has(roomWithLights.id) : false;
+  let roomLightLabel = roomLightOn ? 'On' : 'Off';
+  let roomLightError: string | undefined;
+  if (roomLightsStatus === 'loading') roomLightLabel = 'Syncing';
+  if (roomLightsStatus === 'unavailable') {
+    roomLightError = 'Couldn’t load shared lights. Refresh to try again.';
+  } else if (roomWithLights && failedRoomLight === roomWithLights.id) {
+    roomLightError = 'Couldn’t save this light. Select to toggle again.';
+  }
 
   return (
     <div className="hud-home">
@@ -478,10 +493,14 @@ export default function HomePage() {
             role="switch"
             aria-label={`${roomWithLights.name} lights`}
             aria-checked={roomLightOn}
-            onClick={() => toggleRoomLight(roomWithLights.id)}
+            aria-busy={roomLightsStatus === 'loading' || roomLightSaving}
+            aria-description={roomLightError}
+            title={roomLightError}
+            disabled={roomLightsStatus !== 'ready' || roomLightSaving}
+            onClick={() => setRoomLight(roomWithLights.id, !roomLightOn)}
           >
             <Icon name="lamp" size={17} />
-            <span aria-hidden="true">{roomLightOn ? 'On' : 'Off'}</span>
+            <span aria-hidden="true">{roomLightError ? 'Error' : roomLightLabel}</span>
             <span className="hud-room-light__track" aria-hidden="true" />
           </button>
         )}

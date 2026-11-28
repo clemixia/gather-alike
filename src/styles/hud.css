@@ -312,8 +312,13 @@
   pointer-events: auto;
 }
 
-.hud-room-light:hover {
+.hud-room-light:enabled:hover {
   background: rgba(47, 31, 39, 0.9);
+}
+
+.hud-room-light:disabled {
+  cursor: default;
+  opacity: 0.7;
 }
 
 .hud-room-light:focus-visible {
