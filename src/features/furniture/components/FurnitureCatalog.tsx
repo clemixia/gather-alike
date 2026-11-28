@@ -69,6 +69,7 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
 
         <p className="muted">
           Click an item to place it in your home. You can drag to move it, or select it to rotate/delete.
+          Click again where pieces overlap to select the one underneath.
         </p>
 
         {CATEGORIES.map((cat) => {

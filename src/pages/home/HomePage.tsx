@@ -310,8 +310,9 @@ export default function HomePage() {
         scene.setFurniture(furnitureRef.current);
       }
     },
-    onFurnitureMove: (id: string, x: number, y: number) => {
-      moveFurniture(id, x, y);
+    onFurnitureMove: (id: string, x: number, y: number, layer: number) => {
+      const item = furnitureRef.current.find((piece) => piece.id === id);
+      if (item) void moveFurniture(item, x, y, layer);
     },
   };
 

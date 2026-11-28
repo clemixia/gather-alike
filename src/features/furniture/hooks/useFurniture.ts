@@ -4,6 +4,16 @@ import { supabase } from '../../../lib/supabase';
 import type { FurnitureInstance } from '../../../game/entities/furniture';
 import { furnitureYFromStorage, furnitureYToStorage } from '../../../game/world/layouts';
 
+interface PendingMove {
+  saved: FurnitureInstance;
+  request: Promise<void>;
+}
+
+function newerFurniture(current: FurnitureInstance, incoming: FurnitureInstance): FurnitureInstance {
+  if (current.updated_at && incoming.updated_at && current.updated_at > incoming.updated_at) return current;
+  return incoming;
+}
+
 function asFurniture(row: FurnitureInstance): FurnitureInstance {
   return {
     ...row,
@@ -18,7 +28,7 @@ export function useFurniture(houseId: string | null) {
   const [furniture, setFurniture] = useState<FurnitureInstance[]>([]);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const draggingRef = useRef<Set<string>>(new Set());
+  const pendingMoves = useRef(new Map<string, PendingMove>());
 
   // Load furniture
   useEffect(() => {
@@ -70,10 +80,13 @@ export function useFurniture(houseId: string | null) {
             });
           } else if (payload.eventType === 'UPDATE') {
             const updated = asFurniture(payload.new as FurnitureInstance);
-            // Don't update if we're currently dragging this item
-            if (draggingRef.current.has(updated.id)) return;
+            const pending = pendingMoves.current.get(updated.id);
+            if (pending) {
+              pending.saved = newerFurniture(pending.saved, updated);
+              return;
+            }
             setFurniture((prev) =>
-              prev.map((f) => (f.id === updated.id ? updated : f))
+              prev.map((f) => (f.id === updated.id ? newerFurniture(f, updated) : f))
             );
           } else if (payload.eventType === 'DELETE') {
             const deleted = payload.old as FurnitureInstance;
@@ -130,29 +143,41 @@ export function useFurniture(houseId: string | null) {
   );
 
   const moveFurniture = useCallback(
-    async (id: string, x: number, y: number) => {
-      if (!supabase) return;
+    (item: FurnitureInstance, x: number, y: number, layer: number) => {
+      const client = supabase;
+      if (!client) return;
 
-      // Mark as dragging to ignore incoming updates
-      draggingRef.current.add(id);
+      const { id } = item;
+      const pending = pendingMoves.current.get(id) ?? { saved: item, request: Promise.resolve() };
 
-      // Keep the scene and React state aligned before the network round trip.
       setFurniture((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, x, y } : item))
+        prev.map((piece) => (piece.id === id ? { ...piece, x, y, props: { ...piece.props, layer } } : piece))
       );
 
-      const { error } = await supabase
-        .from('furniture')
-        .update({ x, y: furnitureYToStorage(y) })
-        .eq('id', id);
-
-      if (error) {
-        console.error('Failed to move furniture:', error);
-      }
-
-      setTimeout(() => {
-        draggingRef.current.delete(id);
-      }, 500);
+      // Save position and layer together, in drop order for each piece.
+      const request: Promise<void> = pending.request.then(async () => {
+        try {
+          const props = { ...pending.saved.props, layer };
+          const { data, error } = await client
+            .from('furniture')
+            .update({ x, y: furnitureYToStorage(y), props })
+            .eq('id', id)
+            .select()
+            .single();
+          if (error) throw error;
+          pending.saved = newerFurniture(pending.saved, asFurniture(data));
+        } catch (error) {
+          console.error('Failed to move furniture:', error);
+        } finally {
+          if (pending.request === request) {
+            pendingMoves.current.delete(id);
+            setFurniture((prev) => prev.map((piece) => piece.id === id ? pending.saved : piece));
+          }
+        }
+      });
+      pending.request = request;
+      pendingMoves.current.set(id, pending);
+      return request;
     },
     []
   );
