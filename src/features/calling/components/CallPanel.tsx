@@ -9,13 +9,10 @@ interface CallPanelProps {
   partnerName: string;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
-  micEnabled: boolean;
   cameraEnabled: boolean;
   partnerSpeaking: boolean;
   localSpeaking: boolean;
   error: string | null;
-  onToggleMic: () => void;
-  onToggleCamera: () => void | Promise<void>;
   onEndCall: () => void;
 }
 
@@ -75,11 +72,6 @@ function CameraPreview({
   mirrored,
   speaking,
   fallbackIcon,
-  micEnabled,
-  cameraEnabled,
-  supported,
-  onToggleMic,
-  onToggleCamera,
 }: {
   label: string;
   stream: MediaStream | null;
@@ -88,11 +80,6 @@ function CameraPreview({
   mirrored?: boolean;
   speaking: boolean;
   fallbackIcon: 'videoOff' | 'alert';
-  micEnabled?: boolean;
-  cameraEnabled?: boolean;
-  supported: boolean;
-  onToggleMic?: () => void;
-  onToggleCamera?: () => void | Promise<void>;
 }) {
   return (
     <div className="call-preview">
@@ -107,32 +94,6 @@ function CameraPreview({
         <span>{label}</span>
         {speaking && <SpeakingBars active />}
       </div>
-      {onToggleMic && onToggleCamera && (
-        <div className="call-preview__controls" aria-label={`${label} controls`}>
-          <button
-            type="button"
-            className={`call-preview__control${micEnabled ? '' : ' is-off'}`}
-            title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
-            aria-label={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
-            aria-pressed={micEnabled}
-            onClick={onToggleMic}
-            disabled={!supported}
-          >
-            <Icon name={micEnabled ? 'mic' : 'micOff'} size={18} />
-          </button>
-          <button
-            type="button"
-            className={`call-preview__control${cameraEnabled ? '' : ' is-off'}`}
-            title={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-            aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-            aria-pressed={cameraEnabled}
-            onClick={() => void onToggleCamera()}
-            disabled={!supported}
-          >
-            <Icon name={cameraEnabled ? 'video' : 'videoOff'} size={18} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -163,13 +124,10 @@ export default function CallPanel({
   partnerName,
   localStream,
   remoteStream,
-  micEnabled,
   cameraEnabled,
   partnerSpeaking,
   localSpeaking,
   error,
-  onToggleMic,
-  onToggleCamera,
   onEndCall,
 }: CallPanelProps) {
   const remoteVideoActive = useVideoTrackActive(remoteStream);
@@ -209,7 +167,6 @@ export default function CallPanel({
             active={showRemoteVideo}
             speaking={partnerSpeaking}
             fallbackIcon={callState === 'error' ? 'alert' : 'videoOff'}
-            supported={supported}
           />
           <CameraPreview
             label="You"
@@ -219,11 +176,6 @@ export default function CallPanel({
             mirrored
             speaking={localSpeaking}
             fallbackIcon="videoOff"
-            micEnabled={micEnabled}
-            cameraEnabled={cameraEnabled}
-            supported={supported}
-            onToggleMic={onToggleMic}
-            onToggleCamera={onToggleCamera}
           />
         </div>
 

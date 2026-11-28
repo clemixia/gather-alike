@@ -6,6 +6,12 @@
   height: min(556px, calc(100dvh - 112px));
 }
 
+.hud-home .furniture-panel {
+  left: var(--hud-panel-left);
+  right: auto;
+  bottom: var(--hud-popup-bottom);
+}
+
 .furniture-panel__title {
   display: inline-flex;
   align-items: center;
@@ -214,7 +220,12 @@
   color: #ffb3c6;
 }
 
-@media (max-width: 540px) {
+@media (max-width: 680px) {
+  .hud-home .furniture-panel {
+    left: var(--hud-left);
+    width: min(384px, calc(100vw - var(--hud-left) - var(--hud-right)));
+  }
+
   .floating-panel.furniture-panel {
     height: min(58dvh, calc(100dvh - 112px));
   }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getStreetLayout, getWalkableBounds } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
+import Icon from '../../ui/Icon';
 import '../../styles/minimap.css';
 
 interface Marker {
@@ -65,19 +66,10 @@ export default function MiniMap({ getScene }: Props) {
   const roomId = shot ? getRoomAtPosition(layout, shot.you.x, shot.you.y)?.id : null;
 
   return (
-    <aside className="minimap" aria-label="House map">
+    <aside className="minimap hud-card" aria-label="House map">
       <div className="minimap__head">
-        <span className="minimap__title">Map</span>
-        <span className="minimap__legend">
-          <span className="minimap__key">
-            <span className="minimap__dot minimap__dot--you" />
-            You
-          </span>
-          <span className="minimap__key">
-            <span className="minimap__dot minimap__dot--them" />
-            Them
-          </span>
-        </span>
+        <Icon name="map" size={15} />
+        <h2 className="minimap__title">Map</h2>
       </div>
 
       <svg
@@ -87,14 +79,14 @@ export default function MiniMap({ getScene }: Props) {
         aria-label="House, yard, and street map. Click to look there."
         onClick={handleClick}
       >
-        <rect {...bounds} fill="#84975e" />
-        <rect {...garden} fill="#77915b" />
+        <rect {...bounds} fill="#788b59" />
+        <rect {...garden} fill="#577350" />
         <rect
           x={FRONT_DOOR.x - FRONT_DOOR.span / 2}
           y={FRONT_DOOR.y}
           width={FRONT_DOOR.span}
           height={gate.y - FRONT_DOOR.y + entryDepth}
-          fill="#d5ad91"
+          fill="#c99f82"
         />
         <rect {...nearSidewalk} fill="#d5c8ba" />
         <rect {...road} fill="#575b5f" />
@@ -107,7 +99,7 @@ export default function MiniMap({ getScene }: Props) {
             y={room.bounds.y}
             width={room.bounds.width}
             height={room.bounds.height}
-            fill={room.id === roomId ? '#ffd7de' : '#f5e6d3'}
+            fill={room.id === roomId ? '#ecb3ab' : '#eedec6'}
           />
         ))}
 
@@ -139,23 +131,25 @@ export default function MiniMap({ getScene }: Props) {
             y={shot.view.y}
             width={shot.view.width}
             height={shot.view.height}
-            fill="rgba(242, 95, 127, 0.12)"
-            stroke="#f25f7f"
-            strokeWidth={1.4}
+            className="minimap__viewport"
+            strokeWidth={1.3}
+            strokeDasharray="4 3"
             vectorEffect="non-scaling-stroke"
             rx={5}
           />
         )}
 
         {shot?.others.map((other, i) => (
-          <circle
+          <rect
             key={`p${i}`}
-            cx={other.x}
-            cy={other.y}
-            r={19}
-            fill="#2e7d5b"
-            stroke="#fff"
-            strokeWidth={1.4}
+            className="minimap__partner"
+            x={other.x - 15}
+            y={other.y - 15}
+            width={30}
+            height={30}
+            rx={2}
+            transform={`rotate(45 ${other.x} ${other.y})`}
+            strokeWidth={1.3}
             vectorEffect="non-scaling-stroke"
           />
         ))}
@@ -165,14 +159,18 @@ export default function MiniMap({ getScene }: Props) {
             className="minimap__you"
             cx={shot.you.x}
             cy={shot.you.y}
-            r={22}
-            fill="#f25f7f"
-            stroke="#fff"
-            strokeWidth={1.6}
+            r={23}
+            strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
           />
         )}
       </svg>
+
+      <ul className="minimap__legend" aria-label="Map legend">
+        <li><span className="minimap__symbol minimap__symbol--you" aria-hidden="true" />You</li>
+        <li><span className="minimap__symbol minimap__symbol--partner" aria-hidden="true" />Partner</li>
+        <li><span className="minimap__symbol minimap__symbol--view" aria-hidden="true" />View</li>
+      </ul>
     </aside>
   );
 }
