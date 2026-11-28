@@ -431,22 +431,24 @@ export default function HomePage() {
             </div>
 
             {editMode && (
-              <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions" inert={sidebarCollapsed}>
-                <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
-                  aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
-                  <Icon name="plus" size={16} />
-                  <span>Add</span>
-                </button>
-                {selectedFurnitureId && (
-                  <>
-                    <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
-                      <Icon name="rotate" size={17} />
-                    </button>
-                    <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
-                      <Icon name="trash" size={17} />
-                    </button>
-                  </>
-                )}
+              <div className="hud-sidebar__edit">
+                <div className="hud-sidebar__edit-controls" role="group" aria-label="Furniture actions">
+                  <button className="hud-sidebar__action" type="button" aria-label="Add furniture" title="Add furniture"
+                    aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
+                    <Icon name="plus" size={16} />
+                    <span className="hud-sidebar__label">Add</span>
+                  </button>
+                  {selectedFurnitureId && (
+                    <>
+                      <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
+                        <Icon name="rotate" size={17} />
+                      </button>
+                      <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
+                        <Icon name="trash" size={17} />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>

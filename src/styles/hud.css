@@ -362,18 +362,30 @@
 }
 
 .hud-sidebar__edit {
-  display: flex;
-  gap: 4px;
-  max-height: 4rem;
+  min-height: 44px;
   margin-top: 9px;
-  overflow: hidden;
   padding-top: 7px;
   border-top: 1px solid rgba(255, 213, 225, 0.18);
-  transition: opacity 150ms ease var(--sidebar-fade-delay);
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__edit {
-  opacity: 0;
+  border-top-color: transparent;
+}
+
+.hud-sidebar__edit-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-sidebar.is-collapsed .hud-sidebar__edit-controls {
+  position: absolute;
+  top: 72px;
+  left: calc(100% + 6px);
+  padding: 4px;
+  border: 1px solid rgba(255, 213, 225, 0.16);
+  border-radius: 12px;
+  background: rgba(32, 22, 28, 0.86);
+  box-shadow: 0 8px 20px rgba(32, 22, 28, 0.22);
 }
 
 .hud-sidebar__edit .hud-sidebar__action {
@@ -385,6 +397,14 @@
   height: 36px;
 }
 
+.hud-sidebar.is-collapsed .hud-sidebar__edit .hud-sidebar__action {
+  flex: none;
+  width: 34px;
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hud-sidebar,
   .hud-sidebar__panel,
@@ -392,7 +412,6 @@
   .hud-sidebar .hud-couple__meta,
   .hud-sidebar__toggle,
   .hud-sidebar__label,
-  .hud-sidebar__edit,
   .hud-sidebar__toggle .icon {
     transition: none;
   }
