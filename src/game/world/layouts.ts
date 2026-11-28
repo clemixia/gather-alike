@@ -1,4 +1,4 @@
-import type { Room } from './rooms';
+import { getRoomAtPosition as getRoomByBounds, getRoomInLightingArea, type Room } from './rooms';
 
 export interface WallRect {
   x: number;
@@ -220,7 +220,7 @@ function roomLightingArea(left: number, right: number, top: number, bottom: numb
 }
 
 // Lighting includes each room's visible walls. The areas meet at the doors
-// and wall edges, covering the house without changing the room detection zones.
+// and wall edges so the house is covered without gaps.
 const ROOMS: RoomZone[] = [
   { id: 'living', name: 'Living Room', bounds: {
     x: ROOM_LEFT, y: LIVING_ROOM_TOP, width: ROOM_RIGHT - ROOM_LEFT, height: HOUSE_HEIGHT - WALL_HEIGHT - LIVING_ROOM_TOP,
@@ -308,13 +308,7 @@ export function getRoomAtPosition(
   x: number,
   y: number
 ): RoomZone | undefined {
-  return layout.rooms.find(
-    (r) =>
-      x >= r.bounds.x &&
-      x <= r.bounds.x + r.bounds.width &&
-      y >= r.bounds.y &&
-      y <= r.bounds.y + r.bounds.height
-  );
+  return getRoomInLightingArea(x, y, layout.rooms) ?? getRoomByBounds(x, y, layout.rooms) ?? undefined;
 }
 
 // Furniture remains stored in the unflipped 720px floor plan. Map each room

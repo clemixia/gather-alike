@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getRoomAtPosition, type Room } from '../world/rooms';
+import { getRoomAtPosition, getRoomInLightingArea, type Room } from '../world/rooms';
 import { findWalkAwayPath } from '../world/findWalkAwayPath';
 import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
@@ -110,6 +110,7 @@ export default class MainScene extends Phaser.Scene {
   private doorBodies!: Phaser.Physics.Arcade.StaticGroup;
   private roomDoors: RoomDoor[] = [];
   private currentRoom: Room | null = null;
+  private hudRoom: Room | null = null;
   private currentLayout: HouseLayout | null = null;
   private currentRooms: Room[] = [];
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
@@ -910,11 +911,18 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private updateRoom() {
-    const room = getRoomAtPosition(this.localPhysicsBody.x, this.localPhysicsBody.y, this.currentRooms);
-    if (room?.id === this.currentRoom?.id) return false;
+    const { x, y } = this.localPhysicsBody;
+    const room = getRoomAtPosition(x, y, this.currentRooms);
+    const roomChanged = room?.id !== this.currentRoom?.id;
     this.currentRoom = room;
-    this.callbacksRef.onRoomChange?.(room);
-    return true;
+
+    // The room label and light switch follow the visible lighting at doorways.
+    const hudRoom = getRoomInLightingArea(x, y, this.currentRooms) ?? room;
+    if (hudRoom !== this.hudRoom) {
+      this.hudRoom = hudRoom;
+      this.callbacksRef.onRoomChange?.(hudRoom);
+    }
+    return roomChanged;
   }
 
   // ─── Remote Players ───
