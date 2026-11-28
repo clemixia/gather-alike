@@ -3,6 +3,7 @@ import { ROAD_LANE_COUNT, ROAD_LANE_WIDTH, ROAD_SHOULDER, STREET_VERGE_WIDTH } f
 
 export const STREET_SURFACE = 'street-surface';
 export const STREET_LAMP = 'street-lamp';
+export const STREET_CROSSING_SURFACE = 'street-crossing-surface';
 
 const SURFACE_TILE_WIDTH = 256;
 const VEHICLES = [
@@ -30,7 +31,7 @@ function paintTexture(scene: Phaser.Scene, key: string, width: number, height: n
 export function prepareStreetTextures(scene: Phaser.Scene, sidewalkWidth: number, roadWidth: number) {
   const width = SURFACE_TILE_WIDTH;
   const height = sidewalkWidth * 2 + STREET_VERGE_WIDTH + roadWidth;
-  paintTexture(scene, STREET_SURFACE, width, height, (ctx) => {
+  paintTexture(scene, STREET_CROSSING_SURFACE, width, height, (ctx) => {
     const random = new Phaser.Math.RandomDataGenerator(['street-surface']);
     const near = 0;
     const road = near + sidewalkWidth;
@@ -88,6 +89,22 @@ export function prepareStreetTextures(scene: Phaser.Scene, sidewalkWidth: number
     ctx.fillStyle = '#8d827a';
     ctx.fillRect(0, road - 2, width, 2);
     ctx.fillRect(0, far + 3, width, 2);
+  });
+
+  paintTexture(scene, STREET_SURFACE, width, height, (ctx) => {
+    const base = scene.textures.get(STREET_CROSSING_SURFACE).getSourceImage();
+    if (base instanceof HTMLCanvasElement) ctx.drawImage(base, 0, 0);
+    const median = sidewalkWidth + roadWidth / 2;
+    ctx.fillStyle = '#dfd4bfd1';
+    ctx.fillRect(0, sidewalkWidth + 7, width, 2);
+    ctx.fillRect(0, sidewalkWidth + roadWidth - 9, width, 2);
+    for (let x = 16; x < width; x += 64) {
+      ctx.fillRect(x, median - ROAD_LANE_WIDTH - 1, 28, 3);
+      ctx.fillRect(x, median + ROAD_LANE_WIDTH - 1, 28, 3);
+    }
+    ctx.fillStyle = '#d5ad67';
+    ctx.fillRect(0, median - 4, width, 2);
+    ctx.fillRect(0, median + 3, width, 2);
   });
 
   paintTexture(scene, STREET_LAMP, 44, 76, (ctx) => {

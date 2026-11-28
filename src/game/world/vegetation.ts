@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { groupGroundScenery, SceneryImage } from '../engine/Scenery';
 import type { Position } from './callRange';
 import { getStreetLayout, type HouseLayout, type WallRect } from './layouts';
 import { getOutsideLawnBounds } from './outside';
@@ -47,6 +48,7 @@ const FAR_TREES: readonly Planting[] = [
 export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   prepareVegetationTextures(scene);
   const visuals: Phaser.GameObjects.Image[] = [];
+  const ground: SceneryImage[] = [];
   const obstacles: WallRect[] = [];
   const treeBases: Position[] = [];
   const bushBases: Position[] = [];
@@ -61,9 +63,10 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
 
   function addPlant(texture: PlantTexture, x: number, y: number, scale: number) {
     const tree = texture.startsWith('tree-');
-    const plant = scene.add.image(x, y, texture).setOrigin(0.5, 1).setScale(scale).setDepth(y).setName(texture);
+    const plant = scene.add.existing(new SceneryImage(scene, x, y, texture))
+      .setOrigin(0.5, 1).setScale(scale).setDepth(y).setName(texture);
     visuals.push(plant);
-    visuals.push(scene.add.image(x + 8, y + 1, PLANT_SHADOW)
+    ground.push(new SceneryImage(scene, x + 8, y + 1, PLANT_SHADOW)
       .setDisplaySize(plant.displayWidth * (tree ? 0.76 : 0.9), tree ? 22 : 9)
       .setDepth(-1000.5).setName(PLANT_SHADOW));
 
@@ -102,9 +105,9 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
     for (let y = top + 23; y + 24 < bottom; y += 53) {
       for (let x = left + 25; x + 26 < edge; x += 67) {
         if (random.frac() < 0.2) continue;
-        const grass = scene.add.image(x + random.between(-23, 23), y + random.between(-22, 22), random.pick(grassTextures))
+        const grass = new SceneryImage(scene, x + random.between(-23, 23), y + random.between(-22, 22), random.pick(grassTextures))
           .setOrigin(0.5, 1).setFlipX(random.frac() < 0.5).setDepth(-997).setName('field-grass');
-        visuals.push(grass);
+        ground.push(grass);
       }
     }
   }
@@ -116,10 +119,10 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   const fieldTextures = [...FIELD_GRASS_TEXTURES];
   for (let y = lawn.y; y < lawnBottom; y += FIELD_GRASS_SIZE) {
     for (let x = lawn.x; x < lawnRight; x += FIELD_GRASS_SIZE) {
-      const patch = scene.add.image(x, y, fieldRandom.pick(fieldTextures))
+      const patch = new SceneryImage(scene, x, y, fieldRandom.pick(fieldTextures))
         .setOrigin(0, 0).setDepth(-1001.5).setName('field-grass-patch');
       patch.setCrop(0, 0, Math.min(FIELD_GRASS_SIZE, lawnRight - x), Math.min(FIELD_GRASS_SIZE, lawnBottom - y));
-      visuals.push(patch);
+      ground.push(patch);
     }
   }
 
@@ -153,5 +156,5 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
     }
   }
 
-  return { visuals, obstacles };
+  return { visuals: [...visuals, ...groupGroundScenery(scene, ground)], obstacles };
 }

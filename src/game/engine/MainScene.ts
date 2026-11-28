@@ -104,6 +104,7 @@ export default class MainScene extends Phaser.Scene {
 
   // Remote players
   private remotePlayers = new Map<string, RemotePlayer>();
+  private readonly remoteOccupants: Position[] = [];
 
   // Furniture
   private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
@@ -347,6 +348,7 @@ export default class MainScene extends Phaser.Scene {
     this.setCallPartnerPosition(null);
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
+    this.remoteOccupants.length = 0;
     this.wallBases = [];
     this.wallPosts = [];
     this.worldWallVisuals = [];
@@ -739,7 +741,8 @@ export default class MainScene extends Phaser.Scene {
 
   private updateWorldInteractions(_time: number, delta: number) {
     const feet = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
-    const remoteOccupants: Position[] = [];
+    const remoteOccupants = this.remoteOccupants;
+    remoteOccupants.length = 0;
     for (const player of this.remotePlayers.values()) {
       remoteOccupants.push(player.avatar.getContainer());
     }
@@ -789,6 +792,8 @@ export default class MainScene extends Phaser.Scene {
       body.setVelocity(Phaser.Math.Linear(body.velocity.x, vx, ease), 0);
     } else if (vy !== 0) {
       body.setVelocity(0, Phaser.Math.Linear(body.velocity.y, vy, ease));
+    } else if (Math.abs(body.velocity.x) < 0.1 && Math.abs(body.velocity.y) < 0.1) {
+      body.setVelocity(0, 0);
     } else {
       body.setVelocity(
         Phaser.Math.Linear(body.velocity.x, 0, ease),
@@ -1316,13 +1321,15 @@ export default class MainScene extends Phaser.Scene {
     });
 
     for (const sprite of this.furnitureSprites.values()) {
-      sprite.setDepth(this.furnitureDepth(sprite));
+      const depth = this.furnitureDepth(sprite);
+      if (sprite.depth !== depth) sprite.setDepth(depth);
     }
 
     if (this.selectionIndicator && this.selectedFurnitureId) {
       const selected = this.furnitureSprites.get(this.selectedFurnitureId);
       if (selected) {
-        this.selectionIndicator.setDepth(this.furnitureDepth(selected) + 1);
+        const depth = this.furnitureDepth(selected) + 1;
+        if (this.selectionIndicator.depth !== depth) this.selectionIndicator.setDepth(depth);
       }
     }
   }

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
+  antialiasGL: false,
   width: '100%',
   height: '100%',
   physics: {
