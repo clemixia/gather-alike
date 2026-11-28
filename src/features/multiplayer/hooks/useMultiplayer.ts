@@ -15,7 +15,8 @@ export interface PlayerPosition {
 export function useMultiplayer(
   coupleId: string | null,
   userId: string | null,
-  partnerId: string | null
+  partnerId: string | null,
+  present = true,
 ) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const [remotePlayers, setRemotePlayers] = useState<Map<string, PlayerPosition>>(new Map());
@@ -24,12 +25,20 @@ export function useMultiplayer(
   // Store the latest position so we can send it when the channel subscribes
   const latestPositionRef = useRef<Omit<PlayerPosition, 'userId'> | null>(null);
   const channelStateRef = useRef<'not_joined' | 'joined'>('not_joined');
+  const presentRef = useRef(present);
+  const syncLocalPresenceRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    presentRef.current = present;
+    syncLocalPresenceRef.current();
+  }, [present]);
 
   const sendFnRef = useRef<(pos: Omit<PlayerPosition, 'userId'>) => void>(() => {});
   const sendAvatarFnRef = useRef<(avatar: AvatarConfig) => void>(() => {});
 
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;
+    let active = true;
 
     function positionsFromPresence(state: Record<string, Array<Record<string, unknown>>>) {
       const positions = new Map<string, PlayerPosition>();
@@ -66,6 +75,7 @@ export function useMultiplayer(
     });
 
     channel.on('broadcast', { event: 'position' }, ({ payload }) => {
+      if (!active) return;
       const pos = payload as PlayerPosition;
       if (pos.userId && pos.userId !== userId) {
         setPartnerOnline(true);
@@ -76,11 +86,12 @@ export function useMultiplayer(
     const syncPresenceStatus = () => {
       const state = channel.presenceState();
       const otherKeys = Object.keys(state).filter((key) => key !== userId);
-      setPartnerOnline(partnerId ? Boolean(state[partnerId]) : otherKeys.length > 0);
+      if (active) setPartnerOnline(partnerId ? Boolean(state[partnerId]) : otherKeys.length > 0);
       return state;
     };
 
     const syncPresencePositions = () => {
+      if (!active) return;
       const state = syncPresenceStatus() as Record<string, Array<Record<string, unknown>>>;
       const positions = positionsFromPresence(state);
       setRemotePlayers((prev) => {
@@ -94,12 +105,13 @@ export function useMultiplayer(
     };
 
     channel.on('presence', { event: 'join' }, () => {
+      if (!active) return;
       syncPresencePositions();
 
       // A partner who was already online may have broadcast before this client
       // joined. Re-send our latest position so the new client can render us
       // without waiting for movement.
-      if (latestPositionRef.current && channelStateRef.current === 'joined') {
+      if (presentRef.current && latestPositionRef.current && channelStateRef.current === 'joined') {
         channel.send({
           type: 'broadcast',
           event: 'position',
@@ -109,6 +121,7 @@ export function useMultiplayer(
     });
 
     channel.on('presence', { event: 'leave' }, () => {
+      if (!active) return;
       syncPresencePositions();
       const state = channel.presenceState();
       const otherKeys = Object.keys(state).filter((key) => key !== userId);
@@ -123,30 +136,36 @@ export function useMultiplayer(
 
     const presencePoll = window.setInterval(syncPresenceStatus, 2000);
 
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        channelStateRef.current = 'joined';
-        const trackPromise = channel.track({
-          user_id: userId,
-          online_at: new Date().toISOString(),
-          ...(latestPositionRef.current ?? {}),
-        });
-        void trackPromise.then(syncPresenceStatus);
-
-        // Send the latest known position immediately so the partner sees us
-        if (latestPositionRef.current) {
-          channel.send({
-            type: 'broadcast',
-            event: 'position',
-            payload: { ...latestPositionRef.current, userId },
-          });
-        }
+    const syncLocalPresence = () => {
+      if (!active || channelStateRef.current !== 'joined') return;
+      if (!presentRef.current) {
+        void channel.untrack();
+        return;
       }
+      const position = latestPositionRef.current;
+      void channel.track({
+        user_id: userId,
+        online_at: new Date().toISOString(),
+        ...(position ?? {}),
+      }).then(syncPresenceStatus);
+      if (position) {
+        void channel.send({
+          type: 'broadcast',
+          event: 'position',
+          payload: { ...position, userId },
+        });
+      }
+    };
+    syncLocalPresenceRef.current = syncLocalPresence;
+    channel.subscribe((status) => {
+      if (!active) return;
+      channelStateRef.current = status === 'SUBSCRIBED' ? 'joined' : 'not_joined';
+      syncLocalPresence();
     });
 
     sendFnRef.current = (pos) => {
       latestPositionRef.current = pos;
-      if (channelStateRef.current !== 'joined') return;
+      if (!active || !presentRef.current || channelStateRef.current !== 'joined') return;
       channel.send({
         type: 'broadcast',
         event: 'position',
@@ -155,7 +174,7 @@ export function useMultiplayer(
     };
 
     sendAvatarFnRef.current = (avatar) => {
-      if (channelStateRef.current !== 'joined') return;
+      if (!active || !presentRef.current || channelStateRef.current !== 'joined') return;
       channel.send({
         type: 'broadcast',
         event: 'avatar_update',
@@ -166,6 +185,8 @@ export function useMultiplayer(
     channelRef.current = channel;
 
     return () => {
+      active = false;
+      syncLocalPresenceRef.current = () => {};
       if (channelStateRef.current === 'joined') {
         void channel.untrack();
       }

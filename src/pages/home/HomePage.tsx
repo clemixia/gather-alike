@@ -27,6 +27,11 @@ import MediaControls from '../../features/calling/components/MediaControls';
 import MiniMap from './MiniMap';
 import { useDeviceTime } from '../../hooks/useDeviceTime';
 import { useRoomLights } from '../../hooks/useRoomLights';
+import { useOfflinePosition } from '../../hooks/useOfflinePosition';
+import { allowsProximityCall, needsCallAnswer, STATUS_ART, type CallAnswer, type PlayerStatus } from '../../game/world/playerStatus';
+import StatusIcon from './StatusIcon';
+import StatusPicker from './StatusPicker';
+import StandbyOverlay from './StandbyOverlay';
 import Icon from '../../ui/Icon';
 import '../../styles/hud.css';
 
@@ -38,7 +43,15 @@ export default function HomePage() {
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
   const gameRef = useRef<GameCanvasHandle>(null);
-  const localPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const localPositionRef = useRef<Omit<PlayerPosition, 'userId'> | null>(null);
+  const { offlinePosition, setOfflinePosition } = useOfflinePosition(couple?.house_id ?? null, session?.user.id ?? null);
+  const [selectedStatus, setSelectedStatus] = useState<Exclude<PlayerStatus, 'offline'>>('online');
+  const [callAnswer, setCallAnswer] = useState<CallAnswer>(null);
+  const [sleepNoticeDismissed, setSleepNoticeDismissed] = useState(false);
+  const [canSleep, setCanSleep] = useState(false);
+  const mode = offlinePosition ? 'offline' : selectedStatus;
+  const offline = mode === 'offline';
+  const parked = offline || mode === 'sleeping';
 
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
   const deviceTime = useDeviceTime();
@@ -69,7 +82,8 @@ export default function HomePage() {
   const { remotePlayers, partnerOnline, sendPosition, sendAvatarUpdate } = useMultiplayer(
     couple?.couple_id ?? null,
     session?.user?.id ?? null,
-    couple?.partner_id ?? null
+    couple?.partner_id ?? null,
+    !offline,
   );
 
   const { messages, unreadCount, sendMessage, markAsRead } = useChat(
@@ -77,13 +91,15 @@ export default function HomePage() {
     session?.user?.id ?? null
   );
 
-  const { partnerStatus, markActive } = usePresence(
+  const { partnerStatus, partnerAnswer, localStatus, markActive } = usePresence(
     couple?.couple_id ?? null,
     session?.user?.id ?? null,
-    couple?.partner_id ?? null
+    couple?.partner_id ?? null,
+    mode,
+    callAnswer,
   );
 
-  const partnerIsOnline = partnerOnline || partnerStatus !== 'offline';
+  const partnerIsOnline = partnerOnline && partnerStatus !== 'offline';
 
   const { furniture, loading: furnitureLoading, addFurniture, moveFurniture, rotateFurniture, deleteFurniture } =
     useFurniture(couple?.house_id ?? null);
@@ -94,12 +110,18 @@ export default function HomePage() {
 
   const partnerId = couple?.partner_id ?? null;
   const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
-  const near = sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
+  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
+  const callNear = near && !callDismissed &&
+    allowsProximityCall(localStatus, callAnswer) && allowsProximityCall(partnerStatus, partnerAnswer);
 
   const [previousNear, setPreviousNear] = useState(near);
   if (previousNear !== near) {
     setPreviousNear(near);
-    if (!near) setCallDismissed(false);
+    if (!near) {
+      setCallDismissed(false);
+      setCallAnswer(null);
+      setSleepNoticeDismissed(false);
+    }
   }
 
   const dismissCall = useCallback(() => setCallDismissed(true), []);
@@ -118,7 +140,7 @@ export default function HomePage() {
     coupleId: couple?.couple_id ?? null,
     userId: session?.user?.id ?? null,
     partnerId: couple?.partner_id ?? null,
-    near,
+    near: callNear,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
@@ -221,7 +243,7 @@ export default function HomePage() {
 
   // Mark activity on user interactions
   useEffect(() => {
-    const handleActivity = () => markActive();
+    const handleActivity = () => { if (!parked) markActive(); };
 
     window.addEventListener('keydown', handleActivity);
     window.addEventListener('mousemove', handleActivity);
@@ -234,32 +256,27 @@ export default function HomePage() {
       window.removeEventListener('touchstart', handleActivity);
       window.removeEventListener('click', handleActivity);
     };
-  }, [markActive]);
+  }, [markActive, parked]);
 
   useLayoutEffect(() => {
     if (!sceneReady) return;
     gameRef.current?.getScene()?.setCallPartnerPosition(partnerIsOnline ? partnerPosition ?? null : null);
   }, [partnerPosition, partnerIsOnline, sceneReady]);
 
-  // Sync remote players to scene
   useEffect(() => {
-    if (!sceneReady) return;
     const scene = gameRef.current?.getScene();
-    if (!scene) return;
-
-    remotePlayers.forEach((pos, userId) => {
-      scene.setRemotePlayer(userId, pos);
-    });
-  }, [remotePlayers, sceneReady]);
+    if (!sceneReady || !scene) return;
+    if (!offline && partnerIsOnline && partnerPosition) {
+      scene.setRemotePlayer(partnerPosition.userId, partnerPosition, partnerStatus);
+    } else {
+      scene.clearRemotePlayers();
+    }
+  }, [offline, partnerIsOnline, partnerPosition, partnerStatus, sceneReady]);
 
   useEffect(() => {
-    if (!sceneReady) return;
-
-    if (!partnerOnline) {
-      const scene = gameRef.current?.getScene();
-      scene?.clearRemotePlayers();
-    }
-  }, [partnerOnline, sceneReady]);
+    const position = localPositionRef.current;
+    if (sceneReady && !offline && position) sendPosition(position);
+  }, [offline, sceneReady, sendPosition]);
 
   useEffect(() => {
     if (!sceneReady) return;
@@ -300,17 +317,21 @@ export default function HomePage() {
 
   const sceneConfig = {
     avatar,
+    playerStatus: localStatus,
+    spawnPosition: offlinePosition,
     timeOfDay: deviceTime.phase,
     darkRooms,
     furniture,
     onPositionUpdate: (pos: Omit<PlayerPosition, 'userId'>) => {
-      localPositionRef.current = {
-        x: pos.x,
-        y: pos.y,
-      };
-
-      sendPosition({ ...pos, avatar });
-      markActive();
+      const previous = localPositionRef.current;
+      localPositionRef.current = { ...pos, avatar };
+      const moved = previous && (previous.x !== pos.x || previous.y !== pos.y);
+      if (!offline) sendPosition({ ...pos, avatar });
+      if (moved && !parked) {
+        setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false);
+        markActive();
+        if (needsCallAnswer(mode)) setSelectedStatus('online');
+      }
     },
     onCallRangeChange: setPartnerInCallRange,
     onRoomChange: (room: Room | null) => {
@@ -321,6 +342,7 @@ export default function HomePage() {
       const scene = gameRef.current?.getScene();
       if (scene) {
         scene.setFurniture(furnitureRef.current);
+        setCanSleep(scene.canSleepHere());
       }
     },
     onFurnitureMove: (id: string, x: number, y: number, layer: number) => {
@@ -375,19 +397,49 @@ export default function HomePage() {
     gameRef.current?.getScene()?.walkAwayFromPartner();
   }
 
-  const statusInfo = partnerIsOnline
-    ? partnerStatus === 'away'
-      ? { label: 'Away', tone: 'is-away' as const }
-      : { label: 'Online', tone: 'is-online' as const }
-    : { label: 'Offline', tone: 'is-offline' as const };
+  function handleStatusSelection(status: PlayerStatus) {
+    const scene = gameRef.current?.getScene();
+    if (!scene || status === mode) return;
+    if (status === 'sleeping' && !scene.canSleepHere()) {
+      setCanSleep(false);
+      return;
+    }
+    if (status === 'offline') {
+      const position = scene.getMinimapSnapshot()?.you;
+      if (!position) return;
+      setOfflinePosition(position);
+    } else {
+      setOfflinePosition(null);
+      setSelectedStatus(status);
+    }
+
+    if (status === 'offline' || status === 'sleeping') {
+      if (callNear) endCall();
+      setChatOpen(false);
+      setEmojiOpen(false);
+      setCatalogOpen(false);
+      setEditMode(false);
+      setShowCustomizer(false);
+    }
+
+    scene.setPlayerStatus(status);
+    markActive();
+    setCallAnswer(null);
+    setSleepNoticeDismissed(false);
+  }
+
+  const displayPartnerStatus = partnerIsOnline ? partnerStatus : 'offline';
 
   const partnerName =
     partnerProfile?.display_name ??
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const showCallPanel =
-    near && !callDismissed;
+  const pendingCall = near && !callNear && !callDismissed && callAnswer !== 'declined';
+  const askToCall = pendingCall && needsCallAnswer(mode) && !callAnswer &&
+    partnerStatus !== 'sleeping' && partnerAnswer !== 'declined';
+  const sleepCaller = mode === 'sleeping' && pendingCall && !sleepNoticeDismissed &&
+    allowsProximityCall(partnerStatus, partnerAnswer) ? partnerName : undefined;
   const sidebarToggleLabel = sidebarCollapsed ? 'Expand home controls' : 'Collapse home controls';
   const roomWithLights = currentRoom?.lightingAreas?.length ? currentRoom : null;
   const roomLightOn = roomWithLights ? !darkRooms.has(roomWithLights.id) : false;
@@ -402,7 +454,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="hud-home">
+    <div className="hud-home" inert={parked}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
       <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
@@ -423,9 +475,9 @@ export default function HomePage() {
             <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
               <p className="hud-couple__name">{couple.couple_name}</p>
               <p className="hud-couple__you">{profile?.display_name}</p>
-              <p className={`hud-status ${statusInfo.tone}`}>
-                <span className="hud-status__dot" />
-                Partner {statusInfo.label.toLowerCase()}
+              <p className="hud-status" style={{ color: STATUS_ART[displayPartnerStatus].color }}>
+                <StatusIcon status={displayPartnerStatus} size={12} />
+                Partner {STATUS_ART[displayPartnerStatus].label.toLowerCase()}
               </p>
             </div>
           </header>
@@ -506,7 +558,10 @@ export default function HomePage() {
         )}
       </div>
 
-      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}>
+      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}
+        statusControl={<StatusPicker status={localStatus} canSleep={canSleep} disabled={!sceneReady}
+          onOpen={() => setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false)}
+          onSelect={handleStatusSelection} />}>
         <MediaControls
           supported={webrtcSupported}
           micEnabled={localStream ? micEnabled : micPreference}
@@ -520,7 +575,26 @@ export default function HomePage() {
         <MiniMap getScene={() => gameRef.current?.getScene() ?? null} clock={deviceTime} />
       )}
 
-      {showCallPanel && (
+      {!parked && pendingCall && (
+        <section className="call-panel status-call-notice" aria-label="Nearby call">
+          {askToCall ? (
+            <>
+              <p role="status">{partnerName} wants to call you.</p>
+              <div className="status-actions">
+                <button className="status-action status-action--primary" type="button"
+                  onClick={() => setCallAnswer('accepted')}>Yes</button>
+                <button className="status-action" type="button"
+                  onClick={() => setCallAnswer('declined')}>No</button>
+              </div>
+            </>
+          ) : (
+            <p role="status">{partnerAnswer === 'declined' ? `${partnerName} declined the call.`
+              : partnerStatus === 'sleeping' ? `${partnerName} is sleeping.` : `Waiting for ${partnerName}…`}</p>
+          )}
+        </section>
+      )}
+
+      {callNear && (
         <CallPanel
           callState={callState}
           supported={webrtcSupported}
@@ -561,6 +635,11 @@ export default function HomePage() {
           onSelect={handleFurnitureSelect}
           onClose={() => setCatalogOpen(false)}
         />
+      )}
+
+      {parked && (
+        <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady}
+          onReturn={() => handleStatusSelection('online')} onStay={() => setSleepNoticeDismissed(true)} />
       )}
 
       {/* Avatar customizer */}

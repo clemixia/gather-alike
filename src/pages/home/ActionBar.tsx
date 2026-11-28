@@ -7,11 +7,12 @@ interface Props {
   onWave: () => void;
   onOpenEmoji: () => void;
   children: ReactNode;
+  statusControl: ReactNode;
 }
 
-export default function ActionBar({ emojiOpen, onWave, onOpenEmoji, children }: Props) {
+export default function ActionBar({ emojiOpen, onWave, onOpenEmoji, children, statusControl }: Props) {
   return (
-    <div className="hud-bar hud-cluster" role="group" aria-label="Media and reactions">
+    <div className="hud-bar hud-cluster" role="group" aria-label="Media, reactions, and status">
       {children}
       <span className="hud-bar__separator" aria-hidden="true" />
       <button className="hud-btn" type="button" title="Wave" aria-label="Wave" onClick={onWave}>
@@ -27,6 +28,8 @@ export default function ActionBar({ emojiOpen, onWave, onOpenEmoji, children }: 
       >
         <Icon name="smile" size={18} />
       </button>
+      <span className="hud-bar__separator" aria-hidden="true" />
+      {statusControl}
     </div>
   );
 }

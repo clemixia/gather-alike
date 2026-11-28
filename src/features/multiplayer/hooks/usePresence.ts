@@ -1,121 +1,96 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
-
-export type PresenceStatus = 'online' | 'away' | 'offline';
+import { STATUS_ART, type CallAnswer, type PlayerStatus, type PresenceStatus } from '../../../game/world/playerStatus';
 
 const AWAY_TIMEOUT_MS = 60_000;
+
+interface PlayerPresence {
+  status: PresenceStatus;
+  answer: CallAnswer;
+}
+
+const OFFLINE: PlayerPresence = { status: 'offline', answer: null };
 
 export function usePresence(
   coupleId: string | null,
   userId: string | null,
-  partnerId: string | null
+  partnerId: string | null,
+  selectedStatus: PlayerStatus,
+  answer: CallAnswer,
 ) {
-  const [partnerStatus, setPartnerStatus] = useState<PresenceStatus>('offline');
-  const [localStatus, setLocalStatus] = useState<PresenceStatus>('online');
+  const [partner, setPartner] = useState<PlayerPresence>(OFFLINE);
+  const [away, setAway] = useState(false);
+  const localStatus: PresenceStatus = selectedStatus === 'online' && away ? 'away' : selectedStatus;
   const channelRef = useRef<RealtimeChannel | null>(null);
-  const lastActivityRef = useRef<number | null>(null);
+  const joinedRef = useRef(false);
+  const lastActivityRef = useRef(0);
+  const presenceRef = useRef<PlayerPresence>({ status: localStatus, answer });
 
   const markActive = useCallback(() => {
-    const now = Date.now();
-    lastActivityRef.current = now;
-    
-    // Only update if we were away
-    if (localStatus === 'away') {
-      console.log('[usePresence] marking active, was away');
-      setLocalStatus('online');
-    }
+    lastActivityRef.current = Date.now();
+    setAway(false);
+  }, []);
 
-    // Always track in channel to notify partner
-    if (channelRef.current && userId) {
-      channelRef.current.track({
-        user_id: userId,
-        status: 'online',
-        last_active: new Date(now).toISOString(),
-      });
-    }
-  }, [userId, localStatus]);
+  const publish = useCallback((channel: RealtimeChannel) => {
+    if (presenceRef.current.status === 'offline') void channel.untrack();
+    else void channel.track({ user_id: userId, ...presenceRef.current });
+  }, [userId]);
 
   useEffect(() => {
-    if (!coupleId || !userId || !supabase) return;
+    presenceRef.current = { status: localStatus, answer };
+    if (channelRef.current && joinedRef.current) publish(channelRef.current);
+  }, [localStatus, answer, publish]);
 
+  useEffect(() => {
+    if (!coupleId || !userId || !partnerId) return;
+
+    const partnerKey = partnerId;
     const channel = supabase.channel(`presence:${coupleId}`, {
-      config: {
-        presence: { key: userId },
-      },
+      config: { presence: { key: userId } },
     });
-
-    const updatePartnerStatus = () => {
-      const state = channel.presenceState<{ status?: PresenceStatus }>();
-      const otherKeys = Object.keys(state).filter((k) => k !== userId);
-
-      console.log('[usePresence] updatePartnerStatus, otherKeys:', otherKeys.length);
-
-      const partnerKey = partnerId && state[partnerId] ? partnerId : otherKeys[0];
-      if (!partnerKey) {
-        setPartnerStatus('offline');
-        return;
-      }
-
-      const partnerPresence = state[partnerKey]?.at(-1);
-      if (!partnerPresence) {
-        setPartnerStatus('offline');
-        return;
-      }
-
-      const { status } = partnerPresence;
-      console.log('[usePresence] partner status:', status);
-      setPartnerStatus(status ?? 'online');
-    };
-
-    channel.on('presence', { event: 'sync' }, updatePartnerStatus);
-    channel.on('presence', { event: 'join' }, updatePartnerStatus);
-    channel.on('presence', { event: 'leave' }, updatePartnerStatus);
-
-    channel.subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
-        channel.track({
-          user_id: userId,
-          status: 'online',
-          last_active: new Date().toISOString(),
-        });
-        updatePartnerStatus();
-      }
-    });
-
     channelRef.current = channel;
+    function sync() {
+      if (channelRef.current !== channel) return;
+      const state = channel.presenceState<Partial<PlayerPresence>>();
+      const presence = state[partnerKey]?.at(-1);
+      const status = presence?.status && Object.hasOwn(STATUS_ART, presence.status)
+        ? presence.status
+        : presence ? 'online' : 'offline';
+      const answer = presence?.answer === 'accepted' || presence?.answer === 'declined' ? presence.answer : null;
+      setPartner((previous) => previous.status === status && previous.answer === answer ? previous : { status, answer });
+    }
+    channel.on('presence', { event: 'sync' }, sync)
+      .on('presence', { event: 'join' }, sync)
+      .on('presence', { event: 'leave' }, sync)
+      .subscribe((status) => {
+        if (channelRef.current !== channel) return;
+        joinedRef.current = status === 'SUBSCRIBED';
+        if (joinedRef.current) {
+          publish(channel);
+          sync();
+        } else {
+          setPartner(OFFLINE);
+        }
+      });
 
     return () => {
-      if (channelRef.current === channel) {
-        void channel.untrack();
-      }
-      if (supabase) supabase.removeChannel(channel);
       channelRef.current = null;
+      joinedRef.current = false;
+      void channel.untrack();
+      void supabase.removeChannel(channel);
+      setPartner(OFFLINE);
     };
-  }, [coupleId, userId, partnerId]);
+  }, [coupleId, userId, partnerId, publish]);
 
-  // Away detection timer
   useEffect(() => {
-    lastActivityRef.current ??= Date.now();
-    const awayTimer = setInterval(() => {
-      const lastActivity = lastActivityRef.current;
-      if (lastActivity === null) return;
-      const elapsed = Date.now() - lastActivity;
-      if (elapsed > AWAY_TIMEOUT_MS && localStatus === 'online') {
-        console.log('[usePresence] going away after', elapsed, 'ms');
-        setLocalStatus('away');
-        if (channelRef.current && userId) {
-          channelRef.current.track({
-            user_id: userId,
-            status: 'away',
-            last_active: new Date(lastActivity).toISOString(),
-          });
-        }
-      }
+    if (selectedStatus !== 'online') return;
+    lastActivityRef.current = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - lastActivityRef.current > AWAY_TIMEOUT_MS) setAway(true);
     }, 5000);
+    return () => clearInterval(timer);
+  }, [selectedStatus]);
 
-    return () => clearInterval(awayTimer);
-  }, [userId, localStatus]);
-
-  return { partnerStatus, localStatus, markActive };
+  return { partnerStatus: partner.status, partnerAnswer: partner.answer, localStatus, markActive };
 }

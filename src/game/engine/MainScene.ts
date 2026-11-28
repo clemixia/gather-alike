@@ -35,9 +35,13 @@ import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
 import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
 import { LIGHT_GLOW_DEPTH, WorldLighting } from './WorldLighting';
+import type { PresenceStatus } from '../world/playerStatus';
+import { playerStatusTexture, preparePlayerStatusTextures } from './playerStatusArt';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
+  playerStatus?: PresenceStatus;
+  spawnPosition?: Position | null;
   layout?: HouseLayout;
   timeOfDay?: TimeOfDay;
   darkRooms?: ReadonlySet<string>;
@@ -52,6 +56,7 @@ export interface MainSceneConfig {
 interface RemotePlayer {
   avatar: AvatarRenderer;
   nameText: Phaser.GameObjects.Text;
+  statusIcon: Phaser.GameObjects.Image;
   targetX: number;
   targetY: number;
   currentAvatar: AvatarConfig;
@@ -69,9 +74,11 @@ interface FurnitureDrag {
 }
 
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
-const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
+const REST_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
 const FLOOR_MAT_DEPTH = -9;
 const PLAYER_NAME_OFFSET = AVATAR_HEIGHT + 6;
+const STATUS_ICON_SIZE = 11;
+const STATUS_ICON_GAP = 3;
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -90,6 +97,9 @@ export default class MainScene extends Phaser.Scene {
   // Player
   private localAvatar!: AvatarRenderer;
   private localNameText!: Phaser.GameObjects.Text;
+  private localStatusIcon!: Phaser.GameObjects.Image;
+  private playerStatus: PresenceStatus = 'online';
+  private spawnPosition: Position | null = null;
   private localPhysicsBody!: Phaser.GameObjects.Zone;
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
@@ -187,6 +197,8 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onReady = data.onReady;
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
+    this.playerStatus = data.playerStatus ?? 'online';
+    this.spawnPosition = data.spawnPosition ?? null;
     this.currentLayout = data.layout ?? getHouseLayout(null);
     this.timeOfDay = data.timeOfDay ?? getTimeOfDay(new Date());
     this.darkRooms = data.darkRooms ?? new Set();
@@ -209,6 +221,7 @@ export default class MainScene extends Phaser.Scene {
       this.darkRooms = darkRooms;
       this.worldLighting?.setRoomLights(darkRooms);
     }
+    if (config.playerStatus) this.setPlayerStatus(config.playerStatus);
     if (config.avatar) {
       this.localAvatarConfig = config.avatar;
       if (this.localAvatar) {
@@ -226,18 +239,23 @@ export default class MainScene extends Phaser.Scene {
   create() {
     this.resetSceneState();
     createCharacterAnimations(this);
+    preparePlayerStatusTextures(this);
     prepareFurnitureTextures(this);
 
     this.doorBodies = this.physics.add.staticGroup();
     this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
     this.buildWorld();
 
-    const spawnX = this.currentLayout?.spawn.x ?? 400;
-    const spawnY = this.currentLayout?.spawn.y ?? 300;
+    const spawn = this.spawnPosition ?? this.currentLayout?.spawn ?? { x: 400, y: 300 };
+    const walkable = this.currentLayout ? getWalkableBounds(this.currentLayout) : null;
+    const spawnX = walkable ? Phaser.Math.Clamp(spawn.x, walkable.x + 6, walkable.x + walkable.width - 6) : spawn.x;
+    const spawnY = walkable ? Phaser.Math.Clamp(spawn.y, walkable.y + 4, walkable.y + walkable.height - 4) : spawn.y;
 
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
     this.localNameText = this.addPlayerName(spawnX, spawnY, this.localAvatarConfig.name);
+    this.localStatusIcon = this.addPlayerStatusIcon(this.playerStatus);
+    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, spawnX, spawnY);
 
     // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
     // Object has displayWidth (Shapes don't), which reads as an invisible wall.
@@ -624,6 +642,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private nudgeZoom(factor: number) {
+    if (this.isPlayerPaused()) return;
     const cam = this.cameras.main;
     cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX));
   }
@@ -702,6 +721,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private isMovementBlocked() {
+    if (this.isPlayerPaused()) return true;
     if (typeof document === 'undefined') return false;
 
     const activeElement = document.activeElement;
@@ -829,7 +849,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Sync avatar position with physics body
     this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
-    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - PLAYER_NAME_OFFSET);
+    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localPhysicsBody.x, this.localPhysicsBody.y);
 
     // Throttled broadcast
     const now = _time;
@@ -856,7 +876,7 @@ export default class MainScene extends Phaser.Scene {
       const newX = rp.avatar.getContainer().x + (rp.targetX - rp.avatar.getContainer().x) * lerpFactor;
       const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
       rp.avatar.setPosition(newX, newY);
-      rp.nameText?.setPosition(newX, newY - PLAYER_NAME_OFFSET);
+      this.positionPlayerLabel(rp.nameText, rp.statusIcon, newX, newY);
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
@@ -930,16 +950,58 @@ export default class MainScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(LIGHT_GLOW_DEPTH + 1);
   }
 
+  private addPlayerStatusIcon(status: PresenceStatus) {
+    return this.add.image(0, 0, playerStatusTexture(status))
+      .setDisplaySize(STATUS_ICON_SIZE, STATUS_ICON_SIZE).setDepth(LIGHT_GLOW_DEPTH + 1);
+  }
+
+  private positionPlayerLabel(name: Phaser.GameObjects.Text, icon: Phaser.GameObjects.Image, x: number, y: number) {
+    const labelY = y - PLAYER_NAME_OFFSET;
+    name.setPosition(x - (STATUS_ICON_GAP + STATUS_ICON_SIZE) / 2, labelY);
+    icon.setPosition(x + (name.width + STATUS_ICON_GAP) / 2, labelY);
+  }
+
+  private isPlayerPaused() {
+    return this.playerStatus === 'offline' || this.playerStatus === 'sleeping';
+  }
+
+  public setPlayerStatus(status: PresenceStatus) {
+    if (this.playerStatus === status) return;
+    const wasPaused = this.isPlayerPaused();
+    this.playerStatus = status;
+    this.localStatusIcon.setTexture(playerStatusTexture(status));
+    if (wasPaused === this.isPlayerPaused()) return;
+
+    const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    body.stop();
+    this.walkAway = null;
+    this.endPan();
+    this.input.keyboard?.resetKeys();
+  }
+
+  public canSleepHere() {
+    const { x, y } = this.localPhysicsBody;
+    for (const sprite of this.furnitureSprites.values()) {
+      if (!REST_FURNITURE.has(sprite.getData('type'))) continue;
+      if (Math.abs(x - sprite.x) <= sprite.getData('width') / 2 &&
+        Math.abs(y - sprite.y) <= sprite.getData('height') / 2) return true;
+    }
+    return false;
+  }
+
   // ─── Remote Players ───
-  public setRemotePlayer(userId: string, pos: PlayerPosition) {
+  public setRemotePlayer(userId: string, pos: PlayerPosition, status: PresenceStatus = 'online') {
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
       avatar.setDepth(6);
       const nameText = this.addPlayerName(pos.x, pos.y, pos.avatar?.name ?? '💕');
+      const statusIcon = this.addPlayerStatusIcon(status);
+      this.positionPlayerLabel(nameText, statusIcon, pos.x, pos.y);
       rp = {
         avatar,
         nameText,
+        statusIcon,
         targetX: pos.x,
         targetY: pos.y,
         currentAvatar: pos.avatar ?? DEFAULT_AVATAR,
@@ -947,6 +1009,8 @@ export default class MainScene extends Phaser.Scene {
       };
       this.remotePlayers.set(userId, rp);
     } else {
+      const texture = playerStatusTexture(status);
+      if (rp.statusIcon.texture.key !== texture) rp.statusIcon.setTexture(texture);
       rp.targetX = pos.x;
       rp.targetY = pos.y;
       if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];
@@ -963,6 +1027,7 @@ export default class MainScene extends Phaser.Scene {
     if (rp) {
       rp.avatar.destroy();
       rp.nameText.destroy();
+      rp.statusIcon.destroy();
       this.remotePlayers.delete(userId);
     }
     if (this.remotePlayers.size === 0 && this.speakingIndicator) {
@@ -975,6 +1040,7 @@ export default class MainScene extends Phaser.Scene {
     this.remotePlayers.forEach((rp) => {
       rp.avatar.destroy();
       rp.nameText.destroy();
+      rp.statusIcon.destroy();
     });
     this.remotePlayers.clear();
     if (this.speakingIndicator) {
@@ -1301,7 +1367,7 @@ export default class MainScene extends Phaser.Scene {
     container.setData('height', h);
     container.setData('footprint', footprint ?? null);
     container.setData('floorMat', !!type?.mat);
-    container.setData('walkThrough', !!type?.mat || !!type?.tabletop || WALK_THROUGH_FURNITURE.has(item.type));
+    container.setData('walkThrough', !!type?.mat || !!type?.tabletop || REST_FURNITURE.has(item.type));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
     container.removeAll(true);
@@ -1437,7 +1503,7 @@ export default class MainScene extends Phaser.Scene {
     // Draw an avatar on its seat or bed while keeping the furniture in floor order.
     for (const sprite of this.furnitureSprites.values()) {
       if (y < sprite.y || y > this.furnitureFloorDepth(sprite) || sprite.depth <= depth) continue;
-      if (!WALK_THROUGH_FURNITURE.has(sprite.getData('type') as string)) continue;
+      if (!REST_FURNITURE.has(sprite.getData('type') as string)) continue;
       const w = sprite.getData('width') as number;
       if (Math.abs(x - sprite.x) <= w / 2) depth = sprite.depth;
     }

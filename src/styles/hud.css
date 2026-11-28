@@ -224,33 +224,6 @@
   font-weight: 700;
 }
 
-.hud-status__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.hud-status.is-online {
-  color: #9be7c0;
-}
-
-.hud-status.is-online .hud-status__dot {
-  background: var(--success);
-}
-
-.hud-status.is-away {
-  color: #f3d38a;
-}
-
-.hud-status.is-away .hud-status__dot {
-  background: #d4a017;
-}
-
-.hud-status.is-offline {
-  color: rgba(255, 255, 255, 0.55);
-}
-
 .hud-room-stack {
   position: fixed;
   bottom: var(--hud-room-bottom);
@@ -510,6 +483,119 @@
   height: 20px;
   margin: 0 3px;
   background: rgba(255, 213, 225, 0.28);
+}
+
+.status-picker {
+  position: relative;
+}
+
+.status-picker__options {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 166px;
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  background: #251e25;
+}
+
+.status-picker__option,
+.status-action {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff5f7;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.status-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  background: transparent;
+  text-align: left;
+}
+
+.status-picker__option:enabled:hover,
+.status-picker__option[aria-pressed='true'],
+.status-action:enabled:hover {
+  background: rgba(255, 213, 225, 0.18);
+}
+
+.status-picker__option:disabled,
+.status-action:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.status-picker__option:focus-visible,
+.status-action:focus-visible {
+  outline: 2px solid #ffc0d0;
+  outline-offset: -2px;
+}
+
+.status-standby {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  padding: 16px 16px max(28px, env(safe-area-inset-bottom, 0px));
+  background: rgba(12, 8, 16, 0.8);
+  outline: none;
+}
+
+.status-standby__controls {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(100%, 300px);
+  padding: 20px;
+  text-align: center;
+}
+
+.status-standby__caller {
+  color: #f6dce5;
+  font-size: 0.9rem;
+}
+
+.status-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.status-action {
+  min-width: 58px;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.status-action--primary {
+  background: #a44862;
+}
+
+.status-action--primary:enabled:hover {
+  background: #bc526e;
+}
+
+.status-call-notice {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.status-call-notice .status-action {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 4px;
 }
 
 .floating-panel {
