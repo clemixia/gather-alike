@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { getFenceSegments, type HouseLayout, type WallRect } from './layouts';
+import { buildVegetation } from './vegetation';
 
 const YARD_ART = [
   'fence', 'fence-side', 'fence-post', 'slide', 'swings', 'sandbox',
@@ -82,6 +83,10 @@ export function buildYardFeatures(scene: Phaser.Scene, layout: HouseLayout) {
   placeProp('vegetable-bed', garden.x + 119, garden.y + 80, { w: 60, h: 70 });
   placeProp('flower-bed', garden.x + 192, garden.y + 80, { w: 60, h: 70 });
   placeProp('watering-can', garden.x + 14, garden.y + 90);
+
+  const vegetation = buildVegetation(scene, layout, shadows);
+  visuals.push(...vegetation.visuals);
+  obstacles.push(...vegetation.obstacles);
 
   return { visuals, obstacles };
 
