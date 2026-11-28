@@ -4,6 +4,7 @@ import type { Position } from '../world/callRange';
 
 const CONTACT_EPSILON = 0.5;
 const TRAVEL_MS = 200;
+const APPROACH_LEAD_MS = TRAVEL_MS / 2;
 const ROOM_DOOR_OUTLINE_WIDTH = 2;
 const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
@@ -47,23 +48,30 @@ export class RoomDoor {
 
   update(
     delta: number,
-    avatars: readonly Position[],
-    feet: Pick<Phaser.Physics.Arcade.Body, 'halfWidth' | 'halfHeight'>
+    feet: Pick<Phaser.Physics.Arcade.Body, 'center' | 'velocity' | 'halfWidth' | 'halfHeight'>,
+    remoteOccupants: readonly Position[]
   ) {
     const { x, y, axis, span } = this.doorway;
     const horizontal = axis === 'x';
     const openingLimit = span / 2 - (horizontal ? feet.halfWidth : feet.halfHeight);
-    // A closed collider stops the avatar's feet at the threshold's edge.
     const contactLimit = horizontal
       ? this.body.halfHeight + feet.halfHeight
       : this.body.halfWidth + feet.halfWidth;
-    const occupied = avatars.some((avatar) => {
-      const dx = Math.abs(avatar.x - x);
-      const dy = Math.abs(avatar.y - y);
+    const lookAheadSeconds = Math.max(delta, APPROACH_LEAD_MS) / 1000;
+    const reachesOpening = (avatar: Position, approachSpeed = 0) => {
+      const dx = avatar.x - x;
+      const dy = avatar.y - y;
       const along = horizontal ? dx : dy;
       const across = horizontal ? dy : dx;
-      return along <= openingLimit && across <= contactLimit + CONTACT_EPSILON;
-    });
+      // Only motion facing the opening advances the trigger. Parallel motion
+      // and nearby stationary avatars still use the threshold itself.
+      const towardDoor = Math.max(0, -Math.sign(across) * approachSpeed);
+      return Math.abs(along) <= openingLimit &&
+        Math.abs(across) <= contactLimit + CONTACT_EPSILON + towardDoor * lookAheadSeconds;
+    };
+    const approachSpeed = horizontal ? feet.velocity.y : feet.velocity.x;
+    const occupied = reachesOpening(feet.center, approachSpeed) ||
+      remoteOccupants.some((avatar) => reachesOpening(avatar));
 
     const step = delta / TRAVEL_MS;
     const next = occupied
