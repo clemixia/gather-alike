@@ -4,8 +4,7 @@ import type { Position } from '../world/callRange';
 
 const CONTACT_EPSILON = 0.5;
 const TRAVEL_MS = 200;
-const ROOM_DOOR_HINGE_INSET = 3;
-const ROOM_DOOR_POST_INSET = 5;
+const ROOM_DOOR_OUTLINE_WIDTH = 2;
 const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
 const OUTLINE = 0x59402f;
@@ -172,26 +171,22 @@ export class RoomDoor {
 
   private drawRoomLeaves(half: number, eased: number) {
     const angle = eased * Math.PI / 2;
-    const hingeOffset = half - ROOM_DOOR_HINGE_INSET;
-    const along = Math.round(Math.cos(angle) * hingeOffset);
+    const along = Math.round(Math.cos(angle) * half);
     const reach = Math.round(Math.sin(angle) * half * 1.2);
     const roomSide = this.doorway.swing === 'left' ? -1 : 1;
     // Reveal each face within its half of the opening as its tip clears the center.
-    const height = Math.min(Math.round(half * 0.7), hingeOffset - along - ROOM_DOOR_CENTER_CLEARANCE);
+    const height = Math.min(Math.round(half * 0.7), half - along - ROOM_DOOR_CENTER_CLEARANCE);
 
     this.leaves.forEach((leaf, index) => {
       const side = index === 0 ? -1 : 1;
-      const hingeY = side * hingeOffset;
+      const hingeY = side * half;
       const tip = { x: roomSide * reach, y: hingeY - side * along };
       leaf.clear().setDepth(this.doorway.y + Math.min(hingeY, tip.y) - 0.1);
 
       let handleOffset = 0;
       if (height >= 3) {
-        const faceStart = {
-          x: roomSide * ROOM_DOOR_POST_INSET,
-          y: hingeY - side * Math.round(along * ROOM_DOOR_POST_INSET / reach),
-        };
-        leaf.lineStyle(6, OUTLINE).lineBetween(0, hingeY, faceStart.x, faceStart.y);
+        // Align the outer edge of the outline with the wall centerline.
+        const faceStart = { x: roomSide * ROOM_DOOR_OUTLINE_WIDTH / 2, y: hingeY };
         this.drawRoomFace(leaf, faceStart, tip, height, side);
         handleOffset = -side * height / 2;
       } else {
@@ -216,8 +211,9 @@ export class RoomDoor {
     const bottomStart = topStart + height;
     const bottomEnd = topEnd + height;
 
-    leaf.lineStyle(3, OUTLINE, 0.18).lineBetween(start.x, bottomStart + 2, tip.x, bottomEnd + 2);
-    leaf.fillStyle(WOOD).lineStyle(2, OUTLINE).beginPath();
+    const shadowStartX = start.x + Math.sign(tip.x);
+    leaf.lineStyle(3, OUTLINE, 0.18).lineBetween(shadowStartX, bottomStart + 2, tip.x, bottomEnd + 2);
+    leaf.fillStyle(WOOD).lineStyle(ROOM_DOOR_OUTLINE_WIDTH, OUTLINE).beginPath();
     leaf.moveTo(start.x, topStart);
     leaf.lineTo(tip.x, topEnd);
     leaf.lineTo(tip.x, bottomEnd);
