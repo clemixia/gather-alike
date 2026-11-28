@@ -1,4 +1,5 @@
 import type { WallRect } from '../world/layouts';
+import { getExpansionFrame } from '../assets/furnitureExpansion';
 
 export const FURNITURE_DIRECTIONS = ['south', 'west', 'north', 'east'] as const;
 export type FurnitureDirection = typeof FURNITURE_DIRECTIONS[number];
@@ -10,7 +11,10 @@ export interface FurnitureType {
   width: number;
   height: number;
   color: number;
-  category: 'seating' | 'sleeping' | 'storage' | 'kitchen' | 'decor' | 'lighting';
+  category: 'seating' | 'sleeping' | 'storage' | 'kitchen' | 'gaming' | 'mats' | 'decor' | 'lighting';
+  expansionArt?: true;
+  mat?: { shape: FurnitureMatShape; size: FurnitureMatSize };
+  tabletop?: true;
   footprints?: Record<FurnitureDirection, readonly WallRect[]>;
 }
 
@@ -25,6 +29,55 @@ export interface FurnitureInstance {
   created_at?: string;
   updated_at?: string;
 }
+
+export const FURNITURE_MAT_SHAPES = [
+  { id: 'oval', label: 'Oval' },
+  { id: 'rectangle', label: 'Rectangle' },
+] as const;
+
+export const FURNITURE_MAT_SIZES = [
+  { id: 'small', label: 'Small' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'large', label: 'Large' },
+] as const;
+
+export type FurnitureMatShape = typeof FURNITURE_MAT_SHAPES[number]['id'];
+export type FurnitureMatSize = typeof FURNITURE_MAT_SIZES[number]['id'];
+
+const MAT_STYLES = [
+  { id: 'rose-bloom', name: 'Rose Bloom', color: 0xb97687 },
+  { id: 'sage-check', name: 'Sage Check', color: 0x829674 },
+  { id: 'cobalt-wave', name: 'Cobalt Wave', color: 0x5e7ca4 },
+  { id: 'honey-sunburst', name: 'Honey Sunburst', color: 0xbb8d52 },
+  { id: 'slate-stripe', name: 'Slate Stripe', color: 0x626477 },
+  { id: 'lilac-stars', name: 'Lilac Stars', color: 0x8d76a3 },
+  { id: 'clay-diamond', name: 'Clay Diamond', color: 0xb87560 },
+  { id: 'aqua-ripple', name: 'Aqua Ripple', color: 0x679599 },
+  { id: 'cream-weave', name: 'Cream Weave', color: 0xcbb38e },
+  { id: 'forest-leaves', name: 'Forest Leaves', color: 0x627f66 },
+];
+
+function expansionItem(item: Pick<FurnitureType, 'id' | 'name' | 'emoji' | 'color' | 'category' | 'tabletop' | 'mat'>): FurnitureType {
+  const frame = getExpansionFrame(item.id);
+  return { ...item, expansionArt: true, width: frame?.w ?? 32, height: frame?.h ?? 32 };
+}
+
+const FLOOR_MATS = FURNITURE_MAT_SHAPES.flatMap(({ id: shape }) =>
+  FURNITURE_MAT_SIZES.flatMap(({ id: size }) => MAT_STYLES.map((style) => expansionItem({
+    ...style, id: `mat-${shape}-${size}-${style.id}`, emoji: '🟫', category: 'mats', mat: { shape, size },
+  })))
+);
+
+const GAMING_FURNITURE = [
+  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming' }),
+  expansionItem({ id: 'gaming-table', name: 'Gaming Table', emoji: '🪵', color: 0xc8946e, category: 'gaming' }),
+  ...['Solo Monitor', 'Dual Monitors', 'Triple Monitors', 'Quad Monitors'].map((name, index) => expansionItem({
+    id: `monitor-${index + 1}`, name, emoji: '🖥️', color: 0x626071, category: 'gaming', tabletop: true,
+  })),
+  expansionItem({ id: 'gaming-pc-white', name: 'White Gaming PC', emoji: '🖥️', color: 0xeee4da, category: 'gaming', tabletop: true }),
+  expansionItem({ id: 'gaming-pc-black', name: 'Black Gaming PC', emoji: '🖥️', color: 0x373746, category: 'gaming', tabletop: true }),
+  expansionItem({ id: 'gaming-keyboard', name: 'Gaming Keyboard', emoji: '⌨️', color: 0xaaa0ba, category: 'gaming', tabletop: true }),
+];
 
 export const FURNITURE_CATALOG: FurnitureType[] = [
   // Sleeping
@@ -56,6 +109,12 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
       east: [{ x: -18, y: 15, w: 21, h: 50 }, { x: 9.5, y: 32.9, w: 34, h: 14 }],
     },
   },
+  ...GAMING_FURNITURE,
+  ...FLOOR_MATS,
+  expansionItem({ id: 'daisy-pot', name: 'Daisy Pot', emoji: '🌼', color: 0xb8bf9c, category: 'decor' }),
+  expansionItem({ id: 'tulip-pot', name: 'Tulip Pot', emoji: '🌷', color: 0xdeaa89, category: 'decor' }),
+  expansionItem({ id: 'television', name: 'TV', emoji: '📺', color: 0x626071, category: 'decor', tabletop: true }),
+  expansionItem({ id: 'tv-table', name: 'TV Table', emoji: '🪵', color: 0xa87557, category: 'decor' }),
 ];
 
 export function getFurnitureType(id: string): FurnitureType | undefined {

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
+import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_KEY } from './furnitureExpansion';
 
 export { FURNITURE_DIRECTIONS };
 
@@ -164,7 +165,8 @@ interface FurnitureContact {
   w: number;
 }
 
-const furnitureContacts = new WeakMap<Phaser.Textures.Texture, readonly FurnitureContact[]>();
+const furnitureContacts = new WeakMap<Phaser.Textures.Texture | Phaser.Textures.Frame, readonly FurnitureContact[]>();
+const preparedFurnitureAtlases = new WeakSet<Phaser.Textures.Texture>();
 
 function measureFurnitureContacts(data: Uint8ClampedArray, sourceWidth: number, box: Box): FurnitureContact[] {
   // Alpha at the foot of each column separates legs from the open space below a seat or tabletop.
@@ -195,8 +197,8 @@ function measureFurnitureContacts(data: Uint8ClampedArray, sourceWidth: number, 
   return contacts;
 }
 
-export function getFurnitureContacts(texture: Phaser.Textures.Texture) {
-  return furnitureContacts.get(texture);
+export function getFurnitureContacts(texture: Phaser.Textures.Texture, frame?: string) {
+  return furnitureContacts.get(frame ? texture.get(frame) : texture);
 }
 
 function prepareFurnitureTexture(scene: Phaser.Scene, key: string) {
@@ -217,7 +219,9 @@ function prepareFurnitureTexture(scene: Phaser.Scene, key: string) {
 }
 
 export function preloadFurnitureAssets(scene: Phaser.Scene): void {
+  scene.load.atlas(FURNITURE_EXPANSION_KEY, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_ATLAS);
   for (const item of FURNITURE_CATALOG) {
+    if (item.expansionArt) continue;
     for (const dir of FURNITURE_DIRECTIONS) {
       scene.load.image(`furniture-${item.id}-${dir}`, `/assets/furniture/${item.id}/${dir}.png`);
     }
@@ -226,8 +230,26 @@ export function preloadFurnitureAssets(scene: Phaser.Scene): void {
 
 export function prepareFurnitureTextures(scene: Phaser.Scene): void {
   for (const item of FURNITURE_CATALOG) {
+    if (item.expansionArt) continue;
     for (const dir of FURNITURE_DIRECTIONS) {
       prepareFurnitureTexture(scene, `furniture-${item.id}-${dir}`);
     }
   }
+
+  if (!scene.textures.exists(FURNITURE_EXPANSION_KEY)) return;
+  const atlas = scene.textures.get(FURNITURE_EXPANSION_KEY);
+  if (preparedFurnitureAtlases.has(atlas)) return;
+  const pixels = readPixels(atlas);
+  if (!pixels) return;
+  for (const item of FURNITURE_CATALOG) {
+    if (!item.expansionArt || item.mat) continue;
+    for (const dir of FURNITURE_DIRECTIONS) {
+      const key = `furniture-${item.id}-${dir}`;
+      if (!atlas.has(key)) continue;
+      const frame = atlas.get(key);
+      const { cutX: x, cutY: y, cutWidth: w, cutHeight: h } = frame;
+      furnitureContacts.set(frame, measureFurnitureContacts(pixels.data, pixels.w, { x, y, w, h }));
+    }
+  }
+  preparedFurnitureAtlases.add(atlas);
 }

@@ -1,4 +1,9 @@
-import { FURNITURE_CATALOG, type FurnitureType } from '../../../game/entities/furniture';
+import { useState } from 'react';
+import {
+  FURNITURE_CATALOG, FURNITURE_MAT_SHAPES, FURNITURE_MAT_SIZES,
+  type FurnitureMatShape, type FurnitureMatSize, type FurnitureType,
+} from '../../../game/entities/furniture';
+import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, getExpansionFrame } from '../../../game/assets/furnitureExpansion';
 import Icon, { type IconName } from '../../../ui/Icon';
 
 interface Props {
@@ -11,6 +16,8 @@ const CATEGORIES: { id: FurnitureType['category']; name: string; icon: IconName 
   { id: 'sleeping', name: 'Sleeping', icon: 'bed' },
   { id: 'storage', name: 'Storage', icon: 'box' },
   { id: 'kitchen', name: 'Kitchen', icon: 'table' },
+  { id: 'gaming', name: 'Gaming', icon: 'computer' },
+  { id: 'mats', name: 'Floor mats', icon: 'home' },
   { id: 'decor', name: 'Decor', icon: 'sparkles' },
   { id: 'lighting', name: 'Lighting', icon: 'lamp' },
 ];
@@ -26,7 +33,31 @@ const ITEM_ICONS: Record<string, IconName> = {
   computer: 'computer',
 };
 
+function ExpansionPreview({ id }: { id: string }) {
+  const frame = getExpansionFrame(id);
+  if (!frame) return null;
+  const { w, h } = FURNITURE_EXPANSION_ATLAS.meta.size;
+  const scale = Math.min(36 / frame.w, 36 / frame.h, 2);
+  return (
+    <span
+      aria-hidden="true"
+      className="pixelated"
+      style={{
+        width: frame.w * scale,
+        height: frame.h * scale,
+        backgroundImage: `url(${FURNITURE_EXPANSION_IMAGE})`,
+        backgroundSize: `${w * scale}px ${h * scale}px`,
+        backgroundPosition: `${-frame.x * scale}px ${-frame.y * scale}px`,
+        backgroundRepeat: 'no-repeat',
+      }}
+    />
+  );
+}
+
 export default function FurnitureCatalog({ onSelect, onClose }: Props) {
+  const [matShape, setMatShape] = useState<FurnitureMatShape>('oval');
+  const [matSize, setMatSize] = useState<FurnitureMatSize>('medium');
+
   return (
     <div
       className="game-ui-modal"
@@ -73,7 +104,8 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
         </p>
 
         {CATEGORIES.map((cat) => {
-          const items = FURNITURE_CATALOG.filter((f) => f.category === cat.id);
+          const items = FURNITURE_CATALOG.filter((f) => f.category === cat.id &&
+            (!f.mat || (f.mat.shape === matShape && f.mat.size === matSize)));
           if (items.length === 0) return null;
 
           return (
@@ -82,6 +114,22 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                 <Icon name={cat.icon} size={15} />
                 {cat.name}
               </div>
+              {cat.id === 'mats' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '6px 0 10px' }}>
+                  <label>
+                    Shape{' '}
+                    <select value={matShape} onChange={(event) => setMatShape(event.target.value as FurnitureMatShape)}>
+                      {FURNITURE_MAT_SHAPES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Size{' '}
+                    <select value={matSize} onChange={(event) => setMatSize(event.target.value as FurnitureMatSize)}>
+                      {FURNITURE_MAT_SIZES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
               <div
                 style={{
                   display: 'grid',
@@ -119,7 +167,9 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                     }}
                   >
                     <span className="catalog-tile__mark">
-                      {item.category === 'kitchen' ? (
+                      {item.expansionArt ? (
+                        <ExpansionPreview id={item.id} />
+                      ) : item.category === 'kitchen' ? (
                         <img
                           className="pixelated"
                           src={`/assets/furniture/${item.id}/south.png`}

@@ -29,6 +29,7 @@ import {
   prepareFurnitureTextures,
   getFurnitureContacts,
 } from '../assets/assets';
+import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
@@ -64,7 +65,8 @@ interface FurnitureDrag {
 }
 
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
-const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'sofa', 'bed', 'sharebed']);
+const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
+const FLOOR_MAT_DEPTH = -9;
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -1147,21 +1149,23 @@ export default class MainScene extends Phaser.Scene {
     const type = getFurnitureType(typeId);
     const direction = this.getFurnitureDirection(rotation);
     const dirKey = `furniture-${typeId}-${direction}`;
-    const hasArt = !!type && this.textures.exists(dirKey);
+    const textureKey = type?.expansionArt ? FURNITURE_EXPANSION_KEY : dirKey;
+    const frameName = type?.expansionArt ? dirKey : undefined;
     const scale = FURNITURE_SCALE_OVERRIDES[typeId] ?? 1;
-    const texture = hasArt ? this.textures.get(dirKey) : null;
-    const source = texture?.source[0];
+    const texture = type && this.textures.exists(textureKey) ? this.textures.get(textureKey) : undefined;
+    const frame = texture && (!frameName || texture.has(frameName)) ? texture.get(frameName) : undefined;
     const sideways = direction === 'east' || direction === 'west';
     const baseWidth = type?.width ?? 32;
     const baseHeight = type?.height ?? 32;
-    const w = (source?.width ?? (sideways ? baseHeight : baseWidth)) * scale;
-    const h = (source?.height ?? (sideways ? baseWidth : baseHeight)) * scale;
+    const w = (frame?.width ?? (sideways ? baseHeight : baseWidth)) * scale;
+    const h = (frame?.height ?? (sideways ? baseWidth : baseHeight)) * scale;
     return {
       w: Math.round(w),
       h: Math.round(h),
       type,
-      textureKey: hasArt ? dirKey : null,
-      footprint: hasArt ? type.footprints?.[direction] : undefined,
+      texture: frame ? texture : undefined,
+      frameName,
+      footprint: frame ? type?.footprints?.[direction] : undefined,
       scale,
     };
   }
@@ -1223,24 +1227,26 @@ export default class MainScene extends Phaser.Scene {
     return sprite.y + (sprite.getData('floorOffsetY') as number);
   }
 
-  private compareFurnitureLayers(a: Phaser.GameObjects.Container, b: Phaser.GameObjects.Container): number {
+  private compareFurnitureLayers(
+    a: Phaser.GameObjects.Container,
+    b: Phaser.GameObjects.Container,
+    selected?: Phaser.GameObjects.Container,
+  ): number {
+    const surface = Number(!!b.getData('floorMat')) - Number(!!a.getData('floorMat'));
+    const selection = Number(a === selected) - Number(b === selected);
     const layer = (a.getData('layer') as number) - (b.getData('layer') as number);
-    return layer || this.furnitureFloorDepth(a) - this.furnitureFloorDepth(b) ||
+    return surface || selection || layer || this.furnitureFloorDepth(a) - this.furnitureFloorDepth(b) ||
       (a.getData('furnitureId') as string).localeCompare(b.getData('furnitureId') as string);
   }
 
   private updateFurnitureDepths() {
     const pieces = [...this.furnitureSprites.values()];
-    pieces.sort((a, b) => this.compareFurnitureLayers(a, b));
-    const selected = this.selectedFurnitureId && this.furnitureSprites.get(this.selectedFurnitureId);
-    if (selected) {
-      pieces.splice(pieces.indexOf(selected), 1);
-      pieces.push(selected);
-    }
+    const selected = this.selectedFurnitureId ? this.furnitureSprites.get(this.selectedFurnitureId) : undefined;
+    pieces.sort((a, b) => this.compareFurnitureLayers(a, b, selected));
 
     // Apply saved stacking where pieces overlap, using floor depth everywhere else.
     for (const [index, piece] of pieces.entries()) {
-      let depth = this.furnitureFloorDepth(piece);
+      let depth = piece.getData('floorMat') ? FLOOR_MAT_DEPTH : this.furnitureFloorDepth(piece);
       const halfWidth = (piece.getData('width') as number) / 2;
       const halfHeight = (piece.getData('height') as number) / 2;
       for (let i = 0; i < index; i++) {
@@ -1255,12 +1261,14 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, textureKey, footprint, scale } = this.getFurnitureVisual(item.type, item.rotation);
+    const { w, h, type, texture, frameName, footprint, scale } = this.getFurnitureVisual(item.type, item.rotation);
 
     container.setData('type', item.type);
     container.setData('width', w);
     container.setData('height', h);
     container.setData('footprint', footprint ?? null);
+    container.setData('floorMat', !!type?.mat);
+    container.setData('walkThrough', !!type?.mat || !!type?.tabletop || WALK_THROUGH_FURNITURE.has(item.type));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
     container.removeAll(true);
@@ -1269,7 +1277,7 @@ export default class MainScene extends Phaser.Scene {
       x: x * scale, y: (y + h / 2) * scale, w: w * scale,
     })) ?? [];
     if (!shadowBases.length) {
-      const contacts = textureKey ? getFurnitureContacts(this.textures.get(textureKey)) : undefined;
+      const contacts = texture ? getFurnitureContacts(texture, frameName) : undefined;
       if (contacts?.length) {
         const left = Math.min(...contacts.map(({ x, w }) => x - w / 2));
         const right = Math.max(...contacts.map(({ x, w }) => x + w / 2));
@@ -1284,17 +1292,21 @@ export default class MainScene extends Phaser.Scene {
     }
     // Furniture layers follow the frontmost contact with the floor.
     container.setData('floorOffsetY', Math.max(...shadowBases.map(({ y }) => y)));
-    const shadow = this.add.graphics().setName('furniture-contact-shadow');
-    for (const { x, y, w } of shadowBases) {
-      const height = Phaser.Math.Clamp(w * 0.16 + 5, 8, 16);
-      shadow.fillStyle(0x36271e, 0.18).fillEllipse(x, y - 1, w + 6, height);
-      shadow.fillStyle(0x36271e, 0.45).fillEllipse(x, y - 1, w + 2, height - 2);
+    if (!type?.mat) {
+      const shadow = this.add.graphics().setName('furniture-contact-shadow');
+      for (const { x, y, w } of shadowBases) {
+        const height = Phaser.Math.Clamp(w * 0.16 + 5, 8, 16);
+        shadow.fillStyle(0x36271e, 0.18).fillEllipse(x, y - 1, w + 6, height);
+        shadow.fillStyle(0x36271e, 0.45).fillEllipse(x, y - 1, w + 2, height - 2);
+      }
+      container.add(shadow);
     }
-    container.add(shadow);
 
-    if (textureKey) {
-      this.textures.get(textureKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const sprite = this.add.sprite(0, 0, textureKey);
+    if (texture) {
+      if (texture.source[0].scaleMode !== Phaser.Textures.FilterMode.NEAREST) {
+        texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+      const sprite = this.add.sprite(0, 0, texture.key, frameName).setName('furniture-art');
       sprite.setOrigin(0.5);
       sprite.setScale(scale); // EXACT PNG size
       container.add(sprite);
@@ -1302,11 +1314,11 @@ export default class MainScene extends Phaser.Scene {
     } else if (type) {
       const emoji = this.add
         .text(0, 0, type.emoji, { fontSize: `${Math.min(w, h)}px`, align: 'center' })
-        .setOrigin(0.5);
+        .setOrigin(0.5).setName('furniture-art');
       container.add(emoji);
       container.setRotation((item.rotation * Math.PI) / 180);
     } else {
-      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5));
+      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5).setName('furniture-art'));
     }
     if (this.selectedFurnitureId === item.id) this.addFurnitureSelectionOutline(container);
   }
@@ -1349,11 +1361,11 @@ export default class MainScene extends Phaser.Scene {
     for (const sprite of this.furnitureSprites.values()) {
       const dx = x - sprite.x;
       const dy = y - sprite.y;
-      const image = sprite.list[1];
+      const image = sprite.getByName('furniture-art');
       if (image instanceof Phaser.GameObjects.Sprite) {
         const pixelX = Math.floor(dx / image.scaleX + image.displayOriginX);
         const pixelY = Math.floor(dy / image.scaleY + image.displayOriginY);
-        const alpha = this.textures.getPixelAlpha(pixelX, pixelY, image.texture.key);
+        const alpha = this.textures.getPixelAlpha(pixelX, pixelY, image.texture.key, image.frame.name);
         if ((alpha ?? 0) <= 10) continue;
       } else {
         const w = sprite.getData('width') as number;
@@ -1419,7 +1431,7 @@ export default class MainScene extends Phaser.Scene {
 
     for (const [id, sprite] of this.furnitureSprites.entries()) {
       const type = sprite.getData('type') as string;
-      if (WALK_THROUGH_FURNITURE.has(type)) continue; // 🛋️ no collision → walk on & sit/lie
+      if (sprite.getData('walkThrough')) continue;
 
       const footprint = sprite.getData('footprint') as readonly WallRect[] | null;
       if (footprint) {
