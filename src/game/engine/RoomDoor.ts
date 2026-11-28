@@ -19,6 +19,7 @@ const GATE_GRAIN = 0x8c5739;
 
 export class RoomDoor {
   private readonly graphics: Phaser.GameObjects.Graphics;
+  private readonly leaves: Phaser.GameObjects.Graphics[];
   private readonly doorway: Doorway;
   private readonly body: Phaser.Physics.Arcade.StaticBody;
   private progress = 0;
@@ -35,6 +36,9 @@ export class RoomDoor {
       .setName(`door-${roomId}`)
       .setPosition(x, y)
       .setDepth(axis === 'x' ? y : y + span / 2);
+    this.leaves = axis === 'y'
+      ? [scene.add.graphics().setPosition(x, y), scene.add.graphics().setPosition(x, y)]
+      : [];
     this.draw();
   }
 
@@ -73,13 +77,13 @@ export class RoomDoor {
 
   destroy() {
     this.graphics.destroy();
+    this.leaves.forEach((leaf) => leaf.destroy());
   }
 
   private draw() {
     const { span, axis, roomId } = this.doorway;
     const half = span / 2;
     const eased = this.progress ** 2 * (3 - 2 * this.progress);
-    const exposed = Math.round(half * (1 - eased));
     const g = this.graphics.clear();
 
     if (roomId === FRONT_GATE.roomId) {
@@ -89,6 +93,7 @@ export class RoomDoor {
 
     if (axis === 'x') {
       const isFrontDoor = roomId === FRONT_DOOR.roomId;
+      const exposed = Math.round(half * (1 - eased));
       g.fillStyle(OUTLINE, 0.32).fillRect(-half, -3, span, 6);
       if (isFrontDoor) {
         g.fillStyle(OUTLINE).fillRect(-half, -64, span, 15);
@@ -105,10 +110,7 @@ export class RoomDoor {
       }
     } else {
       g.fillStyle(OUTLINE, 0.32).fillRect(-4, -half, 8, span);
-      if (exposed > 0) {
-        this.drawSidePanel(-half, exposed, true);
-        this.drawSidePanel(half - exposed, exposed, false);
-      }
+      this.drawInteriorLeaves(half, eased);
       for (const y of [-half - 3, half - 2]) {
         g.fillStyle(OUTLINE).fillRect(-7, y, 14, 5);
         g.fillStyle(TRIM).fillRect(-6, y + 1, 12, 3);
@@ -169,15 +171,37 @@ export class RoomDoor {
     }
   }
 
-  private drawSidePanel(y: number, length: number, top: boolean) {
-    const g = this.graphics;
-    g.fillStyle(OUTLINE).fillRect(-6, y, 12, length);
-    if (length < 4) return;
+  private drawInteriorLeaves(half: number, eased: number) {
+    const angle = eased * Math.PI / 2;
+    const reach = Math.round(Math.sin(angle) * half);
+    const tipX = this.doorway.swing === 'left' ? -reach : reach;
+    const length = Math.round(Math.cos(angle) * half);
+    const height = Math.round(Math.sin(angle) * 36);
 
-    g.fillStyle(WOOD).fillRect(-5, y + 1, 10, length - 2);
-    g.fillStyle(PANEL).fillRect(-4, y + 1, 3, length - 2);
-    if (length >= 9) {
-      g.fillStyle(BRASS).fillRect(1, top ? y + length - 6 : y + 4, 3, 2);
-    }
+    this.leaves.forEach((leaf, index) => {
+      const side = index === 0 ? -1 : 1;
+      const hingeY = side * half;
+      const tipY = hingeY - side * length;
+      // Each leaf sorts by its own feet as it swings into the room.
+      leaf.clear().setDepth(this.doorway.y + Math.max(hingeY, tipY));
+      leaf.lineStyle(10, OUTLINE).lineBetween(0, hingeY, tipX, tipY);
+      leaf.lineStyle(7, WOOD).lineBetween(0, hingeY, tipX, tipY);
+
+      if (height >= 4) {
+        leaf.fillStyle(WOOD).beginPath();
+        leaf.moveTo(0, hingeY);
+        leaf.lineTo(0, hingeY - height);
+        leaf.lineTo(tipX, tipY - height);
+        leaf.lineTo(tipX, tipY);
+        leaf.closePath().fillPath();
+        leaf.lineStyle(2, OUTLINE).lineBetween(0, hingeY - height, tipX, tipY - height);
+        leaf.lineBetween(tipX, tipY - height, tipX, tipY);
+        leaf.lineStyle(2, PANEL).lineBetween(0, hingeY - height / 2, tipX, tipY - height / 2);
+      }
+
+      const handleX = Math.round(tipX * 0.85);
+      const handleY = Math.round(hingeY + (tipY - hingeY) * 0.85 - height / 2);
+      leaf.fillStyle(BRASS).fillRect(handleX - 1, handleY - 1, 3, 3);
+    });
   }
 }

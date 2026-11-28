@@ -11,6 +11,7 @@ export interface Doorway {
   y: number;
   axis: 'x' | 'y';
   span: number;
+  swing?: 'left' | 'right';
 }
 
 interface Area {
@@ -183,10 +184,10 @@ const WALLS: WallRect[] = [
 ];
 
 const DOORWAYS: readonly Doorway[] = [
-  { roomId: 'kitchen', x: 400, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
-  { roomId: 'bedroom1', x: 500, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN },
-  { roomId: 'shared', x: 400, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN },
-  { roomId: 'bedroom2', x: 500, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN },
+  { roomId: 'kitchen', x: 400, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'left' },
+  { roomId: 'bedroom1', x: 500, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'right' },
+  { roomId: 'shared', x: 400, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'left' },
+  { roomId: 'bedroom2', x: 500, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'right' },
   FRONT_DOOR,
 ];
 
