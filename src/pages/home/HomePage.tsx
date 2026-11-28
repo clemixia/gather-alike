@@ -180,7 +180,7 @@ export default function HomePage() {
     handleAction
   );
 
-  // Keep placement checks in sync with the furniture state before the next edit.
+  // Sync furniture to the scene before the next edit.
   useLayoutEffect(() => {
     if (!sceneReady) return;
     const scene = gameRef.current?.getScene();
@@ -325,35 +325,18 @@ export default function HomePage() {
     const scene = gameRef.current?.getScene();
     if (!scene) return;
 
-    await scene.saveFurnitureEdit(async () => {
-      const pos = localPositionRef.current;
-      const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
-      if (!spot) {
-        alert('There is no clear space for this piece of furniture.');
-        return;
-      }
-
-      const result = await addFurniture(type.id, spot.x, spot.y);
-      if (!result) alert('Failed to add furniture.');
-    });
+    const pos = localPositionRef.current;
+    const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
+    const result = await addFurniture(type.id, spot.x, spot.y);
+    if (!result) alert('Failed to add furniture.');
   }
 
   async function handleRotateSelected() {
-    const scene = gameRef.current?.getScene();
-    if (!scene) return;
+    const id = gameRef.current?.getScene()?.getSelectedFurnitureId();
+    const item = furnitureRef.current.find((f) => f.id === id);
+    if (!item) return;
 
-    await scene.saveFurnitureEdit(async () => {
-      const id = scene.getSelectedFurnitureId();
-      const item = furnitureRef.current.find((f) => f.id === id);
-      if (!item) return;
-
-      const rotation = (item.rotation + 90) % 360;
-      if (!scene.canRotateFurniture(item, rotation)) {
-        alert('Move this piece away from nearby furniture before rotating it.');
-        return;
-      }
-      await rotateFurniture(item.id, rotation);
-    });
+    await rotateFurniture(item.id, (item.rotation + 90) % 360);
   }
 
   function handleDeleteSelected() {

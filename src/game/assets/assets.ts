@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
-import type { WallRect } from '../world/layouts';
 
 export { FURNITURE_DIRECTIONS };
 
@@ -166,33 +165,6 @@ interface FurnitureContact {
 }
 
 const furnitureContacts = new WeakMap<Phaser.Textures.Texture, readonly FurnitureContact[]>();
-const furnitureOutlines = new WeakMap<Phaser.Textures.Texture, readonly WallRect[]>();
-
-function measureFurnitureOutline(data: Uint8ClampedArray, sourceWidth: number, box: Box): WallRect[] {
-  const outline: WallRect[] = [];
-  for (let row = 0; row < box.h; row++) {
-    let left = box.w;
-    let right = -1;
-    for (let column = 0; column < box.w; column++) {
-      if (data[((box.y + row) * sourceWidth + box.x + column) * 4 + 3] <= 10) continue;
-      left = Math.min(left, column);
-      right = column;
-    }
-    if (right < left) continue;
-
-    const w = right - left + 1;
-    const x = left + w / 2 - box.w / 2;
-    const top = row - box.h / 2;
-    const previous = outline[outline.length - 1];
-    if (previous && previous.x === x && previous.w === w && previous.y + previous.h / 2 === top) {
-      previous.h++;
-      previous.y += 0.5;
-    } else {
-      outline.push({ x, y: top + 0.5, w, h: 1 });
-    }
-  }
-  return outline;
-}
 
 function measureFurnitureContacts(data: Uint8ClampedArray, sourceWidth: number, box: Box): FurnitureContact[] {
   // Alpha at the foot of each column separates legs from the open space below a seat or tabletop.
@@ -227,11 +199,7 @@ export function getFurnitureContacts(texture: Phaser.Textures.Texture) {
   return furnitureContacts.get(texture);
 }
 
-export function getFurnitureOutline(texture: Phaser.Textures.Texture) {
-  return furnitureOutlines.get(texture);
-}
-
-function prepareFurnitureTexture(scene: Phaser.Scene, key: string, hasCutout: boolean) {
+function prepareFurnitureTexture(scene: Phaser.Scene, key: string) {
   const textures = scene.textures;
   if (!textures.exists(key)) return;
   const original = textures.get(key);
@@ -245,11 +213,7 @@ function prepareFurnitureTexture(scene: Phaser.Scene, key: string, hasCutout: bo
     textures.remove(key);
     texture = textures.addCanvas(key, canvas);
   }
-  if (texture) {
-    furnitureContacts.set(texture, measureFurnitureContacts(px.data, px.w, box));
-    // Keep large empty corners available when placing furniture next to a shaped piece.
-    if (hasCutout) furnitureOutlines.set(texture, measureFurnitureOutline(px.data, px.w, box));
-  }
+  if (texture) furnitureContacts.set(texture, measureFurnitureContacts(px.data, px.w, box));
 }
 
 export function preloadFurnitureAssets(scene: Phaser.Scene): void {
@@ -263,7 +227,7 @@ export function preloadFurnitureAssets(scene: Phaser.Scene): void {
 export function prepareFurnitureTextures(scene: Phaser.Scene): void {
   for (const item of FURNITURE_CATALOG) {
     for (const dir of FURNITURE_DIRECTIONS) {
-      prepareFurnitureTexture(scene, `furniture-${item.id}-${dir}`, !!item.footprints);
+      prepareFurnitureTexture(scene, `furniture-${item.id}-${dir}`);
     }
   }
 }
