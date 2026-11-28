@@ -3,6 +3,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
 import { PeerConnection } from '../webrtc/PeerConnection';
 import type { CallState, SignalMessage } from '../webrtc/types';
+import { useScreenShare } from './useScreenShare';
 
 interface UseCallOptions {
   coupleId: string | null;
@@ -65,6 +66,7 @@ export function useCall({
   const [callState, setCallState] = useState<CallState>('idle');
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
   const [micEnabled, setMicEnabled] = useState(preferredMicEnabled);
   const [cameraEnabled, setCameraEnabled] = useState(preferredCameraEnabled);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +86,9 @@ export function useCall({
 
   const peerRef = useRef<PeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteMediaRef = useRef<{ mainId: string | null; screenId: string | null; screen: MediaStream | null }>({
+    mainId: null, screenId: null, screen: null,
+  });
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const joinedRef = useRef(false);
@@ -148,6 +153,42 @@ export function useCall({
     }
   }, [broadcastSignal]);
 
+  const publishShare = useCallback((screenShareId: string | null) => {
+    outgoingSignalsRef.current.push({ kind: 'screen-share', screenShareId });
+    flushSignals();
+  }, [flushSignals]);
+
+  const {
+    stream: localScreenStream,
+    supported: screenShareSupported,
+    pending: screenSharePending,
+    error: screenShareError,
+    getShareId,
+    startShare,
+    stopShare,
+    resetShare,
+  } = useScreenShare(peerRef, callStateRef, publishShare);
+
+  const syncRemoteShare = useCallback((id: string | null) => {
+    const media = remoteMediaRef.current;
+    if (id === media.screenId) return;
+    if (media.screen?.id === media.screenId) media.screen = null;
+    media.screenId = id;
+    setRemoteScreenStream(media.screen?.id === id ? new MediaStream(media.screen.getTracks()) : null);
+  }, []);
+
+  const receiveRemoteStream = useCallback((stream: MediaStream) => {
+    const media = remoteMediaRef.current;
+    // The initial call establishes the microphone stream before either side shares a screen.
+    if (!media.mainId && stream.id !== media.screenId) media.mainId = stream.id;
+    if (stream.id === media.mainId) {
+      setRemoteStream(new MediaStream(stream.getTracks()));
+    } else {
+      media.screen = stream;
+      if (stream.id === media.screenId) setRemoteScreenStream(new MediaStream(stream.getTracks()));
+    }
+  }, []);
+
   const notifyHangup = useCallback(() => {
     const attempt = attemptRef.current;
     if (attempt) {
@@ -171,6 +212,8 @@ export function useCall({
     pendingSignalsRef.current = [];
     outgoingSignalsRef.current = [];
     remoteCallIdRef.current = null;
+    resetShare();
+    remoteMediaRef.current = { mainId: null, screenId: null, screen: null };
 
     const peer = peerRef.current;
     peerRef.current = null;
@@ -183,6 +226,7 @@ export function useCall({
 
     setLocalStream(null);
     setRemoteStream(null);
+    setRemoteScreenStream(null);
 
     // Restore UI state to saved preferences.
     setMicEnabled(preferredMicEnabledRef.current);
@@ -190,7 +234,7 @@ export function useCall({
 
     callStateRef.current = 'idle';
     setCallState('idle');
-  }, []);
+  }, [resetShare]);
 
   const endCall = useCallback(() => {
     manualEndedRef.current = true;
@@ -322,12 +366,14 @@ export function useCall({
         polite,
         onSignal: (message) => {
           if (attempt.signal.aborted) return;
-          outgoingSignalsRef.current.push(message);
+          outgoingSignalsRef.current.push(message.kind === 'description'
+            ? { ...message, screenShareId: getShareId() }
+            : message);
           flushSignals();
         },
         onRemoteStream: (incomingStream) => {
           if (attempt.signal.aborted) return;
-          setRemoteStream(new MediaStream(incomingStream.getTracks()));
+          receiveRemoteStream(incomingStream);
         },
         onConnectionStateChange: (state) => {
           if (attempt.signal.aborted) return;
@@ -366,7 +412,7 @@ export function useCall({
       setError(getMediaErrorMessage(err));
       setCallState('error');
     }
-  }, [coupleId, userId, partnerId, broadcastSignal, flushSignals, cleanupCall]);
+  }, [coupleId, userId, partnerId, broadcastSignal, flushSignals, cleanupCall, getShareId, receiveRemoteStream]);
 
   useEffect(() => {
     handlerRef.current = (message) => {
@@ -402,13 +448,18 @@ export function useCall({
       }
 
       if (message.replyTo !== attempt.id || message.callId !== remoteCallIdRef.current) return;
+      if (message.kind === 'screen-share' || message.kind === 'description') {
+        const id = message.screenShareId;
+        if (id === null || typeof id === 'string') syncRemoteShare(id);
+        if (message.kind === 'screen-share') return;
+      }
       if (peerRef.current) {
         void peerRef.current.handleSignal(message);
       } else {
         pendingSignalsRef.current.push(message);
       }
     };
-  }, [cleanupCall, onRemoteEnd, broadcastSignal, flushSignals]);
+  }, [cleanupCall, onRemoteEnd, broadcastSignal, flushSignals, syncRemoteShare]);
 
   useEffect(() => {
     if (near && supported) {
@@ -427,6 +478,7 @@ export function useCall({
   useEffect(() => {
     const handleBeforeUnload = () => {
       notifyHangup();
+      resetShare();
       peerRef.current?.close();
     };
 
@@ -435,7 +487,7 @@ export function useCall({
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [notifyHangup]);
+  }, [notifyHangup, resetShare]);
 
   const toggleMic = useCallback(() => {
     const track = localStreamRef.current?.getAudioTracks()[0];
@@ -503,6 +555,13 @@ export function useCall({
     callState,
     localStream,
     remoteStream,
+    localScreenStream,
+    remoteScreenStream,
+    screenShareSupported,
+    screenSharePending,
+    screenShareError,
+    startShare,
+    stopShare,
     micEnabled,
     cameraEnabled,
     error: !supported && near ? 'This browser does not support voice/video calls.' : error,
