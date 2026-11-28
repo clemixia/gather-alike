@@ -12,10 +12,9 @@
 .hud-card,
 .hud-pill,
 .hud-cluster {
-  background: rgba(32, 22, 28, 0.52);
+  background: rgba(32, 22, 28, 0.70);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
-  backdrop-filter: blur(14px);
   box-shadow: 0 10px 24px rgba(32, 22, 28, 0.22);
 }
 
@@ -38,7 +37,7 @@
 }
 
 .hud-pill:hover {
-  background: rgba(32, 22, 28, 0.7);
+  background: rgba(32, 22, 28, 0.82);
 }
 
 .hud-pill:focus-visible,

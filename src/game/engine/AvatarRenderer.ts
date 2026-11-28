@@ -85,7 +85,9 @@ export class AvatarRenderer {
   }
 
   setPosition(x: number, y: number) { this.container.setPosition(x, y); }
-  setDepth(depth: number) { this.container.setDepth(depth); }
+  setDepth(depth: number) {
+    if (this.container.depth !== depth) this.container.setDepth(depth);
+  }
   destroy() { this.container.destroy(); }
   getContainer() { return this.container; }
 }
