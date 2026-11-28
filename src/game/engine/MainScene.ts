@@ -7,7 +7,7 @@ import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
 import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
-import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../entities/furniture';
+import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type FurnitureInstance } from '../entities/furniture';
 import {
   clampFurnitureX,
   findFreeSpot,
@@ -16,6 +16,7 @@ import {
   getWalkableBounds,
   HOUSE_SIDE_WALL_WIDTH,
   type HouseLayout,
+  type WallRect,
 } from '../world/layouts';
 import {
   preloadCharacterAssets,
@@ -51,7 +52,7 @@ interface RemotePlayer {
   compass: CompassDirection;
 }
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
-const WALK_THROUGH_FURNITURE = new Set(['chair', 'sofa', 'bed', 'sharebed']);
+const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'sofa', 'bed', 'sharebed']);
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -1158,7 +1159,6 @@ export default class MainScene extends Phaser.Scene {
 
   private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
     const container = this.add.container();
-    container.setData('type', item.type);
     container.setData('furnitureId', item.id);
     this.applyFurnitureVisual(container, item);
     this.positionFurnitureSprite(container, item);
@@ -1166,9 +1166,9 @@ export default class MainScene extends Phaser.Scene {
     return container;
   }
 
-  private getFurnitureDirection(rotation: number): 'south' | 'west' | 'north' | 'east' {
+  private getFurnitureDirection(rotation: number) {
     const step = ((Math.round(rotation / 90) % 4) + 4) % 4;
-    return (['south', 'west', 'north', 'east'] as const)[step];
+    return FURNITURE_DIRECTIONS[step];
   }
 
   private getFurnitureVisual(typeId: string, rotation: number) {
@@ -1186,6 +1186,7 @@ export default class MainScene extends Phaser.Scene {
       h: Math.round((source?.height ?? (sideways ? baseWidth : baseHeight)) * scale),
       type,
       textureKey: hasArt ? dirKey : null,
+      footprint: hasArt ? type.footprints?.[direction] : undefined,
       scale,
     };
   }
@@ -1205,10 +1206,12 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, textureKey, scale } = this.getFurnitureVisual(item.type, item.rotation);
+    const { w, h, type, textureKey, footprint, scale } = this.getFurnitureVisual(item.type, item.rotation);
 
+    container.setData('type', item.type);
     container.setData('width', w);
     container.setData('height', h);
+    container.setData('footprint', footprint ?? null);
     container.removeAll(true);
 
     // 🌫️ Soft ground shadow (Gather-style depth illusion)
@@ -1245,6 +1248,11 @@ export default class MainScene extends Phaser.Scene {
     this.applyFurnitureVisual(sprite, item);
     this.positionFurnitureSprite(sprite, item);
     sprite.setDepth(this.furnitureDepth(sprite));
+    if (this.selectedFurnitureId === item.id && this.selectionIndicator) {
+      this.selectionIndicator.setPosition(sprite.x, sprite.y).setSize(
+        (sprite.getData('width') as number) + 8, (sprite.getData('height') as number) + 8
+      );
+    }
   }
 
   private selectFurniture(id: string) {
@@ -1335,16 +1343,26 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private rebuildFurnitureCollision() {
-    if (this.furnitureCollider) {
-      this.furnitureCollider.destroy();
+    if (!this.furnitureCollider) {
+      this.furnitureBodies = this.physics.add.staticGroup();
+      this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
+    } else {
+      this.furnitureBodies.clear(true, true);
     }
-
-    this.furnitureBodies = this.physics.add.staticGroup();
 
     for (const [id, sprite] of this.furnitureSprites.entries()) {
       const type = sprite.getData('type') as string;
       if (WALK_THROUGH_FURNITURE.has(type)) continue; // 🛋️ no collision → walk on & sit/lie
 
+      const footprint = sprite.getData('footprint') as readonly WallRect[] | null;
+      if (footprint) {
+        const scale = FURNITURE_SCALE_OVERRIDES[type] ?? 1;
+        for (const { x, y, w, h } of footprint) {
+          const body = this.addStaticBox(this.furnitureBodies, sprite.x + x * scale, sprite.y + y * scale, w * scale, h * scale);
+          body.setData('furnitureId', id);
+        }
+        continue;
+      }
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
       // Collide with the feet strip, same idea as wall bases — walk up to the art.
@@ -1354,7 +1372,6 @@ export default class MainScene extends Phaser.Scene {
       body.setData('furnitureId', id);
     }
 
-    this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
     if (this.walkAway) this.planWalkAway(this.walkAway.roomId);
   }
 }

@@ -10,6 +10,7 @@ const CATEGORIES: { id: FurnitureType['category']; name: string; icon: IconName 
   { id: 'seating', name: 'Seating', icon: 'sofa' },
   { id: 'sleeping', name: 'Sleeping', icon: 'bed' },
   { id: 'storage', name: 'Storage', icon: 'box' },
+  { id: 'kitchen', name: 'Kitchen', icon: 'table' },
   { id: 'decor', name: 'Decor', icon: 'sparkles' },
   { id: 'lighting', name: 'Lighting', icon: 'lamp' },
 ];
@@ -117,7 +118,16 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
                     }}
                   >
                     <span className="catalog-tile__mark">
-                      <Icon name={ITEM_ICONS[item.id] ?? 'sofa'} size={22} />
+                      {item.category === 'kitchen' ? (
+                        <img
+                          className="pixelated"
+                          src={`/assets/furniture/${item.id}/south.png`}
+                          alt=""
+                          width={36}
+                          height={36}
+                          style={{ objectFit: 'contain' }}
+                        />
+                      ) : <Icon name={ITEM_ICONS[item.id] ?? 'sofa'} size={22} />}
                     </span>
                     <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{item.name}</span>
                   </button>

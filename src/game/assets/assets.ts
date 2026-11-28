@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { FURNITURE_CATALOG } from '../entities/furniture';
+import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
+
+export { FURNITURE_DIRECTIONS };
 
 export const CHARACTER_LOOKS = ['boy', 'girl'];
 export const DIRECTIONS = ['south', 'north', 'east', 'west'] as const;
@@ -167,8 +169,6 @@ function replaceWithTrimmed(scene: Phaser.Scene, key: string): Box | null {
   textures.addCanvas(key, canvas);
   return box;
 }
-
-export const FURNITURE_DIRECTIONS = ['south', 'west', 'north', 'east'] as const;
 
 export function preloadFurnitureAssets(scene: Phaser.Scene): void {
   for (const item of FURNITURE_CATALOG) {
