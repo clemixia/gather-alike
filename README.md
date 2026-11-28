@@ -1,5 +1,15 @@
 # React + TypeScript + Vite
 
+## Supabase setup for shared room lights
+
+1. Open the Supabase project the app already uses and go to **SQL Editor → New query**.
+2. If the Supabase project is new, install the [base schema](supabase/schema.sql).
+3. Paste the entire room lights migration into a new query and click **Run**. It creates `public.room_lights`, gives house members access through the app, and enables Realtime for the table. [Room lights migration](supabase/migrations/20261128000000_shared_room_lights.sql)
+4. Run or deploy the `feature/lights-on-off` code with the project's existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then reload the home on both devices.
+5. Flip a room's light on one device. Check that the same room changes on the other device, then reload and confirm that the setting was saved.
+
+Rooms start with their lights on until someone saves a shared setting. Both devices use the saved on/off state for each room while displaying the time of day from their own clocks.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
