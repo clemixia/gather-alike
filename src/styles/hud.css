@@ -11,6 +11,9 @@
   --hud-panel-left: calc(var(--hud-left) + var(--hud-sidebar-width) + 10px);
   --hud-popup-bottom: calc(var(--hud-bottom) + 58px);
   --hud-room-bottom: calc(var(--hud-bottom) + 48px);
+  --hud-room-height: calc(17px + 2rem);
+  --hud-room-light-height: 44px;
+  --hud-room-gap: 6px;
   position: relative;
   width: 100%;
   height: 100dvh;
@@ -254,8 +257,10 @@
   left: var(--hud-left);
   z-index: 1100;
   display: grid;
-  gap: 6px;
-  max-width: 208px;
+  /* Keep the switch's row reserved when the player goes outdoors. */
+  grid-template-rows: var(--hud-room-height) var(--hud-room-light-height);
+  gap: var(--hud-room-gap);
+  width: 10.5rem;
   pointer-events: none;
 }
 
@@ -279,6 +284,7 @@
 .hud-room__kicker {
   font-size: 0.62rem;
   font-weight: 800;
+  line-height: 1.2;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: #ddc7cf;
@@ -296,7 +302,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
   padding: 6px 8px;
   border-radius: 10px;
   color: #f6dce5;
@@ -951,7 +956,7 @@
   }
 
   .hud-room-stack {
-    max-width: min(208px, calc(100vw - var(--hud-left) - var(--hud-right) - var(--hud-map-width) - 8px));
+    max-width: calc(100vw - var(--hud-left) - var(--hud-right) - var(--hud-map-width) - 8px);
   }
 
   .hud-home .chat-panel {
@@ -962,13 +967,9 @@
   .call-panel {
     top: auto;
     right: auto;
-    bottom: calc(var(--hud-room-bottom) + 68px);
+    bottom: calc(var(--hud-room-bottom) + var(--hud-room-height) + var(--hud-room-gap) + var(--hud-room-light-height) + 16px);
     left: var(--hud-left, 14px);
     width: min(220px, calc(100vw - var(--hud-left) - var(--hud-right) - var(--hud-map-width) - 8px));
-  }
-
-  .hud-home:has(.hud-room-light) .call-panel {
-    bottom: calc(var(--hud-room-bottom) + 118px);
   }
 
   .call-panel__header {
@@ -1001,6 +1002,7 @@
 @media (max-width: 360px) {
   .hud-home {
     --hud-room-bottom: calc(var(--hud-popup-bottom) + 36px);
+    --hud-room-height: calc(17px + 3rem);
   }
 
   .version-mark.version-mark--hud {
