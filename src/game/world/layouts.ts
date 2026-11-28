@@ -1,3 +1,5 @@
+import { getRoomAtPosition as getRoomByBounds, getRoomInLightingArea, type Room } from './rooms';
+
 export interface WallRect {
   x: number;
   y: number;
@@ -21,11 +23,7 @@ interface Area {
   height: number;
 }
 
-export interface RoomZone {
-  id: string;
-  name: string;
-  bounds: Area;
-}
+export type RoomZone = Room;
 
 interface PropertyLayout {
   bounds: Area;
@@ -75,6 +73,9 @@ const LEFT_POST = HOUSE_LEFT + HOUSE_SIDE_WALL_WIDTH / 2;
 const RIGHT_POST = HOUSE_RIGHT - HOUSE_SIDE_WALL_WIDTH / 2;
 const ROOM_LEFT = HOUSE_LEFT + 16;
 const ROOM_RIGHT = HOUSE_RIGHT - 16;
+const HALL_LEFT = 400;
+const HALL_RIGHT = 500;
+const LEFT_DIVIDER_END = HALL_LEFT - HOUSE_SIDE_WALL_WIDTH / 2;
 
 export const FRONT_DOOR: Doorway = {
   roomId: 'yard',
@@ -198,41 +199,51 @@ const WALLS: WallRect[] = [
   { x: LEFT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
   { x: RIGHT_POST, y: HOUSE_HEIGHT / 2, w: HOUSE_SIDE_WALL_WIDTH, h: HOUSE_HEIGHT },
 
-  horizontalWall(LEFT_POST, 396, UPPER_DIVIDER + WALL_HEIGHT / 2),
-  horizontalWall(500, RIGHT_POST, UPPER_DIVIDER + WALL_HEIGHT / 2),
-  horizontalWall(LEFT_POST, 396, LOWER_DIVIDER + WALL_HEIGHT / 2),
-  horizontalWall(500, RIGHT_POST, LOWER_DIVIDER + WALL_HEIGHT / 2),
-  ...hallPosts(400),
-  ...hallPosts(500),
+  horizontalWall(LEFT_POST, LEFT_DIVIDER_END, UPPER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(HALL_RIGHT, RIGHT_POST, UPPER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(LEFT_POST, LEFT_DIVIDER_END, LOWER_DIVIDER + WALL_HEIGHT / 2),
+  horizontalWall(HALL_RIGHT, RIGHT_POST, LOWER_DIVIDER + WALL_HEIGHT / 2),
+  ...hallPosts(HALL_LEFT),
+  ...hallPosts(HALL_RIGHT),
 ];
 
 const DOORWAYS: readonly Doorway[] = [
-  { roomId: 'kitchen', x: 400, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'left' },
-  { roomId: 'bedroom1', x: 500, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'right' },
-  { roomId: 'shared', x: 400, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'left' },
-  { roomId: 'bedroom2', x: 500, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'right' },
+  { roomId: 'kitchen', x: HALL_LEFT, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'left' },
+  { roomId: 'bedroom1', x: HALL_RIGHT, y: MIDDLE_DOOR_Y, axis: 'y', span: MIDDLE_DOOR_SPAN, swing: 'right' },
+  { roomId: 'shared', x: HALL_LEFT, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'left' },
+  { roomId: 'bedroom2', x: HALL_RIGHT, y: UPPER_DOOR_Y, axis: 'y', span: UPPER_DOOR_SPAN, swing: 'right' },
   FRONT_DOOR,
 ];
 
+function roomLightingArea(left: number, right: number, top: number, bottom: number): Area {
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// Lighting includes each room's visible walls. The areas meet at the doors
+// and wall edges so the house is covered without gaps.
 const ROOMS: RoomZone[] = [
   { id: 'living', name: 'Living Room', bounds: {
     x: ROOM_LEFT, y: LIVING_ROOM_TOP, width: ROOM_RIGHT - ROOM_LEFT, height: HOUSE_HEIGHT - WALL_HEIGHT - LIVING_ROOM_TOP,
-  } },
+  }, lightingAreas: [
+    roomLightingArea(HOUSE_LEFT, HALL_LEFT, LOWER_DIVIDER, LIVING_ROOM_TOP),
+    roomLightingArea(HALL_RIGHT, HOUSE_RIGHT, LOWER_DIVIDER, LIVING_ROOM_TOP),
+    roomLightingArea(HOUSE_LEFT, HOUSE_RIGHT, LIVING_ROOM_TOP, HOUSE_HEIGHT),
+  ] },
   { id: 'kitchen', name: 'Kitchen', bounds: {
     x: ROOM_LEFT, y: MIDDLE_ROOM_TOP, width: 364 - ROOM_LEFT, height: LOWER_DIVIDER - MIDDLE_ROOM_TOP,
-  } },
+  }, lightingAreas: [roomLightingArea(HOUSE_LEFT, HALL_LEFT, UPPER_DIVIDER, LOWER_DIVIDER)] },
   { id: 'hall', name: 'Hall', bounds: {
-    x: 396, y: WALL_HEIGHT, width: 104, height: LOWER_DIVIDER - WALL_HEIGHT,
-  } },
+    x: LEFT_DIVIDER_END, y: WALL_HEIGHT, width: HALL_RIGHT - LEFT_DIVIDER_END, height: LOWER_DIVIDER - WALL_HEIGHT,
+  }, lightingAreas: [roomLightingArea(HALL_LEFT, HALL_RIGHT, 0, LIVING_ROOM_TOP)] },
   { id: 'bedroom1', name: 'Bedroom 1', bounds: {
     x: 532, y: MIDDLE_ROOM_TOP, width: ROOM_RIGHT - 532, height: LOWER_DIVIDER - MIDDLE_ROOM_TOP,
-  } },
+  }, lightingAreas: [roomLightingArea(HALL_RIGHT, HOUSE_RIGHT, UPPER_DIVIDER, LOWER_DIVIDER)] },
   { id: 'shared', name: 'Shared Bedroom', bounds: {
     x: ROOM_LEFT, y: WALL_HEIGHT, width: 364 - ROOM_LEFT, height: UPPER_DIVIDER - WALL_HEIGHT,
-  } },
+  }, lightingAreas: [roomLightingArea(HOUSE_LEFT, HALL_LEFT, 0, UPPER_DIVIDER)] },
   { id: 'bedroom2', name: 'Bedroom 2', bounds: {
     x: 532, y: WALL_HEIGHT, width: ROOM_RIGHT - 532, height: UPPER_DIVIDER - WALL_HEIGHT,
-  } },
+  }, lightingAreas: [roomLightingArea(HALL_RIGHT, HOUSE_RIGHT, 0, UPPER_DIVIDER)] },
 ];
 
 const SPOTS: FurnitureSpot[] = [
@@ -297,13 +308,7 @@ export function getRoomAtPosition(
   x: number,
   y: number
 ): RoomZone | undefined {
-  return layout.rooms.find(
-    (r) =>
-      x >= r.bounds.x &&
-      x <= r.bounds.x + r.bounds.width &&
-      y >= r.bounds.y &&
-      y <= r.bounds.y + r.bounds.height
-  );
+  return getRoomInLightingArea(x, y, layout.rooms) ?? getRoomByBounds(x, y, layout.rooms) ?? undefined;
 }
 
 // Furniture remains stored in the unflipped 720px floor plan. Map each room

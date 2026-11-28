@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getRoomAtPosition, type Room } from '../world/rooms';
+import { getRoomAtPosition, getRoomInLightingArea, type Room } from '../world/rooms';
 import { findWalkAwayPath } from '../world/findWalkAwayPath';
 import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
@@ -33,10 +33,14 @@ import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
+import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
+import { LIGHT_GLOW_DEPTH, WorldLighting } from './WorldLighting';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
   layout?: HouseLayout;
+  timeOfDay?: TimeOfDay;
+  darkRooms?: ReadonlySet<string>;
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
@@ -67,6 +71,7 @@ interface FurnitureDrag {
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
 const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
 const FLOOR_MAT_DEPTH = -9;
+const PLAYER_NAME_OFFSET = AVATAR_HEIGHT + 6;
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -106,6 +111,7 @@ export default class MainScene extends Phaser.Scene {
   private doorBodies!: Phaser.Physics.Arcade.StaticGroup;
   private roomDoors: RoomDoor[] = [];
   private currentRoom: Room | null = null;
+  private hudRoom: Room | null = null;
   private currentLayout: HouseLayout | null = null;
   private currentRooms: Room[] = [];
   private worldFloor: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle | null = null;
@@ -113,6 +119,9 @@ export default class MainScene extends Phaser.Scene {
   private worldYard: Phaser.GameObjects.Image | null = null;
   private yardFeatures: Phaser.GameObjects.GameObject[] = [];
   private street: Street | null = null;
+  private timeOfDay: TimeOfDay = 'morning';
+  private darkRooms: ReadonlySet<string> = new Set();
+  private worldLighting: WorldLighting | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
@@ -179,6 +188,8 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onFurnitureMove = data.onFurnitureMove;
     this.localAvatarConfig = data.avatar ?? DEFAULT_AVATAR;
     this.currentLayout = data.layout ?? getHouseLayout(null);
+    this.timeOfDay = data.timeOfDay ?? getTimeOfDay(new Date());
+    this.darkRooms = data.darkRooms ?? new Set();
     this.currentRooms = [...this.currentLayout.rooms, this.currentLayout.yard];
     this.pendingFurniture = data.furniture ?? [];
   }
@@ -189,6 +200,15 @@ export default class MainScene extends Phaser.Scene {
     this.callbacksRef.onCallRangeChange = config.onCallRangeChange;
     this.callbacksRef.onReady = config.onReady;
     this.callbacksRef.onFurnitureMove = config.onFurnitureMove;
+    if (config.timeOfDay && config.timeOfDay !== this.timeOfDay) {
+      this.timeOfDay = config.timeOfDay;
+      this.worldLighting?.setPhase(this.timeOfDay);
+    }
+    const darkRooms = config.darkRooms;
+    if (darkRooms && this.darkRooms !== darkRooms) {
+      this.darkRooms = darkRooms;
+      this.worldLighting?.setRoomLights(darkRooms);
+    }
     if (config.avatar) {
       this.localAvatarConfig = config.avatar;
       if (this.localAvatar) {
@@ -209,6 +229,7 @@ export default class MainScene extends Phaser.Scene {
     prepareFurnitureTextures(this);
 
     this.doorBodies = this.physics.add.staticGroup();
+    this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
     this.buildWorld();
 
     const spawnX = this.currentLayout?.spawn.x ?? 400;
@@ -216,14 +237,7 @@ export default class MainScene extends Phaser.Scene {
 
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
-    this.localNameText = this.add
-      .text(spawnX, spawnY - 54, this.localAvatarConfig.name, {
-        fontSize: '12px',
-        color: '#5b4650',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(1000);
+    this.localNameText = this.addPlayerName(spawnX, spawnY, this.localAvatarConfig.name);
 
     // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
     // Object has displayWidth (Shapes don't), which reads as an invisible wall.
@@ -242,6 +256,7 @@ export default class MainScene extends Phaser.Scene {
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
     this.setupCamera();
+    this.street?.setLightStrength(this.worldLighting.update(this.cameras.main));
 
     // 🔍 Zoom: mouse wheel OR + / - keys
     this.input.on(
@@ -360,6 +375,8 @@ export default class MainScene extends Phaser.Scene {
     this.yardFeatures = [];
     this.street?.destroy();
     this.street = null;
+    this.worldLighting?.destroy();
+    this.worldLighting = null;
     this.draggingFurniture = null;
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
@@ -370,6 +387,7 @@ export default class MainScene extends Phaser.Scene {
   private buildWorld() {
     const layout = this.currentLayout;
     if (!layout) return;
+    this.worldLighting?.setLayout(layout, this.darkRooms);
 
     // Clear previous visuals
     if (this.worldFloor) {
@@ -811,7 +829,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Sync avatar position with physics body
     this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
-    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - 54);
+    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - PLAYER_NAME_OFFSET);
 
     // Throttled broadcast
     const now = _time;
@@ -838,7 +856,7 @@ export default class MainScene extends Phaser.Scene {
       const newX = rp.avatar.getContainer().x + (rp.targetX - rp.avatar.getContainer().x) * lerpFactor;
       const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
       rp.avatar.setPosition(newX, newY);
-      rp.nameText?.setPosition(newX, newY - 28);
+      rp.nameText?.setPosition(newX, newY - PLAYER_NAME_OFFSET);
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
@@ -866,6 +884,10 @@ export default class MainScene extends Phaser.Scene {
 
     // 🎥 Centred on the character, draggable, no mask
     this.updateCamera(delta);
+    if (this.worldLighting) {
+      const lightStrength = this.worldLighting.update(this.cameras.main);
+      this.street?.setLightStrength(lightStrength);
+    }
   }
 
   private broadcastPosition() {
@@ -883,11 +905,29 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private updateRoom() {
-    const room = getRoomAtPosition(this.localPhysicsBody.x, this.localPhysicsBody.y, this.currentRooms);
-    if (room?.id === this.currentRoom?.id) return false;
+    const { x, y } = this.localPhysicsBody;
+    const room = getRoomAtPosition(x, y, this.currentRooms);
+    const roomChanged = room?.id !== this.currentRoom?.id;
     this.currentRoom = room;
-    this.callbacksRef.onRoomChange?.(room);
-    return true;
+
+    // The room label and light switch follow the visible lighting at doorways.
+    const hudRoom = getRoomInLightingArea(x, y, this.currentRooms) ?? room;
+    if (hudRoom !== this.hudRoom) {
+      this.hudRoom = hudRoom;
+      this.callbacksRef.onRoomChange?.(hudRoom);
+    }
+    return roomChanged;
+  }
+
+  private addPlayerName(x: number, y: number, name: string) {
+    return this.add.text(x, y - PLAYER_NAME_OFFSET, name, {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
+      resolution: ZOOM_MAX,
+    }).setOrigin(0.5).setDepth(LIGHT_GLOW_DEPTH + 1);
   }
 
   // ─── Remote Players ───
@@ -896,14 +936,7 @@ export default class MainScene extends Phaser.Scene {
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
       avatar.setDepth(6);
-      const nameText = this.add
-        .text(pos.x, pos.y - 28, pos.avatar?.name ?? '💕', {
-          fontSize: '12px',
-          color: '#5b4650',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5)
-        .setDepth(1000);
+      const nameText = this.addPlayerName(pos.x, pos.y, pos.avatar?.name ?? '💕');
       rp = {
         avatar,
         nameText,

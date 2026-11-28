@@ -25,6 +25,8 @@ import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIn
 import { useMediaSettings } from '../../features/calling/hooks/useMediaSettings';
 import MediaControls from '../../features/calling/components/MediaControls';
 import MiniMap from './MiniMap';
+import { useDeviceTime } from '../../hooks/useDeviceTime';
+import { useRoomLights } from '../../hooks/useRoomLights';
 import Icon from '../../ui/Icon';
 import '../../styles/hud.css';
 
@@ -39,6 +41,8 @@ export default function HomePage() {
   const localPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
+  const deviceTime = useDeviceTime();
+  const { darkRooms, toggleRoomLight } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [partnerInCallRange, setPartnerInCallRange] = useState(false);
@@ -290,6 +294,8 @@ export default function HomePage() {
 
   const sceneConfig = {
     avatar,
+    timeOfDay: deviceTime.phase,
+    darkRooms,
     furniture,
     onPositionUpdate: (pos: Omit<PlayerPosition, 'userId'>) => {
       localPositionRef.current = {
@@ -377,6 +383,8 @@ export default function HomePage() {
   const showCallPanel =
     near && !callDismissed;
   const sidebarToggleLabel = sidebarCollapsed ? 'Expand home controls' : 'Collapse home controls';
+  const roomWithLights = currentRoom?.lightingAreas?.length ? currentRoom : null;
+  const roomLightOn = roomWithLights ? !darkRooms.has(roomWithLights.id) : false;
 
   return (
     <div className="hud-home">
@@ -455,12 +463,28 @@ export default function HomePage() {
         </div>
       </aside>
 
-      <div className="hud-room hud-card">
-        <Icon name="home" size={17} />
-        <div>
-          <p className="hud-room__kicker">You are in</p>
-          <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
+      <div className="hud-room-stack">
+        <div className="hud-room hud-card">
+          <Icon name="home" size={17} />
+          <div>
+            <p className="hud-room__kicker">You are in</p>
+            <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
+          </div>
         </div>
+        {roomWithLights && (
+          <button
+            className="hud-room-light hud-card"
+            type="button"
+            role="switch"
+            aria-label={`${roomWithLights.name} lights`}
+            aria-checked={roomLightOn}
+            onClick={() => toggleRoomLight(roomWithLights.id)}
+          >
+            <Icon name="lamp" size={17} />
+            <span aria-hidden="true">{roomLightOn ? 'On' : 'Off'}</span>
+            <span className="hud-room-light__track" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}>
@@ -474,7 +498,7 @@ export default function HomePage() {
       </ActionBar>
 
       {sceneReady && (
-        <MiniMap getScene={() => gameRef.current?.getScene() ?? null} />
+        <MiniMap getScene={() => gameRef.current?.getScene() ?? null} clock={deviceTime} />
       )}
 
       {showCallPanel && (

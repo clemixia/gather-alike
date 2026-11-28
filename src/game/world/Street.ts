@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { SceneryImage, SceneryLayer } from '../engine/Scenery';
+import { LIGHT_GLOW_DEPTH } from '../engine/WorldLighting';
 import type { Position } from './callRange';
 import { ROAD_LANE_COUNT, ROAD_LANE_WIDTH, ROAD_SHOULDER, STREET_VERGE_WIDTH, type getStreetLayout } from './layouts';
-import { prepareStreetTextures, STREET_CROSSING_SURFACE, STREET_LAMP, STREET_SURFACE, STREET_VEHICLES } from './streetArt';
+import { getVehicleLightTexture, prepareStreetTextures, STREET_CROSSING_SURFACE, STREET_LAMP, STREET_LAMP_GLOW,
+  STREET_SURFACE, STREET_VEHICLES } from './streetArt';
 
 type StreetLayout = ReturnType<typeof getStreetLayout>;
 
@@ -27,6 +29,9 @@ export class Street {
   private readonly layout: StreetLayout;
   private readonly scenery: Phaser.GameObjects.GameObject[] = [];
   private readonly lanes: Lane[] = [];
+  private readonly lampLights: SceneryImage[] = [];
+  private readonly vehicleLights = new Map<Phaser.GameObjects.Image, SceneryImage>();
+  private lightStrength = 0;
 
   constructor(scene: Phaser.Scene, layout: StreetLayout) {
     this.scene = scene;
@@ -59,6 +64,17 @@ export class Street {
     }
   }
 
+  setLightStrength(strength: number) {
+    if (this.lightStrength === strength) return;
+    const visible = strength > 0;
+    for (const light of this.lampLights) light.setAlpha(strength).setVisible(visible);
+    for (const [vehicle, light] of this.vehicleLights) {
+      if (visible && this.lightStrength === 0) light.x = vehicle.x;
+      light.setAlpha(strength).setVisible(visible);
+    }
+    this.lightStrength = strength;
+  }
+
   update(delta: number, local: Position, partners: readonly Position[]) {
     const { crosswalk } = this.layout;
     const atCrosswalk = ({ x, y }: Position) => x >= crosswalk.x - 6 && x <= crosswalk.x + crosswalk.width + 6 &&
@@ -79,6 +95,10 @@ export class Street {
         const space = Math.max(0, limit - front);
         const travel = Math.min(space, Math.min(lane.speed, space * 5) * seconds);
         vehicle.x = (position + travel) * direction;
+        if (this.lightStrength > 0) {
+          const light = this.vehicleLights.get(vehicle);
+          if (light) light.x = vehicle.x;
+        }
         nextRear = position + travel - halfWidth;
       }
 
@@ -94,13 +114,27 @@ export class Street {
   destroy() {
     for (const lane of this.lanes) lane.vehicles.forEach((vehicle) => vehicle.destroy());
     this.scenery.forEach((object) => object.destroy());
+    this.lampLights.forEach((light) => light.destroy());
   }
 
   private spawnVehicle(lane: Lane, position: number) {
     const texture = Phaser.Utils.Array.GetRandom(STREET_VEHICLES);
     const vehicle = this.scene.add.existing(new SceneryImage(this.scene, position * lane.direction, lane.y, texture))
       .setFlipX(lane.direction < 0).setDepth(lane.y + 9).setName('street-vehicle');
+    const light = this.addLight(vehicle.x, vehicle.y, getVehicleLightTexture(vehicle.width, vehicle.height), 'street-vehicle-light')
+      .setFlipX(vehicle.flipX);
+    this.vehicleLights.set(vehicle, light);
+    vehicle.once(Phaser.GameObjects.Events.DESTROY, () => {
+      light.destroy();
+      this.vehicleLights.delete(vehicle);
+    });
     lane.vehicles.push(vehicle);
+  }
+
+  private addLight(x: number, y: number, texture: string, name: string) {
+    return this.scene.add.existing(new SceneryImage(this.scene, x, y, texture))
+      .setDepth(LIGHT_GLOW_DEPTH).setName(name).setBlendMode(Phaser.BlendModes.ADD)
+      .setAlpha(this.lightStrength).setVisible(this.lightStrength > 0);
   }
 
   private addTiles(left: number, right: number, texture: string, offset: number) {
@@ -160,6 +194,9 @@ export class Street {
         .setOrigin(0.5, 1).setDepth(nearEdge).setName('street-light'));
       this.scenery.push(this.scene.add.existing(new SceneryImage(this.scene, x + 44, farEdge, STREET_LAMP))
         .setOrigin(0.5, 1).setDepth(farEdge).setFlipX(true).setName('street-light'));
+      this.lampLights.push(this.addLight(x, nearEdge, STREET_LAMP_GLOW, 'street-lamp-light').setOrigin(0.5, 0.75));
+      this.lampLights.push(this.addLight(x + 44, farEdge, STREET_LAMP_GLOW, 'street-lamp-light')
+        .setOrigin(0.5, 0.75).setFlipX(true));
     }
   }
 }

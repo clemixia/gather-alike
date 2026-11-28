@@ -3,6 +3,7 @@ import { ROAD_LANE_COUNT, ROAD_LANE_WIDTH, ROAD_SHOULDER, STREET_VERGE_WIDTH } f
 
 export const STREET_SURFACE = 'street-surface';
 export const STREET_LAMP = 'street-lamp';
+export const STREET_LAMP_GLOW = 'street-lamp-glow';
 export const STREET_CROSSING_SURFACE = 'street-crossing-surface';
 
 const SURFACE_TILE_WIDTH = 256;
@@ -18,6 +19,10 @@ const VEHICLES = [
 ] as const;
 
 export const STREET_VEHICLES = VEHICLES.map(({ key }) => key);
+
+export function getVehicleLightTexture(width: number, height: number) {
+  return `street-vehicle-light-${width}x${height}`;
+}
 
 function paintTexture(scene: Phaser.Scene, key: string, width: number, height: number,
   paint: (ctx: CanvasRenderingContext2D) => void) {
@@ -129,9 +134,65 @@ export function prepareStreetTextures(scene: Phaser.Scene, sidewalkWidth: number
     ctx.fillRect(33, 16, 6, 2);
   });
 
+  paintTexture(scene, STREET_LAMP_GLOW, 160, 128, (ctx) => {
+    // The anchor is (80, 96), aligning the bright strip with the lamp head.
+    paintGlow(ctx, 94, 96, 60, 30, '255, 194, 106', 0.33);
+    paintGlow(ctx, 94, 37, 28, 24, '255, 201, 118', 0.54);
+    ctx.fillStyle = '#ffe5a0';
+    ctx.fillRect(89, 36, 10, 3);
+    ctx.fillStyle = '#fff5ce';
+    ctx.fillRect(91, 36, 6, 2);
+  });
+
   for (const vehicle of VEHICLES) {
     paintTexture(scene, vehicle.key, vehicle.width, vehicle.height, (ctx) => drawVehicle(ctx, vehicle));
+    prepareVehicleLights(scene, vehicle.width, vehicle.height);
   }
+}
+
+function paintGlow(ctx: CanvasRenderingContext2D, x: number, y: number, radiusX: number, radiusY: number,
+  color: string, opacity: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(radiusX, radiusY);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, `rgba(${color}, ${opacity})`);
+  glow.addColorStop(0.55, `rgba(${color}, ${opacity * 0.35})`);
+  glow.addColorStop(1, `rgba(${color}, 0)`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
+function prepareVehicleLights(scene: Phaser.Scene, width: number, height: number) {
+  const beamLength = 54;
+  const padding = 16;
+  paintTexture(scene, getVehicleLightTexture(width, height), width + beamLength * 2, height + padding * 2, (ctx) => {
+    const front = beamLength + width - 3;
+    const rear = beamLength + 2;
+    const beam = ctx.createLinearGradient(front, 0, front + beamLength, 0);
+    beam.addColorStop(0, 'rgba(255, 225, 150, 0.53)');
+    beam.addColorStop(0.35, 'rgba(255, 216, 132, 0.24)');
+    beam.addColorStop(1, 'rgba(255, 216, 132, 0)');
+
+    for (const lampY of [9, height - 13]) {
+      const y = padding + lampY + 1;
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(front, y - 2);
+      ctx.lineTo(front + beamLength, y - 11);
+      ctx.lineTo(front + beamLength, y + 11);
+      ctx.lineTo(front, y + 2);
+      ctx.closePath();
+      ctx.fill();
+      paintGlow(ctx, front, y, 8, 6, '255, 216, 135', 0.52);
+      paintGlow(ctx, rear, y, 12, 7, '255, 72, 66', 0.43);
+      ctx.fillStyle = '#fff4cf';
+      ctx.fillRect(front, y - 1, 2, 3);
+      ctx.fillStyle = '#ff7269';
+      ctx.fillRect(rear, y - 1, 2, 3);
+    }
+  });
 }
 
 function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: typeof VEHICLES[number]) {
