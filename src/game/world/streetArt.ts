@@ -121,57 +121,175 @@ function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: typeof VEHICLES[num
   const { width, height, kind, paint, trim } = vehicle;
   const front = width - 4;
   const bottom = height - 8;
+  const middle = Math.floor((5 + bottom) / 2);
 
   ctx.fillStyle = '#20272d5c';
   ctx.fillRect(5, 10, width - 7, height - 12);
   ctx.fillRect(9, height - 2, width - 17, 2);
+  for (const x of [11, width - 22]) {
+    ctx.fillStyle = '#2e3137';
+    ctx.fillRect(x, bottom - 1, 11, 6);
+    ctx.fillStyle = '#48505a';
+    ctx.fillRect(x + 3, bottom + 2, 5, 1);
+  }
   ctx.fillStyle = '#2e3137';
-  ctx.fillRect(11, bottom - 1, 11, 6);
-  ctx.fillRect(width - 22, bottom - 1, 11, 6);
   ctx.fillRect(1, 8, width - 2, bottom - 8);
   ctx.fillRect(4, 4, width - 8, bottom - 2);
   ctx.fillStyle = paint;
   ctx.fillRect(3, 8, width - 6, bottom - 8);
   ctx.fillRect(6, 5, width - 12, bottom - 6);
+  ctx.fillStyle = '#fff2d93b';
+  ctx.fillRect(7, 5, width - 14, 1);
   ctx.fillStyle = '#2e31374d';
   ctx.fillRect(4, bottom - 5, width - 8, 6);
+  ctx.fillRect(7, bottom - 2, width - 14, 1);
 
-  ctx.fillStyle = '#394b53';
-  if (kind === 'car') {
-    ctx.fillRect(12, 7, width - 27, bottom - 13);
-    ctx.fillStyle = trim;
-    ctx.fillRect(18, 6, width - 39, bottom - 15);
-    ctx.fillRect(front - 8, 10, 7, 2);
-  } else {
-    const windshield = kind === 'bus' ? 11 : 13;
-    ctx.fillRect(front - windshield, 7, windshield - 2, bottom - 11);
-    ctx.fillStyle = trim;
-    ctx.fillRect(6, 6, front - windshield - 7, kind === 'pickup' ? 3 : bottom - 16);
-    if (kind === 'bus') {
-      for (let x = 9; x < front - 20; x += 15) {
-        ctx.fillStyle = '#394b53';
-        ctx.fillRect(x, bottom - 12, 12, 7);
-        ctx.fillStyle = '#72919a';
-        ctx.fillRect(x + 1, bottom - 11, 10, 2);
-      }
-    }
-    if (kind === 'pickup') {
-      ctx.fillStyle = '#524d48';
-      ctx.fillRect(7, 9, 29, bottom - 16);
-      ctx.fillStyle = '#736455';
-      ctx.fillRect(9, 11, 25, 2);
-      ctx.fillRect(9, bottom - 11, 25, 2);
-      ctx.fillStyle = trim;
-      ctx.fillRect(40, 8, 17, bottom - 15);
-    }
+  switch (kind) {
+    case 'car': drawCarCabin(ctx, trim); break;
+    case 'van': drawVanRoof(ctx, trim, bottom); break;
+    case 'pickup': drawPickupBed(ctx, trim, bottom); break;
+    case 'bus': drawBusRoof(ctx, trim, bottom); break;
   }
 
-  ctx.fillStyle = '#83a6ae';
-  ctx.fillRect(front - (kind === 'car' ? 15 : 12), 9, 4, 2);
-  ctx.fillStyle = '#f6e8ba';
-  ctx.fillRect(front, 9, 3, 4);
-  ctx.fillRect(front, bottom - 5, 3, 4);
-  ctx.fillStyle = '#a85155';
-  ctx.fillRect(2, 9, 3, 4);
-  ctx.fillRect(2, bottom - 5, 3, 4);
+  const mirror = front - (kind === 'bus' ? 5 : 15);
+  ctx.fillStyle = '#2e3137';
+  ctx.fillRect(mirror, 2, 4, 4);
+  ctx.fillRect(mirror, bottom - 1, 4, 4);
+  ctx.fillStyle = trim;
+  ctx.fillRect(mirror + 1, 3, 2, 1);
+  ctx.fillRect(mirror + 1, bottom, 2, 1);
+
+  ctx.fillStyle = '#394047';
+  ctx.fillRect(front, middle - 3, 3, 7);
+  ctx.fillRect(1, middle - 2, 3, 5);
+  ctx.fillStyle = '#788085';
+  ctx.fillRect(front + 1, middle - 2, 1, 5);
+  ctx.fillStyle = '#d9d6c5';
+  ctx.fillRect(2, middle - 1, 1, 3);
+
+  for (const y of [9, bottom - 5]) {
+    ctx.fillStyle = '#d3ab74';
+    ctx.fillRect(front, y, 3, 4);
+    ctx.fillStyle = '#fff2c9';
+    ctx.fillRect(front + 1, y, 2, 3);
+    ctx.fillStyle = '#a85155';
+    ctx.fillRect(2, y, 3, 4);
+    ctx.fillStyle = '#e69183';
+    ctx.fillRect(2, y, 1, 3);
+  }
+}
+
+function drawWindshield(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+  ctx.fillStyle = '#303e47';
+  ctx.fillRect(x + 1, y, width - 2, height);
+  ctx.fillRect(x, y + 2, width, height - 4);
+  ctx.fillStyle = '#536c77';
+  ctx.fillRect(x + 1, y + 2, width - 2, height - 4);
+  ctx.fillStyle = '#8faeb1';
+  ctx.fillRect(x + 2, y + 2, width - 4, 2);
+  ctx.fillRect(x + 3, y + 4, 2, 2);
+  ctx.fillRect(x + 2, y + 6, 2, 2);
+  ctx.fillStyle = '#303e47';
+  ctx.fillRect(x + width - 2, y + 4, 1, height - 8);
+}
+
+function drawCarCabin(ctx: CanvasRenderingContext2D, trim: string) {
+  drawWindshield(ctx, 13, 7, 10, 13);
+  drawWindshield(ctx, 36, 7, 12, 13);
+  ctx.fillStyle = trim;
+  ctx.fillRect(21, 6, 17, 13);
+  ctx.fillRect(48, 10, 5, 1);
+  ctx.fillRect(7, 10, 5, 1);
+  ctx.fillStyle = '#364952';
+  ctx.fillRect(25, 9, 9, 6);
+  ctx.fillStyle = '#78959b';
+  ctx.fillRect(26, 10, 7, 2);
+  ctx.fillStyle = '#fff2d955';
+  ctx.fillRect(22, 7, 15, 1);
+  ctx.fillStyle = '#2e313765';
+  ctx.fillRect(21, 18, 17, 2);
+  ctx.fillRect(49, 16, 5, 1);
+}
+
+function drawVanRoof(ctx: CanvasRenderingContext2D, trim: string, bottom: number) {
+  const roofEdge = bottom - 7;
+  ctx.fillStyle = '#303e47';
+  ctx.fillRect(7, 7, 54, roofEdge - 7);
+  ctx.fillStyle = trim;
+  ctx.fillRect(8, 8, 51, roofEdge - 9);
+  ctx.fillStyle = '#fff2d978';
+  ctx.fillRect(10, 9, 47, 1);
+  ctx.fillRect(11, roofEdge - 6, 32, 1);
+  ctx.fillStyle = '#303e474a';
+  ctx.fillRect(12, 13, 32, 1);
+  ctx.fillRect(12, 18, 32, 1);
+  ctx.fillRect(48, 10, 1, roofEdge - 12);
+
+  drawWindshield(ctx, 60, 7, 11, bottom - 12);
+  ctx.fillStyle = '#3d4e57';
+  ctx.fillRect(48, roofEdge, 12, 3);
+  ctx.fillStyle = '#a9b9b7';
+  ctx.fillRect(50, roofEdge, 8, 1);
+  ctx.fillStyle = '#303e4766';
+  ctx.fillRect(42, roofEdge + 1, 1, 5);
+  ctx.fillRect(35, roofEdge + 3, 4, 1);
+}
+
+function drawPickupBed(ctx: CanvasRenderingContext2D, trim: string, bottom: number) {
+  ctx.fillStyle = trim;
+  ctx.fillRect(6, 7, 31, bottom - 12);
+  ctx.fillStyle = '#494440';
+  ctx.fillRect(8, 9, 27, bottom - 16);
+  ctx.fillStyle = '#75665a';
+  for (let y = 11; y < bottom - 8; y += 3) ctx.fillRect(10, y, 23, 1);
+  ctx.fillStyle = '#9b7b66';
+  ctx.fillRect(8, 10, 2, bottom - 18);
+  ctx.fillRect(33, 10, 2, bottom - 18);
+
+  drawWindshield(ctx, 37, 8, 7, bottom - 13);
+  drawWindshield(ctx, 55, 7, 11, bottom - 11);
+  ctx.fillStyle = trim;
+  ctx.fillRect(42, 7, 14, bottom - 13);
+  ctx.fillRect(66, 11, 5, 1);
+  ctx.fillStyle = '#fff2d97a';
+  ctx.fillRect(44, 8, 10, 1);
+  ctx.fillStyle = '#303e475d';
+  ctx.fillRect(43, bottom - 8, 12, 2);
+  ctx.fillRect(68, 18, 3, 1);
+}
+
+function drawBusRoof(ctx: CanvasRenderingContext2D, trim: string, bottom: number) {
+  const windowY = bottom - 12;
+  ctx.fillStyle = trim;
+  ctx.fillRect(7, 6, 85, windowY - 5);
+  ctx.fillStyle = '#fff2d96b';
+  ctx.fillRect(9, 7, 81, 1);
+  ctx.fillStyle = '#303e4747';
+  ctx.fillRect(9, windowY - 2, 81, 1);
+  ctx.fillRect(22, 9, 1, windowY - 11);
+  ctx.fillRect(80, 9, 1, windowY - 11);
+
+  // Roof-mounted air unit and hatch are visible from above.
+  ctx.fillStyle = '#5d6361';
+  ctx.fillRect(44, 11, 24, 10);
+  ctx.fillStyle = '#c5c4ac';
+  ctx.fillRect(45, 11, 22, 8);
+  ctx.fillStyle = '#8b968c';
+  for (let x = 48; x <= 64; x += 4) ctx.fillRect(x, 13, 2, 4);
+  ctx.fillStyle = '#666b61';
+  ctx.fillRect(28, 13, 9, 7);
+  ctx.fillStyle = '#ece0bb';
+  ctx.fillRect(29, 13, 7, 4);
+
+  drawWindshield(ctx, 92, 7, 10, bottom - 11);
+  for (let x = 9; x < 87; x += 13) {
+    ctx.fillStyle = '#394b53';
+    ctx.fillRect(x, windowY, 10, 7);
+    ctx.fillStyle = '#8faeb1';
+    ctx.fillRect(x + 1, windowY + 1, 8, 1);
+  }
+  ctx.fillStyle = '#303e4788';
+  ctx.fillRect(88, windowY - 2, 1, 11);
+  ctx.fillStyle = '#e2d5b9';
+  ctx.fillRect(9, bottom - 3, 71, 1);
 }
