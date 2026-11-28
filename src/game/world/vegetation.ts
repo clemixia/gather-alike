@@ -10,7 +10,13 @@ import {
 
 type PlantTexture = typeof TREE_TEXTURES[number] | typeof BUSH_TEXTURES[number];
 type Planting = readonly [texture: PlantTexture, x: number, y: number, scale: number];
+interface FieldTree extends Position {
+  texture: typeof TREE_TEXTURES[number];
+  scale: number;
+}
+
 const GROVE_SPACING = 166;
+const TREE_REMOVAL_FRACTION = 0.2;
 
 // The offsets follow the gate so every house style shares the same planting beds.
 const TREES: readonly Planting[] = [
@@ -44,6 +50,34 @@ const FAR_TREES: readonly Planting[] = [
   ['tree-maple', -541, 291, 0.93], ['tree-oak', -172, 325, 0.96], ['tree-birch', 126, 269, 1.02],
   ['tree-maple', 520, 313, 1.04],
 ];
+
+function thinFieldTrees(trees: readonly FieldTree[], anchors: readonly Position[]) {
+  const removeCount = Math.round((trees.length + anchors.length) * TREE_REMOVAL_FRACTION);
+  const keepCount = Math.max(0, trees.length - removeCount);
+  const distanceSquared = Phaser.Math.Distance.Squared;
+  const candidates = trees.map((tree) => ({
+    tree,
+    nearest: anchors.reduce((distance, anchor) => Math.min(distance,
+      distanceSquared(tree.x, tree.y, anchor.x, anchor.y)), Infinity),
+  }));
+  const kept = new Set<FieldTree>();
+
+  // Keep the trees that fill the widest gaps first, starting with the planted anchors.
+  while (kept.size < keepCount) {
+    let farthest = 0;
+    for (let i = 1; i < candidates.length; i++) {
+      if (candidates[i].nearest > candidates[farthest].nearest) farthest = i;
+    }
+    const [{ tree }] = candidates.splice(farthest, 1);
+    kept.add(tree);
+    for (const candidate of candidates) {
+      candidate.nearest = Math.min(candidate.nearest,
+        distanceSquared(tree.x, tree.y, candidate.tree.x, candidate.tree.y));
+    }
+  }
+
+  return trees.filter((tree) => kept.has(tree));
+}
 
 export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   prepareVegetationTextures(scene);
@@ -140,21 +174,27 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   }
 
   // Scatter trees and understory across the full lawn, with room between crowns.
+  const fieldTrees: FieldTree[] = [];
+  const plannedTreeBases = [...treeBases];
   for (let row = lawn.y + 130; row < lawnBottom; row += GROVE_SPACING) {
     for (let column = lawn.x + 75; column < lawnRight; column += GROVE_SPACING) {
       const x = column + fieldRandom.between(-52, 52);
       const y = row + fieldRandom.between(-45, 45);
-      if (fieldRandom.frac() > 0.13 && canPlant(x, y, true) && !hasNeighbor(treeBases, x, y, 108)) {
-        addPlant(fieldRandom.pick(treeTextures), x, y, fieldRandom.realInRange(0.78, 1.13));
+      if (fieldRandom.frac() > 0.13 && canPlant(x, y, true) && !hasNeighbor(plannedTreeBases, x, y, 108)) {
+        const tree = { texture: fieldRandom.pick(treeTextures), x, y, scale: fieldRandom.realInRange(0.78, 1.13) };
+        fieldTrees.push(tree);
+        plannedTreeBases.push(tree);
       }
       const shrubX = x + fieldRandom.between(35, 67) * fieldRandom.sign();
       const shrubY = y + fieldRandom.between(14, 51);
-      if (canPlant(shrubX, shrubY, false) && !hasNeighbor(treeBases, shrubX, shrubY, 36) &&
+      if (canPlant(shrubX, shrubY, false) && !hasNeighbor(plannedTreeBases, shrubX, shrubY, 36) &&
         !hasNeighbor(bushBases, shrubX, shrubY, 32)) {
         addPlant(fieldRandom.pick(bushTextures), shrubX, shrubY, fieldRandom.realInRange(0.78, 1.13));
       }
     }
   }
+
+  for (const { texture, x, y, scale } of thinFieldTrees(fieldTrees, treeBases)) addPlant(texture, x, y, scale);
 
   return { visuals: [...visuals, ...groupGroundScenery(scene, ground)], obstacles };
 }
