@@ -926,6 +926,7 @@ export default class MainScene extends Phaser.Scene {
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 2,
+      resolution: ZOOM_MAX,
     }).setOrigin(0.5).setDepth(LIGHT_GLOW_DEPTH + 1);
   }
 
