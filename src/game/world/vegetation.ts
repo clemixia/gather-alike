@@ -1,8 +1,15 @@
 import Phaser from 'phaser';
+import type { Position } from './callRange';
 import { getStreetLayout, type HouseLayout, type WallRect } from './layouts';
-import { BUSH_TEXTURES, GRASS_TEXTURES, prepareVegetationTextures, type TreeTexture } from './vegetationArt';
+import { getOutsideLawnBounds } from './outside';
+import {
+  BUSH_TEXTURES, FIELD_GRASS_SIZE, FIELD_GRASS_TEXTURES, GRASS_TEXTURES, PLANT_SHADOW, TREE_TEXTURES,
+  prepareVegetationTextures,
+} from './vegetationArt';
 
-type Planting = readonly [texture: TreeTexture | typeof BUSH_TEXTURES[number], x: number, y: number, scale: number];
+type PlantTexture = typeof TREE_TEXTURES[number] | typeof BUSH_TEXTURES[number];
+type Planting = readonly [texture: PlantTexture, x: number, y: number, scale: number];
+const GROVE_SPACING = 166;
 
 // The offsets follow the gate so every house style shares the same planting beds.
 const TREES: readonly Planting[] = [
@@ -37,46 +44,47 @@ const FAR_TREES: readonly Planting[] = [
   ['tree-maple', 520, 313, 1.04],
 ];
 
-export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout, shadows: Phaser.GameObjects.Graphics) {
+export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   prepareVegetationTextures(scene);
   const visuals: Phaser.GameObjects.Image[] = [];
   const obstacles: WallRect[] = [];
+  const treeBases: Position[] = [];
+  const bushBases: Position[] = [];
   const random = new Phaser.Math.RandomDataGenerator(['house-planting']);
   const { bounds, gate } = layout.property;
   const { nearSidewalk, farSidewalk } = getStreetLayout(layout);
   const farEdge = farSidewalk.y + farSidewalk.height;
   const right = bounds.x + bounds.width;
+  const treeTextures = [...TREE_TEXTURES];
   const bushTextures = [...BUSH_TEXTURES];
   const grassTextures = [...GRASS_TEXTURES];
 
-  function addPlant([texture, x, y, scale]: Planting, baseY: number, tree = false) {
-    const worldX = gate.x + x;
-    const worldY = baseY + y;
-    const plant = scene.add.image(worldX, worldY, texture)
-      .setOrigin(0.5, 1).setScale(scale).setDepth(worldY).setName(texture);
+  function addPlant(texture: PlantTexture, x: number, y: number, scale: number) {
+    const tree = texture.startsWith('tree-');
+    const plant = scene.add.image(x, y, texture).setOrigin(0.5, 1).setScale(scale).setDepth(y).setName(texture);
     visuals.push(plant);
-    const shadeWidth = plant.displayWidth * (tree ? 0.76 : 0.9);
-    shadows.fillStyle(0x394a37, 0.19).fillEllipse(worldX + 8, worldY + 1, shadeWidth, tree ? 22 : 9);
-    shadows.fillStyle(0x394a37, 0.18).fillEllipse(worldX + 3, worldY, shadeWidth * 0.64, tree ? 13 : 6);
+    visuals.push(scene.add.image(x + 8, y + 1, PLANT_SHADOW)
+      .setDisplaySize(plant.displayWidth * (tree ? 0.76 : 0.9), tree ? 22 : 9)
+      .setDepth(-1000.5).setName(PLANT_SHADOW));
 
-    if (tree && worldX > bounds.x && worldX < right && worldY < nearSidewalk.y) {
-      obstacles.push({ x: worldX, y: worldY - 6, w: Math.round(17 * scale), h: 10 });
+    (tree ? treeBases : bushBases).push({ x, y });
+    if (tree && x > bounds.x && x < right && y < nearSidewalk.y) {
+      obstacles.push({ x, y: y - 6, w: Math.round(17 * scale), h: 10 });
     }
   }
 
-  for (const planting of TREES) addPlant(planting, gate.y, true);
-  for (const planting of BUSHES) addPlant(planting, gate.y);
-  for (const planting of FAR_TREES) addPlant(planting, farEdge, true);
+  for (const [texture, x, y, scale] of [...TREES, ...BUSHES]) addPlant(texture, gate.x + x, gate.y + y, scale);
+  for (const [texture, x, y, scale] of FAR_TREES) addPlant(texture, gate.x + x, farEdge + y, scale);
 
   // Add looser clusters around trees in the open fields and on the far verge.
   for (const [, x, y] of TREES) {
     if (Math.abs(x) < 440) continue;
     const bush = random.pick(bushTextures);
     const offsetX = x < 0 ? 40 : -40;
-    addPlant([bush, x + offsetX, y + random.between(8, 16), random.realInRange(0.8, 1.17)], gate.y);
+    addPlant(bush, gate.x + x + offsetX, gate.y + y + random.between(8, 16), random.realInRange(0.8, 1.17));
   }
   for (const [, x, y] of FAR_TREES) {
-    addPlant([random.pick(bushTextures), x + 43, y - 66, 0.9], farEdge);
+    addPlant(random.pick(bushTextures), gate.x + x + 43, farEdge + y - 66, 0.9);
   }
 
   // Keep the path, pavement, house, and the two front yard activity areas open.
@@ -97,6 +105,50 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout, shadow
         const grass = scene.add.image(x + random.between(-23, 23), y + random.between(-22, 22), random.pick(grassTextures))
           .setOrigin(0.5, 1).setFlipX(random.frac() < 0.5).setDepth(-997).setName('field-grass');
         visuals.push(grass);
+      }
+    }
+  }
+
+  const lawn = getOutsideLawnBounds(layout);
+  const lawnRight = lawn.x + lawn.width;
+  const lawnBottom = lawn.y + lawn.height;
+  const fieldRandom = new Phaser.Math.RandomDataGenerator(['outer fields']);
+  const fieldTextures = [...FIELD_GRASS_TEXTURES];
+  for (let y = lawn.y; y < lawnBottom; y += FIELD_GRASS_SIZE) {
+    for (let x = lawn.x; x < lawnRight; x += FIELD_GRASS_SIZE) {
+      const patch = scene.add.image(x, y, fieldRandom.pick(fieldTextures))
+        .setOrigin(0, 0).setDepth(-1001.5).setName('field-grass-patch');
+      patch.setCrop(0, 0, Math.min(FIELD_GRASS_SIZE, lawnRight - x), Math.min(FIELD_GRASS_SIZE, lawnBottom - y));
+      visuals.push(patch);
+    }
+  }
+
+  function canPlant(x: number, y: number, tree: boolean) {
+    const fenceMargin = tree ? 54 : 23;
+    const nearCompound = x > bounds.x - fenceMargin && x < right + fenceMargin &&
+      y > bounds.y - fenceMargin && y < gate.y + (tree ? 125 : 24);
+    const nearPavement = y > nearSidewalk.y - (tree ? 28 : 18) && y < farEdge + (tree ? 152 : 34);
+    const nearPath = y >= gate.y && y < nearSidewalk.y && Math.abs(x - gate.x) < gate.span / 2 + (tree ? 64 : 32);
+    return !nearCompound && !nearPavement && !nearPath && x > lawn.x + 24 && x < lawnRight - 24 && y < lawnBottom - 14;
+  }
+
+  function hasNeighbor(bases: Position[], x: number, y: number, radius: number) {
+    return bases.some((base) => (base.x - x) ** 2 + (base.y - y) ** 2 < radius ** 2);
+  }
+
+  // Scatter trees and understory across the full lawn, with room between crowns.
+  for (let row = lawn.y + 130; row < lawnBottom; row += GROVE_SPACING) {
+    for (let column = lawn.x + 75; column < lawnRight; column += GROVE_SPACING) {
+      const x = column + fieldRandom.between(-52, 52);
+      const y = row + fieldRandom.between(-45, 45);
+      if (fieldRandom.frac() > 0.13 && canPlant(x, y, true) && !hasNeighbor(treeBases, x, y, 108)) {
+        addPlant(fieldRandom.pick(treeTextures), x, y, fieldRandom.realInRange(0.78, 1.13));
+      }
+      const shrubX = x + fieldRandom.between(35, 67) * fieldRandom.sign();
+      const shrubY = y + fieldRandom.between(14, 51);
+      if (canPlant(shrubX, shrubY, false) && !hasNeighbor(treeBases, shrubX, shrubY, 36) &&
+        !hasNeighbor(bushBases, shrubX, shrubY, 32)) {
+        addPlant(fieldRandom.pick(bushTextures), shrubX, shrubY, fieldRandom.realInRange(0.78, 1.13));
       }
     }
   }

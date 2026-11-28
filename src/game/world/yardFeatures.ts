@@ -84,7 +84,7 @@ export function buildYardFeatures(scene: Phaser.Scene, layout: HouseLayout) {
   placeProp('flower-bed', garden.x + 192, garden.y + 80, { w: 60, h: 70 });
   placeProp('watering-can', garden.x + 14, garden.y + 90);
 
-  const vegetation = buildVegetation(scene, layout, shadows);
+  const vegetation = buildVegetation(scene, layout);
   visuals.push(...vegetation.visuals);
   obstacles.push(...vegetation.obstacles);
 

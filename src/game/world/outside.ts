@@ -7,6 +7,16 @@ const YARD_TEXTURE = 'outside-yard';
 const GRASS_DECOR_COUNT = 6;
 const GROUND_TILES = ['grass', 'meadow', 'path'] as const;
 export const OUTSIDE_GRASS_COLOR = 0x84975e;
+const LAWN_PADDING = 2000;
+
+export function getOutsideLawnBounds(house: HouseLayout) {
+  return {
+    x: house.left - LAWN_PADDING,
+    y: -LAWN_PADDING,
+    width: house.width + LAWN_PADDING * 2,
+    height: house.height + LAWN_PADDING * 2,
+  };
+}
 
 function grassDecorKey(n: number): string {
   return `grass-decor-${n}`;

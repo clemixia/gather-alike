@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
 
-export type TreeTexture = 'tree-oak' | 'tree-maple' | 'tree-birch' | 'tree-fir';
+export const TREE_TEXTURES = ['tree-oak', 'tree-maple', 'tree-birch', 'tree-fir'] as const;
 export const BUSH_TEXTURES = ['bush-laurel', 'bush-flowering', 'bush-sage'] as const;
 export const GRASS_TEXTURES = ['grass-blades', 'grass-fan', 'grass-reeds'] as const;
+export const FIELD_GRASS_TEXTURES = ['field-grass-a', 'field-grass-b', 'field-grass-c'] as const;
+export const FIELD_GRASS_SIZE = 256;
+export const PLANT_SHADOW = 'plant-shadow';
 
 type Canvas = CanvasRenderingContext2D;
 type LeafCluster = readonly [x: number, y: number, radiusX: number, radiusY: number];
@@ -140,4 +143,26 @@ export function prepareVegetationTextures(scene: Phaser.Scene) {
       ctx.fillRect(12, 4 - index, 1, 2);
     });
   });
+
+  paintTexture(scene, PLANT_SHADOW, 80, 24, (ctx) => {
+    pixelOval(ctx, 40, 12, 40, 11, '#394a3730');
+    pixelOval(ctx, 34, 11, 25, 7, '#394a372e');
+  });
+  for (const key of FIELD_GRASS_TEXTURES) {
+    paintTexture(scene, key, FIELD_GRASS_SIZE, FIELD_GRASS_SIZE, (ctx) => {
+      const random = new Phaser.Math.RandomDataGenerator([key]);
+      for (let i = 0; i < 12; i++) {
+        const x = random.between(16, FIELD_GRASS_SIZE - 16);
+        const y = random.between(10, FIELD_GRASS_SIZE - 10);
+        pixelOval(ctx, x, y, random.between(7, 16), random.between(4, 9), '#74864d25');
+      }
+      for (let i = 0; i < 33; i++) {
+        const tuft = scene.textures.get(GRASS_TEXTURES[i % GRASS_TEXTURES.length]).getSourceImage();
+        if (tuft instanceof HTMLCanvasElement) {
+          ctx.drawImage(tuft, random.between(0, FIELD_GRASS_SIZE - tuft.width),
+            random.between(0, FIELD_GRASS_SIZE - tuft.height));
+        }
+      }
+    });
+  }
 }

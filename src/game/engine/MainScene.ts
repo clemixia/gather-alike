@@ -27,7 +27,7 @@ import {
   preloadFurnitureAssets,
   prepareFurnitureTextures,
 } from '../assets/assets';
-import { createOutsideYardTexture, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
+import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
 
@@ -408,15 +408,10 @@ export default class MainScene extends Phaser.Scene {
 
     const centerX = layout.left + layout.width / 2;
 
-    // 🌳 Far dirt so zoom-out never hits a void, plus a tiled yard around the house
+    const lawn = getOutsideLawnBounds(layout);
     this.worldLawn = this.add
-      .rectangle(
-        centerX,
-        layout.height / 2,
-        layout.width + 4000,
-        layout.height + 4000,
-        OUTSIDE_GRASS_COLOR
-      )
+      .rectangle(lawn.x, lawn.y, lawn.width, lawn.height, OUTSIDE_GRASS_COLOR)
+      .setOrigin(0, 0)
       .setDepth(-1002);
 
     const yard = createOutsideYardTexture(this, layout);
