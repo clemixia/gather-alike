@@ -252,7 +252,8 @@
   border: none;
 }
 
-.hud-edit .hud-pill:hover {
+.hud-edit .hud-pill:hover,
+.hud-edit .hud-pill[aria-expanded='true'] {
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -268,7 +269,7 @@
   z-index: 1300;
 }
 
-.chat-panel {
+.floating-panel {
   position: fixed;
   left: 16px;
   bottom: 80px;
@@ -286,7 +287,7 @@
   box-shadow: 0 10px 24px rgba(32, 22, 28, 0.28);
 }
 
-.chat-panel__header {
+.floating-panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -299,11 +300,11 @@
   user-select: none;
 }
 
-.chat-panel.is-dragging .chat-panel__header {
+.floating-panel.is-dragging .floating-panel__header {
   cursor: grabbing;
 }
 
-.chat-panel__title {
+.floating-panel__title {
   min-width: 0;
   overflow: hidden;
   font-size: 0.88rem;
@@ -312,14 +313,20 @@
   white-space: nowrap;
 }
 
-.chat-panel__count {
+.floating-panel__title h2 {
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.floating-panel__detail {
   margin-top: 3px;
   color: rgba(255, 255, 255, 0.62);
   font-size: 0.7rem;
   font-weight: 600;
 }
 
-.chat-panel__close {
+.floating-panel__close {
   flex: none;
   width: 30px;
   height: 30px;
@@ -330,10 +337,12 @@
   cursor: pointer;
   font-size: 0.85rem;
   line-height: 1;
+  display: grid;
+  place-items: center;
 }
 
-.chat-panel__close:hover,
-.chat-panel__close:focus-visible {
+.floating-panel__close:hover,
+.floating-panel__close:focus-visible {
   background: var(--accent);
   outline: none;
 }

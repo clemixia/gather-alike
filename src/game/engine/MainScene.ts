@@ -7,7 +7,7 @@ import type { AvatarConfig } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
 import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
-import { getFurnitureType, type FurnitureInstance, FURNITURE_SCALE_OVERRIDES } from '../entities/furniture';
+import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type FurnitureInstance } from '../entities/furniture';
 import {
   clampFurnitureX,
   findFreeSpot,
@@ -16,6 +16,7 @@ import {
   getWalkableBounds,
   HOUSE_SIDE_WALL_WIDTH,
   type HouseLayout,
+  type WallRect,
 } from '../world/layouts';
 import {
   preloadCharacterAssets,
@@ -26,7 +27,9 @@ import {
   type CompassDirection,
   preloadFurnitureAssets,
   prepareFurnitureTextures,
+  getFurnitureContacts,
 } from '../assets/assets';
+import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
@@ -39,7 +42,7 @@ export interface MainSceneConfig {
   onRoomChange?: (room: Room | null) => void;
   onCallRangeChange?: (inRange: boolean) => void;
   onReady?: () => void;
-  onFurnitureMove?: (id: string, x: number, y: number) => void;
+  onFurnitureMove?: (id: string, x: number, y: number, layer: number) => void;
 }
 
 interface RemotePlayer {
@@ -50,8 +53,20 @@ interface RemotePlayer {
   currentAvatar: AvatarConfig;
   compass: CompassDirection;
 }
+
+interface FurnitureDrag {
+  id: string;
+  pointerId: number;
+  origin: Position;
+  offsetX: number;
+  offsetY: number;
+  moved: boolean;
+  selectBehindOnClick: boolean;
+}
+
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
-const WALK_THROUGH_FURNITURE = new Set(['chair', 'sofa', 'bed', 'sharebed']);
+const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
+const FLOOR_MAT_DEPTH = -9;
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -112,7 +127,7 @@ export default class MainScene extends Phaser.Scene {
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
   private pendingFurniture: FurnitureInstance[] = [];
   private editMode = false;
-  private draggingFurniture: { id: string; startX: number; startY: number } | null = null;
+  private draggingFurniture: FurnitureDrag | null = null;
   private selectedFurnitureId: string | null = null;
   private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
   private partnerSpeaking = false;
@@ -199,7 +214,6 @@ export default class MainScene extends Phaser.Scene {
     const spawnX = this.currentLayout?.spawn.x ?? 400;
     const spawnY = this.currentLayout?.spawn.y ?? 300;
 
-    // Local player avatar (depth 6 = always on top of furniture)
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
     this.localNameText = this.add
@@ -263,44 +277,30 @@ export default class MainScene extends Phaser.Scene {
 
     // Furniture drag handlers (scene-level)
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const first = this.furnitureSprites.values().next().value;
-      console.log(
-        '🖱️ pointerdown world:', Math.round(pointer.worldX), Math.round(pointer.worldY),
-        '| editMode:', this.editMode,
-        '| furniture:', this.furnitureSprites.size,
-        first ? `| first item at ${Math.round(first.x)},${Math.round(first.y)} size ${first.getData('width')}x${first.getData('height')}` : ''
-      );
-      if (!this.editMode) return;
-      const hitId = this.findFurnitureAt(pointer.worldX, pointer.worldY);
-      if (hitId) {
-        this.selectFurniture(hitId);
-        const sprite = this.furnitureSprites.get(hitId);
-        if (sprite) {
-          this.draggingFurniture = {
-            id: hitId,
-            startX: pointer.worldX - sprite.x,
-            startY: pointer.worldY - sprite.y,
-          };
-        }
-      } else {
+      if (!this.editMode || this.draggingFurniture) return;
+      const sprite = this.findFurnitureAt(pointer.worldX, pointer.worldY);
+      if (!sprite) {
         this.clearSelection();
+        return;
       }
+      const id = sprite.getData('furnitureId') as string;
+      const selectBehindOnClick = this.selectedFurnitureId === id;
+      this.selectFurniture(id);
+      this.draggingFurniture = {
+        id,
+        pointerId: pointer.id,
+        origin: { x: sprite.x, y: sprite.y },
+        offsetX: pointer.worldX - sprite.x,
+        offsetY: pointer.worldY - sprite.y,
+        moved: false,
+        selectBehindOnClick,
+      };
     });
 
-    this.input.on('pointerup', () => {
-      if (this.draggingFurniture) {
-        const sprite = this.furnitureSprites.get(this.draggingFurniture.id);
-        if (sprite) {
-          const spot = this.resolveFurnitureDrop(sprite, sprite.x, sprite.y);
-          sprite.setPosition(spot.x, spot.y);
-          if (this.selectionIndicator) {
-            this.selectionIndicator.setPosition(spot.x, spot.y);
-          }
-          this.callbacksRef.onFurnitureMove?.(this.draggingFurniture.id, spot.x, spot.y);
-        }
-        this.draggingFurniture = null;
-        this.rebuildFurnitureCollision();
-      }
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (this.draggingFurniture?.pointerId !== pointer.id) return;
+      this.updateFurnitureDrag(pointer);
+      this.finishFurnitureDrag(pointer);
     });
 
     // 🖐️ Drag the room to look around. Registered after the furniture handlers
@@ -728,17 +728,6 @@ export default class MainScene extends Phaser.Scene {
     cam.setFollowOffset(-this.panOffset.x, FOCUS_LIFT - this.panOffset.y);
   }
 
-  private resolveFurnitureDrop(
-    sprite: Phaser.GameObjects.Container,
-    x: number,
-    y: number
-  ): { x: number; y: number } {
-    if (!this.currentLayout) return { x, y };
-    const w = (sprite.getData('width') as number) ?? 32;
-    const h = (sprite.getData('height') as number) ?? 32;
-    return findFreeSpot(this.currentLayout, x, y, w, h);
-  }
-
   private updateWorldInteractions(_time: number, delta: number) {
     const feet = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const remoteOccupants = this.remoteOccupants;
@@ -838,26 +827,9 @@ export default class MainScene extends Phaser.Scene {
 
     // Handle furniture dragging
     if (this.draggingFurniture) {
-      const sprite = this.furnitureSprites.get(this.draggingFurniture.id);
-      if (sprite && this.input.activePointer.isDown) {
-        const newX = this.input.activePointer.worldX - this.draggingFurniture.startX;
-        const newY = this.input.activePointer.worldY - this.draggingFurniture.startY;
-        sprite.setPosition(newX, newY);
-        if (this.selectionIndicator) {
-          this.selectionIndicator.setPosition(newX, newY);
-        }
-      } else if (!this.input.activePointer.isDown) {
-        if (sprite) {
-          const spot = this.resolveFurnitureDrop(sprite, sprite.x, sprite.y);
-          sprite.setPosition(spot.x, spot.y);
-          if (this.selectionIndicator) {
-            this.selectionIndicator.setPosition(spot.x, spot.y);
-          }
-          this.callbacksRef.onFurnitureMove?.(this.draggingFurniture.id, spot.x, spot.y);
-        }
-        this.draggingFurniture = null;
-        this.rebuildFurnitureCollision();
-      }
+      const pointer = this.input.manager.pointers[this.draggingFurniture.pointerId];
+      if (pointer?.isDown) this.updateFurnitureDrag(pointer);
+      else this.finishFurnitureDrag();
     }
 
     // Interpolate remote players
@@ -1130,6 +1102,7 @@ export default class MainScene extends Phaser.Scene {
     console.log('🎛️ scene.setEditMode →', enabled);
     this.editMode = enabled;
     if (!enabled) {
+      this.finishFurnitureDrag();
       this.clearSelection();
     }
   }
@@ -1138,6 +1111,8 @@ export default class MainScene extends Phaser.Scene {
     const currentIds = new Set(items.map((f) => f.id));
     for (const [id, sprite] of this.furnitureSprites.entries()) {
       if (!currentIds.has(id)) {
+        if (this.draggingFurniture?.id === id) this.draggingFurniture = null;
+        if (this.selectedFurnitureId === id) this.clearSelection();
         sprite.destroy();
         this.furnitureSprites.delete(id);
       }
@@ -1152,79 +1127,186 @@ export default class MainScene extends Phaser.Scene {
         this.updateFurnitureSprite(sprite, item);
       }
     }
+    this.updateFurnitureDepths();
     this.rebuildFurnitureCollision();
     this.applyWorldObjectDepths();
   }
 
   private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
     const container = this.add.container();
-    container.setData('type', item.type);
     container.setData('furnitureId', item.id);
     this.applyFurnitureVisual(container, item);
     this.positionFurnitureSprite(container, item);
-    container.setDepth(this.furnitureDepth(container));
     return container;
   }
 
-  private getFurnitureDirection(rotation: number): 'south' | 'west' | 'north' | 'east' {
+  private getFurnitureDirection(rotation: number) {
     const step = ((Math.round(rotation / 90) % 4) + 4) % 4;
-    return (['south', 'west', 'north', 'east'] as const)[step];
+    return FURNITURE_DIRECTIONS[step];
   }
 
   private getFurnitureVisual(typeId: string, rotation: number) {
     const type = getFurnitureType(typeId);
     const direction = this.getFurnitureDirection(rotation);
     const dirKey = `furniture-${typeId}-${direction}`;
-    const hasArt = !!type && this.textures.exists(dirKey);
+    const textureKey = type?.expansionArt ? FURNITURE_EXPANSION_KEY : dirKey;
+    const frameName = type?.expansionArt ? dirKey : undefined;
     const scale = FURNITURE_SCALE_OVERRIDES[typeId] ?? 1;
-    const source = hasArt ? this.textures.get(dirKey).source[0] : null;
+    const texture = type && this.textures.exists(textureKey) ? this.textures.get(textureKey) : undefined;
+    const frame = texture && (!frameName || texture.has(frameName)) ? texture.get(frameName) : undefined;
     const sideways = direction === 'east' || direction === 'west';
     const baseWidth = type?.width ?? 32;
     const baseHeight = type?.height ?? 32;
+    const w = (frame?.width ?? (sideways ? baseHeight : baseWidth)) * scale;
+    const h = (frame?.height ?? (sideways ? baseWidth : baseHeight)) * scale;
     return {
-      w: Math.round((source?.width ?? (sideways ? baseHeight : baseWidth)) * scale),
-      h: Math.round((source?.height ?? (sideways ? baseWidth : baseHeight)) * scale),
+      w: Math.round(w),
+      h: Math.round(h),
       type,
-      textureKey: hasArt ? dirKey : null,
+      texture: frame ? texture : undefined,
+      frameName,
+      footprint: frame ? type?.footprints?.[direction] : undefined,
       scale,
     };
   }
 
-  public getFurniturePlacement(typeId: string, x: number, y: number) {
-    if (!this.currentLayout) return { x, y };
+  public getFurniturePlacement(typeId: string, x: number, y: number): Position {
+    const layout = this.currentLayout;
+    if (!layout) return { x, y };
     const { w, h } = this.getFurnitureVisual(typeId, 0);
-    return findFreeSpot(this.currentLayout, x, y, w, h);
+    return findFreeSpot(layout, x, y, w, h);
   }
 
-  private positionFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { x, y } = item;
+  private updateFurnitureDrag(pointer: Phaser.Input.Pointer) {
+    const drag = this.draggingFurniture;
+    if (!drag || !this.currentLayout) return;
+    const sprite = this.furnitureSprites.get(drag.id);
+    if (!sprite) return;
+    const x = pointer.worldX - drag.offsetX;
+    const y = pointer.worldY - drag.offsetY;
+    if (!drag.moved && Math.hypot(x - drag.origin.x, y - drag.origin.y) * this.cameras.main.zoom < 3) return;
+    const w = sprite.getData('width') as number;
+    const h = sprite.getData('height') as number;
+    const spot = findFreeSpot(this.currentLayout, x, y, w, h);
+    if (spot.x === sprite.x && spot.y === sprite.y) return;
+    drag.moved = true;
+    this.positionFurnitureSprite(sprite, spot);
+    this.updateFurnitureDepths();
+  }
+
+  private finishFurnitureDrag(pointer?: Phaser.Input.Pointer) {
+    const drag = this.draggingFurniture;
+    if (!drag) return;
+    this.draggingFurniture = null;
+    const sprite = this.furnitureSprites.get(drag.id);
+    if (!sprite) return;
+    if (drag.moved) {
+      let topLayer = 0;
+      for (const piece of this.furnitureSprites.values()) {
+        topLayer = Math.max(topLayer, piece.getData('layer') as number);
+      }
+      const layer = topLayer + 1;
+      sprite.setData('layer', layer);
+      this.updateFurnitureDepths();
+      this.rebuildFurnitureCollision();
+      this.callbacksRef.onFurnitureMove?.(drag.id, sprite.x, sprite.y, layer);
+    } else if (pointer && drag.selectBehindOnClick) {
+      const behind = this.findFurnitureAt(pointer.worldX, pointer.worldY, drag.id);
+      if (behind) this.selectFurniture(behind.getData('furnitureId') as string);
+    }
+  }
+
+  private positionFurnitureSprite(sprite: Phaser.GameObjects.Container, { x, y }: Position) {
     const width = sprite.getData('width') as number;
     // Keep old furniture available at the nearest side of the smaller house.
     const visibleX = this.currentLayout ? clampFurnitureX(this.currentLayout, x, width) : x;
     sprite.setPosition(visibleX, y);
   }
 
-  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, textureKey, scale } = this.getFurnitureVisual(item.type, item.rotation);
+  private furnitureFloorDepth(sprite: Phaser.GameObjects.Container): number {
+    return sprite.y + (sprite.getData('floorOffsetY') as number);
+  }
 
+  private compareFurnitureLayers(
+    a: Phaser.GameObjects.Container,
+    b: Phaser.GameObjects.Container,
+    selected?: Phaser.GameObjects.Container,
+  ): number {
+    const surface = Number(!!b.getData('floorMat')) - Number(!!a.getData('floorMat'));
+    const selection = Number(a === selected) - Number(b === selected);
+    const layer = (a.getData('layer') as number) - (b.getData('layer') as number);
+    return surface || selection || layer || this.furnitureFloorDepth(a) - this.furnitureFloorDepth(b) ||
+      (a.getData('furnitureId') as string).localeCompare(b.getData('furnitureId') as string);
+  }
+
+  private updateFurnitureDepths() {
+    const pieces = [...this.furnitureSprites.values()];
+    const selected = this.selectedFurnitureId ? this.furnitureSprites.get(this.selectedFurnitureId) : undefined;
+    pieces.sort((a, b) => this.compareFurnitureLayers(a, b, selected));
+
+    // Apply saved stacking where pieces overlap, using floor depth everywhere else.
+    for (const [index, piece] of pieces.entries()) {
+      let depth = piece.getData('floorMat') ? FLOOR_MAT_DEPTH : this.furnitureFloorDepth(piece);
+      const halfWidth = (piece.getData('width') as number) / 2;
+      const halfHeight = (piece.getData('height') as number) / 2;
+      for (let i = 0; i < index; i++) {
+        const behind = pieces[i];
+        if (behind.depth < depth ||
+          Math.abs(piece.x - behind.x) >= halfWidth + (behind.getData('width') as number) / 2 ||
+          Math.abs(piece.y - behind.y) >= halfHeight + (behind.getData('height') as number) / 2) continue;
+        depth = behind.depth + 0.001;
+      }
+      if (piece.depth !== depth) piece.setDepth(depth);
+    }
+  }
+
+  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+    const { w, h, type, texture, frameName, footprint, scale } = this.getFurnitureVisual(item.type, item.rotation);
+
+    container.setData('type', item.type);
     container.setData('width', w);
     container.setData('height', h);
+    container.setData('footprint', footprint ?? null);
+    container.setData('floorMat', !!type?.mat);
+    container.setData('walkThrough', !!type?.mat || !!type?.tabletop || WALK_THROUGH_FURNITURE.has(item.type));
+    const layer = item.props?.layer;
+    container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
     container.removeAll(true);
 
-    // 🌫️ Soft ground shadow (Gather-style depth illusion)
-    const shadow = this.add.ellipse(
-      0,
-      h / 2 - 3,
-      Math.max(8, w * 0.85),
-      Math.max(6, Math.min(14, h * 0.28)),
-      0x000000,
-      0.5
-    );
-    container.add(shadow);
+    const shadowBases = footprint?.map(({ x, y, w, h }) => ({
+      x: x * scale, y: (y + h / 2) * scale, w: w * scale,
+    })) ?? [];
+    if (!shadowBases.length) {
+      const contacts = texture ? getFurnitureContacts(texture, frameName) : undefined;
+      if (contacts?.length) {
+        const left = Math.min(...contacts.map(({ x, w }) => x - w / 2));
+        const right = Math.max(...contacts.map(({ x, w }) => x + w / 2));
+        shadowBases.push({
+          x: (left + right) * scale / 2,
+          y: Math.max(...contacts.map(({ y }) => y)) * scale,
+          w: Math.max((right - left) * scale, w * 0.4),
+        });
+      } else {
+        shadowBases.push({ x: 0, y: h / 2, w: w * 0.8 });
+      }
+    }
+    // Furniture layers follow the frontmost contact with the floor.
+    container.setData('floorOffsetY', Math.max(...shadowBases.map(({ y }) => y)));
+    if (!type?.mat) {
+      const shadow = this.add.graphics().setName('furniture-contact-shadow');
+      for (const { x, y, w } of shadowBases) {
+        const height = Phaser.Math.Clamp(w * 0.16 + 5, 8, 16);
+        shadow.fillStyle(0x36271e, 0.18).fillEllipse(x, y - 1, w + 6, height);
+        shadow.fillStyle(0x36271e, 0.45).fillEllipse(x, y - 1, w + 2, height - 2);
+      }
+      container.add(shadow);
+    }
 
-    if (textureKey) {
-      this.textures.get(textureKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const sprite = this.add.sprite(0, 0, textureKey);
+    if (texture) {
+      if (texture.source[0].scaleMode !== Phaser.Textures.FilterMode.NEAREST) {
+        texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+      const sprite = this.add.sprite(0, 0, texture.key, frameName).setName('furniture-art');
       sprite.setOrigin(0.5);
       sprite.setScale(scale); // EXACT PNG size
       container.add(sprite);
@@ -1232,59 +1314,73 @@ export default class MainScene extends Phaser.Scene {
     } else if (type) {
       const emoji = this.add
         .text(0, 0, type.emoji, { fontSize: `${Math.min(w, h)}px`, align: 'center' })
-        .setOrigin(0.5);
+        .setOrigin(0.5).setName('furniture-art');
       container.add(emoji);
       container.setRotation((item.rotation * Math.PI) / 180);
     } else {
-      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5));
+      container.add(this.add.text(0, 0, '?', { fontSize: '32px' }).setOrigin(0.5).setName('furniture-art'));
     }
+    if (this.selectedFurnitureId === item.id) this.addFurnitureSelectionOutline(container);
   }
 
   private updateFurnitureSprite(sprite: Phaser.GameObjects.Container, item: FurnitureInstance) {
     if (this.draggingFurniture?.id === item.id) return;
     this.applyFurnitureVisual(sprite, item);
     this.positionFurnitureSprite(sprite, item);
-    sprite.setDepth(this.furnitureDepth(sprite));
   }
 
   private selectFurniture(id: string) {
-    this.clearSelection();
+    if (this.selectedFurnitureId === id) return;
+    this.selectionIndicator?.destroy();
     this.selectedFurnitureId = id;
     const sprite = this.furnitureSprites.get(id);
-    if (sprite) {
-      const w = (sprite.getData('width') as number) ?? 32;
-      const h = (sprite.getData('height') as number) ?? 32;
-      this.selectionIndicator = this.add.rectangle(sprite.x, sprite.y, w + 8, h + 8);
-      this.selectionIndicator.setStrokeStyle(2, 0xff8fab);
-      this.selectionIndicator.setFillStyle(0x000000, 0);
-      this.selectionIndicator.setDepth(this.furnitureDepth(sprite) + 1);
-    }
+    if (sprite) this.addFurnitureSelectionOutline(sprite);
+    this.updateFurnitureDepths();
+  }
+
+  private addFurnitureSelectionOutline(sprite: Phaser.GameObjects.Container) {
+    const w = sprite.getData('width') as number;
+    const h = sprite.getData('height') as number;
+    const outline = this.add.rectangle(0, 0, w + 8, h + 8).setStrokeStyle(2, 0xff8fab);
+    sprite.add(outline);
+    this.selectionIndicator = outline;
   }
 
   private clearSelection() {
+    if (!this.selectedFurnitureId) return;
     this.selectedFurnitureId = null;
     if (this.selectionIndicator) {
       this.selectionIndicator.destroy();
       this.selectionIndicator = null;
     }
+    this.updateFurnitureDepths();
   }
 
-  private findFurnitureAt(x: number, y: number): string | null {
-    for (const [id, sprite] of this.furnitureSprites.entries()) {
-      const w = (sprite.getData('width') as number) ?? 32;
-      const h = (sprite.getData('height') as number) ?? 32;
-      const halfW = w / 2;
-      const halfH = h / 2;
-      if (
-        x >= sprite.x - halfW &&
-        x <= sprite.x + halfW &&
-        y >= sprite.y - halfH &&
-        y <= sprite.y + halfH
-      ) {
-        return id;
+  private findFurnitureAt(x: number, y: number, behindId?: string) {
+    const hits: Phaser.GameObjects.Container[] = [];
+    for (const sprite of this.furnitureSprites.values()) {
+      const dx = x - sprite.x;
+      const dy = y - sprite.y;
+      const image = sprite.getByName('furniture-art');
+      if (image instanceof Phaser.GameObjects.Sprite) {
+        const pixelX = Math.floor(dx / image.scaleX + image.displayOriginX);
+        const pixelY = Math.floor(dy / image.scaleY + image.displayOriginY);
+        const alpha = this.textures.getPixelAlpha(pixelX, pixelY, image.texture.key, image.frame.name);
+        if ((alpha ?? 0) <= 10) continue;
+      } else {
+        const w = sprite.getData('width') as number;
+        const h = sprite.getData('height') as number;
+        if (Math.abs(dx) > w / 2 || Math.abs(dy) > h / 2) continue;
       }
+      hits.push(sprite);
     }
-    return null;
+    if (hits.length < 2) return hits[0];
+    if (!behindId) return hits.sort((a, b) => b.depth - a.depth)[0];
+
+    // Cycle through the saved order so a fully covered piece is still selectable.
+    hits.sort((a, b) => this.compareFurnitureLayers(b, a));
+    const current = hits.findIndex((sprite) => sprite.getData('furnitureId') === behindId);
+    return hits[(current + 1) % hits.length];
   }
 
   public getSelectedFurnitureId(): string | null {
@@ -1303,48 +1399,49 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private furnitureDepth(sprite: Phaser.GameObjects.Container): number {
-    const type = sprite.getData('type') as string;
-    const h = (sprite.getData('height') as number) ?? 32;
-    // Sit/lie pieces sort at their center so the character stays visible on top.
-    if (WALK_THROUGH_FURNITURE.has(type)) return sprite.y;
-    return sprite.y + h / 2;
+  private avatarDepth({ x, y }: Position): number {
+    let depth = y;
+    // Draw an avatar on its seat or bed while keeping the furniture in floor order.
+    for (const sprite of this.furnitureSprites.values()) {
+      if (y < sprite.y || y > this.furnitureFloorDepth(sprite) || sprite.depth <= depth) continue;
+      if (!WALK_THROUGH_FURNITURE.has(sprite.getData('type') as string)) continue;
+      const w = sprite.getData('width') as number;
+      if (Math.abs(x - sprite.x) <= w / 2) depth = sprite.depth;
+    }
+    return depth + 0.1;
   }
 
   private applyWorldObjectDepths() {
     if (this.localAvatar && this.localPhysicsBody) {
-      this.localAvatar.setDepth(this.localPhysicsBody.y + 0.1);
+      this.localAvatar.setDepth(this.avatarDepth(this.localPhysicsBody));
     }
 
     this.remotePlayers.forEach((rp) => {
-      rp.avatar.setDepth(rp.avatar.getContainer().y + 0.1);
+      rp.avatar.setDepth(this.avatarDepth(rp.avatar.getContainer()));
     });
-
-    for (const sprite of this.furnitureSprites.values()) {
-      const depth = this.furnitureDepth(sprite);
-      if (sprite.depth !== depth) sprite.setDepth(depth);
-    }
-
-    if (this.selectionIndicator && this.selectedFurnitureId) {
-      const selected = this.furnitureSprites.get(this.selectedFurnitureId);
-      if (selected) {
-        const depth = this.furnitureDepth(selected) + 1;
-        if (this.selectionIndicator.depth !== depth) this.selectionIndicator.setDepth(depth);
-      }
-    }
   }
 
   private rebuildFurnitureCollision() {
-    if (this.furnitureCollider) {
-      this.furnitureCollider.destroy();
+    if (!this.furnitureCollider) {
+      this.furnitureBodies = this.physics.add.staticGroup();
+      this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
+    } else {
+      this.furnitureBodies.clear(true, true);
     }
-
-    this.furnitureBodies = this.physics.add.staticGroup();
 
     for (const [id, sprite] of this.furnitureSprites.entries()) {
       const type = sprite.getData('type') as string;
-      if (WALK_THROUGH_FURNITURE.has(type)) continue; // 🛋️ no collision → walk on & sit/lie
+      if (sprite.getData('walkThrough')) continue;
 
+      const footprint = sprite.getData('footprint') as readonly WallRect[] | null;
+      if (footprint) {
+        const scale = FURNITURE_SCALE_OVERRIDES[type] ?? 1;
+        for (const { x, y, w, h } of footprint) {
+          const body = this.addStaticBox(this.furnitureBodies, sprite.x + x * scale, sprite.y + y * scale, w * scale, h * scale);
+          body.setData('furnitureId', id);
+        }
+        continue;
+      }
       const w = (sprite.getData('width') as number) ?? 32;
       const h = (sprite.getData('height') as number) ?? 32;
       // Collide with the feet strip, same idea as wall bases — walk up to the art.
@@ -1354,7 +1451,6 @@ export default class MainScene extends Phaser.Scene {
       body.setData('furnitureId', id);
     }
 
-    this.furnitureCollider = this.physics.add.collider(this.localPhysicsBody, this.furnitureBodies);
     if (this.walkAway) this.planWalkAway(this.walkAway.roomId);
   }
 }

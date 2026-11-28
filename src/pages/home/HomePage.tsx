@@ -180,8 +180,8 @@ export default function HomePage() {
     handleAction
   );
 
-  // Sync furniture to scene
-  useEffect(() => {
+  // Sync furniture to the scene before the next edit.
+  useLayoutEffect(() => {
     if (!sceneReady) return;
     const scene = gameRef.current?.getScene();
     scene?.setFurniture(furniture);
@@ -310,8 +310,9 @@ export default function HomePage() {
         scene.setFurniture(furnitureRef.current);
       }
     },
-    onFurnitureMove: (id: string, x: number, y: number) => {
-      moveFurniture(id, x, y);
+    onFurnitureMove: (id: string, x: number, y: number, layer: number) => {
+      const item = furnitureRef.current.find((piece) => piece.id === id);
+      if (item) void moveFurniture(item, x, y, layer);
     },
   };
 
@@ -321,30 +322,28 @@ export default function HomePage() {
     return ok;
   }
 
-  async function handleFurnitureSelect(type: FurnitureType) {
-  const pos = localPositionRef.current;
-  const x = pos ? pos.x + 50 : 400;
-  const y = pos ? pos.y : 300;
-  
-  console.log('🪑 Attempting to add:', type.id, 'at', x, y);
-  const spot = gameRef.current?.getScene()?.getFurniturePlacement(type.id, x, y) ?? { x, y };
-  const result = await addFurniture(type.id, spot.x, spot.y);
-  
-  if (!result) {
-    console.error('❌ Supabase rejected the insert! Check F12 console for the exact error.');
-    alert('Failed to add furniture! Open F12 Console and paste the red error here.');
-  } else {
-    console.log('✅ Success! Furniture added:', result);
+  function handleToggleFurnitureEdit() {
+    const enabled = !editMode;
+    setEditMode(enabled);
+    setCatalogOpen(enabled);
+    if (!enabled) setSelectedFurnitureId(null);
   }
-}
 
-  function handleRotateSelected() {
-    if (!selectedFurnitureId) return;
+  async function handleFurnitureSelect(type: FurnitureType) {
+    const scene = gameRef.current?.getScene();
+    if (!scene) return false;
 
-    const item = furniture.find((f) => f.id === selectedFurnitureId);
+    const pos = localPositionRef.current;
+    const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
+    return Boolean(await addFurniture(type.id, spot.x, spot.y));
+  }
+
+  async function handleRotateSelected() {
+    const id = gameRef.current?.getScene()?.getSelectedFurnitureId();
+    const item = furnitureRef.current.find((f) => f.id === id);
     if (!item) return;
 
-    rotateFurniture(selectedFurnitureId, (item.rotation + 90) % 360);
+    await rotateFurniture(item.id, (item.rotation + 90) % 360);
   }
 
   function handleDeleteSelected() {
@@ -417,7 +416,8 @@ export default function HomePage() {
 
       {editMode && (
         <div className="hud-edit hud-cluster">
-          <button className="hud-pill" type="button" onClick={() => setCatalogOpen(true)}>
+          <button className="hud-pill" type="button" aria-expanded={catalogOpen} aria-controls="furniture-picker"
+            onClick={() => setCatalogOpen((open) => !open)}>
             <Icon name="plus" size={16} />
             Add furniture
           </button>
@@ -462,7 +462,7 @@ export default function HomePage() {
         onToggleChat={() => setChatOpen((o) => !o)}
         onWave={sendWave}
         onOpenEmoji={() => setEmojiOpen(true)}
-        onToggleEdit={() => setEditMode((e) => !e)}
+        onToggleEdit={handleToggleFurnitureEdit}
       />
 
             {/* Call panel */}
@@ -505,7 +505,7 @@ export default function HomePage() {
       )}
 
       {/* Furniture catalog */}
-      {catalogOpen && (
+      {editMode && catalogOpen && (
         <FurnitureCatalog
           onSelect={handleFurnitureSelect}
           onClose={() => setCatalogOpen(false)}

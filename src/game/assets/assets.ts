@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
-import { FURNITURE_CATALOG } from '../entities/furniture';
+import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
+import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_KEY } from './furnitureExpansion';
+
+export { FURNITURE_DIRECTIONS };
 
 export const CHARACTER_LOOKS = ['boy', 'girl'];
 export const DIRECTIONS = ['south', 'north', 'east', 'west'] as const;
@@ -156,22 +159,69 @@ export function preloadHouseAssets(scene: Phaser.Scene): void {
   }
 }
 
-function replaceWithTrimmed(scene: Phaser.Scene, key: string): Box | null {
-  const textures = scene.textures;
-  if (!textures.exists(key)) return null;
-  const px = readPixels(textures.get(key));
-  const box = px ? measureAlpha(px.data, px.w, px.h) : null;
-  if (!px || !box) return null;
-  const canvas = crop(px.source, box);
-  textures.remove(key);
-  textures.addCanvas(key, canvas);
-  return box;
+interface FurnitureContact {
+  x: number;
+  y: number;
+  w: number;
 }
 
-export const FURNITURE_DIRECTIONS = ['south', 'west', 'north', 'east'] as const;
+const furnitureContacts = new WeakMap<Phaser.Textures.Texture | Phaser.Textures.Frame, readonly FurnitureContact[]>();
+const preparedFurnitureAtlases = new WeakSet<Phaser.Textures.Texture>();
+
+function measureFurnitureContacts(data: Uint8ClampedArray, sourceWidth: number, box: Box): FurnitureContact[] {
+  // Alpha at the foot of each column separates legs from the open space below a seat or tabletop.
+  const columnBottoms = Array.from({ length: box.w }, (_, column) => {
+    for (let row = box.h - 1; row >= 0; row--) {
+      if (data[((box.y + row) * sourceWidth + box.x + column) * 4 + 3] >= 128) return row;
+    }
+    return -Infinity;
+  });
+  const floor = Math.max(...columnBottoms);
+  if (!Number.isFinite(floor)) return [];
+
+  const contacts: FurnitureContact[] = [];
+  let start = 0;
+  let lowest = -Infinity;
+  for (let column = 0; column <= box.w; column++) {
+    const bottom = columnBottoms[column] ?? -Infinity;
+    if (bottom >= floor - 2) {
+      lowest = Math.max(lowest, bottom);
+      continue;
+    }
+    if (column > start) {
+      contacts.push({ x: (start + column - box.w) / 2, y: lowest + 1 - box.h / 2, w: column - start });
+    }
+    start = column + 1;
+    lowest = -Infinity;
+  }
+  return contacts;
+}
+
+export function getFurnitureContacts(texture: Phaser.Textures.Texture, frame?: string) {
+  return furnitureContacts.get(frame ? texture.get(frame) : texture);
+}
+
+function prepareFurnitureTexture(scene: Phaser.Scene, key: string) {
+  const textures = scene.textures;
+  if (!textures.exists(key)) return;
+  const original = textures.get(key);
+  if (furnitureContacts.has(original)) return;
+  const px = readPixels(original);
+  const box = px ? measureAlpha(px.data, px.w, px.h) : null;
+  if (!px || !box) return;
+  let texture: Phaser.Textures.Texture | null = original;
+  if (box.w !== px.w || box.h !== px.h) {
+    const canvas = crop(px.source, box);
+    textures.remove(key);
+    texture = textures.addCanvas(key, canvas);
+  }
+  if (texture) furnitureContacts.set(texture, measureFurnitureContacts(px.data, px.w, box));
+}
 
 export function preloadFurnitureAssets(scene: Phaser.Scene): void {
+  scene.load.atlas(FURNITURE_EXPANSION_KEY, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_ATLAS);
   for (const item of FURNITURE_CATALOG) {
+    if (item.expansionArt) continue;
     for (const dir of FURNITURE_DIRECTIONS) {
       scene.load.image(`furniture-${item.id}-${dir}`, `/assets/furniture/${item.id}/${dir}.png`);
     }
@@ -180,8 +230,26 @@ export function preloadFurnitureAssets(scene: Phaser.Scene): void {
 
 export function prepareFurnitureTextures(scene: Phaser.Scene): void {
   for (const item of FURNITURE_CATALOG) {
+    if (item.expansionArt) continue;
     for (const dir of FURNITURE_DIRECTIONS) {
-      replaceWithTrimmed(scene, `furniture-${item.id}-${dir}`);
+      prepareFurnitureTexture(scene, `furniture-${item.id}-${dir}`);
     }
   }
+
+  if (!scene.textures.exists(FURNITURE_EXPANSION_KEY)) return;
+  const atlas = scene.textures.get(FURNITURE_EXPANSION_KEY);
+  if (preparedFurnitureAtlases.has(atlas)) return;
+  const pixels = readPixels(atlas);
+  if (!pixels) return;
+  for (const item of FURNITURE_CATALOG) {
+    if (!item.expansionArt || item.mat) continue;
+    for (const dir of FURNITURE_DIRECTIONS) {
+      const key = `furniture-${item.id}-${dir}`;
+      if (!atlas.has(key)) continue;
+      const frame = atlas.get(key);
+      const { cutX: x, cutY: y, cutWidth: w, cutHeight: h } = frame;
+      furnitureContacts.set(frame, measureFurnitureContacts(pixels.data, pixels.w, { x, y, w, h }));
+    }
+  }
+  preparedFurnitureAtlases.add(atlas);
 }
