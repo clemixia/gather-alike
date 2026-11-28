@@ -385,7 +385,7 @@ export default function HomePage() {
       <aside className={`hud-sidebar hud-card${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
         <header className="hud-couple">
           <img className="hud-couple__logo" src="/assets/logo/logo.png" alt="" width={36} height={36} />
-          <div className="hud-couple__meta" id="home-sidebar-identity" hidden={sidebarCollapsed}>
+          <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
             <p className="hud-couple__name">{couple.couple_name}</p>
             <p className="hud-couple__you">{profile?.display_name}</p>
             <p className={`hud-status ${statusInfo.tone}`}>
@@ -402,11 +402,11 @@ export default function HomePage() {
             aria-controls="home-sidebar-identity home-sidebar-actions"
             onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
           >
-            <Icon name={sidebarCollapsed ? 'arrowRight' : 'arrowLeft'} size={17} />
+            <Icon name="arrowLeft" size={17} />
           </button>
         </header>
 
-        <div id="home-sidebar-actions" hidden={sidebarCollapsed}>
+        <div className="hud-sidebar__content" id="home-sidebar-actions" inert={sidebarCollapsed}>
           <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
             <button className="hud-sidebar__action" type="button" aria-label="Edit furniture"
               aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
