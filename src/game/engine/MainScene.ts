@@ -12,6 +12,7 @@ import {
   clampFurnitureX,
   findFreeSpot,
   getHouseLayout,
+  getStreetLayout,
   getWalkableBounds,
   HOUSE_SIDE_WALL_WIDTH,
   type HouseLayout,
@@ -28,6 +29,7 @@ import {
 } from '../assets/assets';
 import { createOutsideYardTexture, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
+import { Street } from '../world/Street';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
@@ -95,6 +97,7 @@ export default class MainScene extends Phaser.Scene {
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldYard: Phaser.GameObjects.Image | null = null;
   private yardFeatures: Phaser.GameObjects.GameObject[] = [];
+  private street: Street | null = null;
   private worldWallVisuals: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
   private wallBases: { sprite: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle; baseY: number }[] = [];
   private wallPosts: (Phaser.GameObjects.TileSprite | Phaser.GameObjects.Rectangle)[] = [];
@@ -216,9 +219,9 @@ export default class MainScene extends Phaser.Scene {
     spawnBody.setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
     this.physics.add.collider(this.localPhysicsBody, this.doorBodies);
-    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.updateRoomDoors, this);
+    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateRoomDoors, this);
+      this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
     });
 
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
@@ -353,6 +356,8 @@ export default class MainScene extends Phaser.Scene {
     this.worldLawn = null;
     this.worldYard = null;
     this.yardFeatures = [];
+    this.street?.destroy();
+    this.street = null;
     this.draggingFurniture = null;
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
@@ -378,6 +383,7 @@ export default class MainScene extends Phaser.Scene {
       this.worldYard = null;
     }
     this.yardFeatures.forEach((feature) => feature.destroy());
+    this.street?.destroy();
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
     this.wallBases = [];
@@ -423,6 +429,15 @@ export default class MainScene extends Phaser.Scene {
     for (const obstacle of obstacles) {
       this.addWallCollider(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
     }
+
+    const street = getStreetLayout(layout);
+    this.street = new Street(this, street);
+    const { road, crosswalk } = street;
+    const crossingRight = crosswalk.x + crosswalk.width;
+    const roadRight = road.x + road.width;
+    // Pedestrians use the marked crossing. Keep the traffic lanes on either side clear.
+    this.addWallCollider((road.x + crosswalk.x) / 2, road.y + road.height / 2, crosswalk.x - road.x, road.height);
+    this.addWallCollider((crossingRight + roadRight) / 2, road.y + road.height / 2, roadRight - crossingRight, road.height);
 
     // The floor meets the centers of the outer wall posts.
     if (this.textures.exists(floorKey)) {
@@ -727,13 +742,14 @@ export default class MainScene extends Phaser.Scene {
     return findFreeSpot(this.currentLayout, x, y, w, h);
   }
 
-  private updateRoomDoors(_time: number, delta: number) {
+  private updateWorldInteractions(_time: number, delta: number) {
     const feet = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const remoteOccupants: Position[] = [];
     for (const player of this.remotePlayers.values()) {
       remoteOccupants.push(player.avatar.getContainer());
     }
     for (const door of this.roomDoors) door.update(delta, feet, remoteOccupants);
+    this.street?.update(delta, feet.center, remoteOccupants);
   }
 
   update(_time: number, delta: number) {

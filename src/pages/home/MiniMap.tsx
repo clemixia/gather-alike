@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getWalkableBounds } from '../../game/world/layouts';
+import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getStreetLayout, getWalkableBounds } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
 import '../../styles/minimap.css';
 
@@ -22,6 +22,7 @@ export default function MiniMap({ getScene }: Props) {
   const layout = getHouseLayout(null);
   const map = getWalkableBounds(layout);
   const { bounds, gate, entryDepth, garden } = layout.property;
+  const { nearSidewalk, road, farSidewalk, crosswalk } = getStreetLayout(layout);
   const [shot, setShot] = useState<Snapshot | null>(null);
   const getSceneRef = useRef(getScene);
 
@@ -83,7 +84,7 @@ export default function MiniMap({ getScene }: Props) {
         className="minimap__board"
         viewBox={`${map.x} ${map.y} ${map.width} ${map.height}`}
         role="img"
-        aria-label="House and yard map. Click to look there."
+        aria-label="House, yard, and street map. Click to look there."
         onClick={handleClick}
       >
         <rect {...bounds} fill="#84975e" />
@@ -95,6 +96,10 @@ export default function MiniMap({ getScene }: Props) {
           height={gate.y - FRONT_DOOR.y + entryDepth}
           fill="#d5ad91"
         />
+        <rect {...nearSidewalk} fill="#d5c8ba" />
+        <rect {...road} fill="#575b5f" />
+        <rect {...farSidewalk} fill="#d5c8ba" />
+        <rect {...crosswalk} fill="#efe2cc" />
         {layout.rooms.map((room) => (
           <rect
             key={room.id}

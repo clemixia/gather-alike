@@ -105,7 +105,7 @@ export const FRONT_GATE: Doorway = {
 const PROPERTY: PropertyLayout = {
   bounds: PROPERTY_BOUNDS,
   gate: FRONT_GATE,
-  entryDepth: 96,
+  entryDepth: 188,
   playground: { x: 104, y: HOUSE_HEIGHT + 17, width: 238, height: 126 },
   garden: { x: 558, y: HOUSE_HEIGHT + 17, width: 238, height: 126 },
 };
@@ -121,9 +121,32 @@ const FRONT_YARD: RoomZone = {
   },
 };
 
+export const ROAD_LANE_COUNT = 4;
+export const ROAD_LANE_WIDTH = 72;
+export const ROAD_SHOULDER = 12;
+const SIDEWALK_WIDTH = 42;
+export const STREET_VERGE_WIDTH = 32;
+
+export function getStreetLayout(layout: HouseLayout) {
+  const { bounds, gate, entryDepth } = layout.property;
+  const nearSidewalk = {
+    x: bounds.x, y: gate.y + entryDepth, width: bounds.width, height: SIDEWALK_WIDTH,
+  };
+  const road = {
+    ...nearSidewalk,
+    y: nearSidewalk.y + nearSidewalk.height,
+    height: ROAD_LANE_COUNT * ROAD_LANE_WIDTH + ROAD_SHOULDER * 2,
+  };
+  const farSidewalk = { ...nearSidewalk, y: road.y + road.height };
+  const crosswalk = { ...road, x: gate.x - gate.span / 2, width: gate.span };
+  return { nearSidewalk, road, farSidewalk, crosswalk };
+}
+
 export function getWalkableBounds(layout: HouseLayout): Area {
-  const { bounds, entryDepth } = layout.property;
-  return { ...bounds, height: bounds.height + entryDepth };
+  const { bounds } = layout.property;
+  const { farSidewalk } = getStreetLayout(layout);
+  const bottom = farSidewalk.y + farSidewalk.height + STREET_VERGE_WIDTH / 2;
+  return { ...bounds, height: bottom - bounds.y };
 }
 
 export function getFenceSegments(layout: HouseLayout): WallRect[] {
