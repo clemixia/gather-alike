@@ -207,16 +207,6 @@ a:hover {
   gap: 6px;
 }
 
-.catalog-tile__mark {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: #fff0f4;
-  color: var(--accent-dark);
-  display: grid;
-  place-items: center;
-}
-
 .pill {
   display: inline-flex;
   align-items: center;

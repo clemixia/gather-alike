@@ -1,36 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ChatMessage } from '../hooks/useChat';
-import '../../../styles/hud.css';
-
-const CHAT_POSITION_KEY = 'our-tiny-home:chat-position';
-const CHAT_MARGIN = 16;
-
-interface ChatPosition {
-  left: number;
-  top: number;
-}
-
-function readChatPosition(): ChatPosition | null {
-  try {
-    const value = localStorage.getItem(CHAT_POSITION_KEY);
-    if (!value) return null;
-    const position = JSON.parse(value) as Partial<ChatPosition>;
-    const left = position.left;
-    const top = position.top;
-    if (typeof left !== 'number' || typeof top !== 'number') return null;
-    return { left, top };
-  } catch {
-    return null;
-  }
-}
-
-function writeChatPosition(position: ChatPosition) {
-  try {
-    localStorage.setItem(CHAT_POSITION_KEY, JSON.stringify(position));
-  } catch {
-    // Ignore storage errors.
-  }
-}
+import FloatingPanel from '../../../ui/FloatingPanel';
 
 interface Props {
   messages: ChatMessage[];
@@ -50,10 +20,6 @@ export default function ChatPanel({
   onClose,
 }: Props) {
   const [text, setText] = useState('');
-  const [position, setPosition] = useState<ChatPosition | null>(readChatPosition);
-  const [dragging, setDragging] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ offsetX: number; offsetY: number; pointerId: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const prevLengthRef = useRef(0);
 
@@ -82,79 +48,15 @@ export default function ChatPanel({
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  function clampPosition(left: number, top: number): ChatPosition {
-    const panel = panelRef.current;
-    const width = panel?.offsetWidth ?? 360;
-    const height = panel?.offsetHeight ?? 480;
-    return {
-      left: Math.min(Math.max(CHAT_MARGIN, left), Math.max(CHAT_MARGIN, window.innerWidth - width - CHAT_MARGIN)),
-      top: Math.min(Math.max(CHAT_MARGIN, top), Math.max(CHAT_MARGIN, window.innerHeight - height - CHAT_MARGIN)),
-    };
-  }
-
-  function handleDragStart(event: PointerEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest('button')) return;
-    const panel = panelRef.current;
-    if (!panel) return;
-    const bounds = panel.getBoundingClientRect();
-    dragRef.current = {
-      offsetX: event.clientX - bounds.left,
-      offsetY: event.clientY - bounds.top,
-      pointerId: event.pointerId,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDragging(true);
-    event.preventDefault();
-  }
-
-  function handleDrag(event: PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
-    const nextPosition = clampPosition(
-      event.clientX - dragRef.current.offsetX,
-      event.clientY - dragRef.current.offsetY,
-    );
-    setPosition(nextPosition);
-    writeChatPosition(nextPosition);
-  }
-
-  function handleDragEnd(event: PointerEvent<HTMLDivElement>) {
-    if (dragRef.current?.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setDragging(false);
-    event.currentTarget.releasePointerCapture(event.pointerId);
-  }
-
   return (
-    <div
-      ref={panelRef}
-      className={`chat-panel${dragging ? ' is-dragging' : ''}`}
-      style={position ? { left: position.left, top: position.top, right: 'auto', bottom: 'auto' } : undefined}
+    <FloatingPanel
+      className="chat-panel"
+      positionKey="our-tiny-home:chat-position"
+      title={`💬 Chat with ${partnerName}`}
+      detail={`${messages.length} message${messages.length !== 1 ? 's' : ''}`}
+      closeLabel="Close chat"
+      onClose={onClose}
     >
-      {/* Header */}
-      <div
-        className="chat-panel__header"
-        onPointerDown={handleDragStart}
-        onPointerMove={handleDrag}
-        onPointerUp={handleDragEnd}
-        onPointerCancel={handleDragEnd}
-        aria-label="Drag chat window"
-      >
-        <div className="chat-panel__title">
-          <div>💬 Chat with {partnerName}</div>
-          <div className="chat-panel__count">
-            {messages.length} message{messages.length !== 1 ? 's' : ''}
-          </div>
-        </div>
-        <button
-          className="chat-panel__close"
-          type="button"
-          onClick={onClose}
-          aria-label="Close chat"
-        >
-          ✕
-        </button>
-      </div>
-
       {/* Messages */}
       <div
         ref={scrollRef}
@@ -206,6 +108,6 @@ export default function ChatPanel({
           Send
         </button>
       </form>
-    </div>
+    </FloatingPanel>
   );
 }

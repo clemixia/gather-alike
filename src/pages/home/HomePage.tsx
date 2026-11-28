@@ -322,14 +322,20 @@ export default function HomePage() {
     return ok;
   }
 
+  function handleToggleFurnitureEdit() {
+    const enabled = !editMode;
+    setEditMode(enabled);
+    setCatalogOpen(enabled);
+    if (!enabled) setSelectedFurnitureId(null);
+  }
+
   async function handleFurnitureSelect(type: FurnitureType) {
     const scene = gameRef.current?.getScene();
-    if (!scene) return;
+    if (!scene) return false;
 
     const pos = localPositionRef.current;
     const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
-    const result = await addFurniture(type.id, spot.x, spot.y);
-    if (!result) alert('Failed to add furniture.');
+    return Boolean(await addFurniture(type.id, spot.x, spot.y));
   }
 
   async function handleRotateSelected() {
@@ -410,7 +416,8 @@ export default function HomePage() {
 
       {editMode && (
         <div className="hud-edit hud-cluster">
-          <button className="hud-pill" type="button" onClick={() => setCatalogOpen(true)}>
+          <button className="hud-pill" type="button" aria-expanded={catalogOpen} aria-controls="furniture-picker"
+            onClick={() => setCatalogOpen((open) => !open)}>
             <Icon name="plus" size={16} />
             Add furniture
           </button>
@@ -455,7 +462,7 @@ export default function HomePage() {
         onToggleChat={() => setChatOpen((o) => !o)}
         onWave={sendWave}
         onOpenEmoji={() => setEmojiOpen(true)}
-        onToggleEdit={() => setEditMode((e) => !e)}
+        onToggleEdit={handleToggleFurnitureEdit}
       />
 
             {/* Call panel */}
@@ -498,7 +505,7 @@ export default function HomePage() {
       )}
 
       {/* Furniture catalog */}
-      {catalogOpen && (
+      {editMode && catalogOpen && (
         <FurnitureCatalog
           onSelect={handleFurnitureSelect}
           onClose={() => setCatalogOpen(false)}

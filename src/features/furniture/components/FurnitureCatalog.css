@@ -1,0 +1,221 @@
+.floating-panel.furniture-panel {
+  left: auto;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  width: min(384px, calc(100vw - 32px));
+  height: min(556px, calc(100dvh - 112px));
+}
+
+.furniture-panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.furniture-panel__title .icon,
+.furniture-group h3 .icon {
+  color: #ffb3c6;
+}
+
+.furniture-categories {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.furniture-categories button {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5e5e9;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.furniture-categories button:hover {
+  background: rgba(255, 143, 171, 0.18);
+}
+
+.furniture-categories button[aria-pressed='true'] {
+  border-color: transparent;
+  background: #ffd1dd;
+  color: #432431;
+}
+
+.furniture-panel__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+.furniture-group {
+  display: grid;
+  gap: 8px;
+}
+
+.furniture-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #fae9ed;
+  font-size: 0.84rem;
+}
+
+.furniture-group__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.furniture-option {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 7px;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  padding: 5px 5px 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.furniture-option:not(:disabled):hover {
+  border-color: var(--accent);
+  background: rgba(255, 143, 171, 0.16);
+}
+
+.furniture-option:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.furniture-option__preview {
+  display: grid;
+  place-items: center;
+  min-height: 51px;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 30%, #f9e6d8, #e8c6b5);
+}
+
+.furniture-option__preview img {
+  object-fit: contain;
+}
+
+.furniture-preview__sprite {
+  background-repeat: no-repeat;
+}
+
+.furniture-option__name {
+  align-self: center;
+  font-size: 0.75rem;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.furniture-group__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+  margin: 0 0 3px;
+}
+
+.furniture-filter {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.furniture-filter legend {
+  padding: 0 0 5px;
+  color: #ead3da;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.furniture-filter__options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  background: rgba(22, 12, 19, 0.28);
+}
+
+.furniture-filter__option {
+  position: relative;
+  min-width: 0;
+}
+
+.furniture-filter__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.furniture-filter__option span {
+  display: block;
+  padding: 6px 2px;
+  border-radius: 6px;
+  color: #f5e5e9;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.furniture-filter__option:hover span {
+  background: rgba(255, 143, 171, 0.16);
+}
+
+.furniture-filter__option input:checked + span {
+  background: #ffd1dd;
+  color: #432431;
+}
+
+.furniture-categories button:focus-visible,
+.furniture-option:focus-visible,
+.furniture-filter__option input:focus-visible + span {
+  outline: 2px solid #ffb3c6;
+  outline-offset: 1px;
+}
+
+.furniture-panel__status {
+  flex: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 9px 12px;
+  color: #f2d9e2;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.furniture-panel__status.is-error {
+  color: #ffb3c6;
+}
+
+@media (max-width: 540px) {
+  .floating-panel.furniture-panel {
+    height: min(58dvh, calc(100dvh - 112px));
+  }
+}

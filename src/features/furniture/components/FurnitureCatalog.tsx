@@ -1,17 +1,21 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   FURNITURE_CATALOG, FURNITURE_MAT_SHAPES, FURNITURE_MAT_SIZES,
   type FurnitureMatShape, type FurnitureMatSize, type FurnitureType,
 } from '../../../game/entities/furniture';
 import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, getExpansionFrame } from '../../../game/assets/furnitureExpansion';
+import FloatingPanel from '../../../ui/FloatingPanel';
 import Icon, { type IconName } from '../../../ui/Icon';
+import './FurnitureCatalog.css';
 
 interface Props {
-  onSelect: (type: FurnitureType) => void;
+  onSelect: (type: FurnitureType) => Promise<boolean>;
   onClose: () => void;
 }
 
-const CATEGORIES: { id: FurnitureType['category']; name: string; icon: IconName }[] = [
+type Category = FurnitureType['category'];
+
+const CATEGORIES: { id: Category; name: string; icon: IconName }[] = [
   { id: 'seating', name: 'Seating', icon: 'sofa' },
   { id: 'sleeping', name: 'Sleeping', icon: 'bed' },
   { id: 'storage', name: 'Storage', icon: 'box' },
@@ -19,175 +23,127 @@ const CATEGORIES: { id: FurnitureType['category']; name: string; icon: IconName 
   { id: 'gaming', name: 'Gaming', icon: 'computer' },
   { id: 'mats', name: 'Floor mats', icon: 'home' },
   { id: 'decor', name: 'Decor', icon: 'sparkles' },
-  { id: 'lighting', name: 'Lighting', icon: 'lamp' },
 ];
 
-const ITEM_ICONS: Record<string, IconName> = {
-  sofa: 'sofa',
-  chair: 'chair',
-  bed: 'bed',
-  sharebed: 'sharebed',
-  table: 'table',
-  bookshelf: 'bookshelf',
-  cabinet: 'cabinet',
-  computer: 'computer',
-};
-
-function ExpansionPreview({ id }: { id: string }) {
-  const frame = getExpansionFrame(id);
+function FurniturePreview({ item }: { item: FurnitureType }) {
+  if (!item.expansionArt) {
+    return <img className="pixelated" src={`/assets/furniture/${item.id}/south.png`} alt="" width={56} height={44} loading="lazy" />;
+  }
+  const frame = getExpansionFrame(item.id);
   if (!frame) return null;
   const { w, h } = FURNITURE_EXPANSION_ATLAS.meta.size;
-  const scale = Math.min(36 / frame.w, 36 / frame.h, 2);
+  const scale = Math.min(56 / frame.w, 44 / frame.h, 2);
   return (
     <span
       aria-hidden="true"
-      className="pixelated"
+      className="pixelated furniture-preview__sprite"
       style={{
         width: frame.w * scale,
         height: frame.h * scale,
         backgroundImage: `url(${FURNITURE_EXPANSION_IMAGE})`,
         backgroundSize: `${w * scale}px ${h * scale}px`,
         backgroundPosition: `${-frame.x * scale}px ${-frame.y * scale}px`,
-        backgroundRepeat: 'no-repeat',
       }}
     />
   );
 }
 
+function MatFilter<Value extends string>({ label, options, value, onChange }: {
+  label: string;
+  options: readonly { id: Value; label: string }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="furniture-filter">
+      <legend>{label}</legend>
+      <div className="furniture-filter__options">
+        {options.map((option) => (
+          <label key={option.id} className="furniture-filter__option">
+            <input type="radio" name={name} value={option.id} checked={value === option.id}
+              onChange={() => onChange(option.id)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function FurnitureCatalog({ onSelect, onClose }: Props) {
+  const [category, setCategory] = useState<Category | 'all'>('all');
   const [matShape, setMatShape] = useState<FurnitureMatShape>('oval');
   const [matSize, setMatSize] = useState<FurnitureMatSize>('medium');
+  const [placing, setPlacing] = useState<FurnitureType | null>(null);
+  const [status, setStatus] = useState<{ message: string; failed: boolean } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  function chooseCategory(next: Category | 'all') {
+    setCategory(next);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }
+
+  async function placeFurniture(item: FurnitureType) {
+    setPlacing(item);
+    setStatus(null);
+    let placed = false;
+    try {
+      placed = await onSelect(item);
+    } catch (error) {
+      console.error('Failed to place furniture:', error);
+    } finally {
+      setPlacing(null);
+      setStatus({ message: placed ? `Placed ${item.name}.` : `Couldn’t place ${item.name}.`, failed: !placed });
+    }
+  }
 
   return (
-    <div
-      className="game-ui-modal"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(91, 70, 80, 0.5)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 2000,
-        padding: '16px',
-      }}
-      onClick={onClose}
+    <FloatingPanel
+      id="furniture-picker"
+      className="furniture-panel"
+      positionKey="our-tiny-home:furniture-position"
+      title={<span className="furniture-panel__title"><Icon name="sofa" size={18} /> Furniture</span>}
+      closeLabel="Close furniture picker"
+      onClose={onClose}
     >
-      <div
-        className="card stack-lg"
-        style={{
-          width: 'min(92vw, 520px)',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="topbar">
-          <h1 className="modal-title">
-            <Icon name="sofa" size={22} />
-            Furniture
-          </h1>
-          <button
-            type="button"
-            className="button secondary small icon-close"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <Icon name="close" size={16} />
-          </button>
-        </div>
+      <nav className="furniture-categories" aria-label="Furniture categories">
+        <button type="button" aria-pressed={category === 'all'} onClick={() => chooseCategory('all')}>All</button>
+        {CATEGORIES.map(({ id, name }) => (
+          <button key={id} type="button" aria-pressed={category === id} onClick={() => chooseCategory(id)}>{name}</button>
+        ))}
+      </nav>
 
-        <p className="muted">
-          Click an item to place it in your home. You can drag to move it, or select it to rotate/delete.
-          Click again where pieces overlap to select the one underneath.
-        </p>
-
-        {CATEGORIES.map((cat) => {
-          const items = FURNITURE_CATALOG.filter((f) => f.category === cat.id &&
-            (!f.mat || (f.mat.shape === matShape && f.mat.size === matSize)));
-          if (items.length === 0) return null;
-
+      <div ref={contentRef} className="furniture-panel__content">
+        {CATEGORIES.filter(({ id }) => category === 'all' || category === id).map(({ id, name, icon }) => {
+          const items = FURNITURE_CATALOG.filter((item) => item.category === id &&
+            (!item.mat || (item.mat.shape === matShape && item.mat.size === matSize)));
           return (
-            <div key={cat.id}>
-              <div className="label label-with-icon">
-                <Icon name={cat.icon} size={15} />
-                {cat.name}
-              </div>
-              {cat.id === 'mats' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '6px 0 10px' }}>
-                  <label>
-                    Shape{' '}
-                    <select value={matShape} onChange={(event) => setMatShape(event.target.value as FurnitureMatShape)}>
-                      {FURNITURE_MAT_SHAPES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Size{' '}
-                    <select value={matSize} onChange={(event) => setMatSize(event.target.value as FurnitureMatSize)}>
-                      {FURNITURE_MAT_SIZES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                    </select>
-                  </label>
+            <section className="furniture-group" key={id} aria-label={name}>
+              <h3><Icon name={icon} size={15} /> {name}</h3>
+              {id === 'mats' && (
+                <div className="furniture-group__filters">
+                  <MatFilter label="Shape" options={FURNITURE_MAT_SHAPES} value={matShape} onChange={setMatShape} />
+                  <MatFilter label="Size" options={FURNITURE_MAT_SIZES} value={matSize} onChange={setMatSize} />
                 </div>
               )}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))',
-                  gap: '8px',
-                }}
-              >
+              <div className="furniture-group__grid">
                 {items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      onSelect(item);
-                      onClose();
-                    }}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '12px 8px',
-                      background: '#fff',
-                      border: '2px solid var(--border)',
-                      borderRadius: '12px',
-                      cursor: 'pointer',
-                      transition: 'all 120ms ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--accent)';
-                      e.currentTarget.style.transform = 'translateY(-2px)';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = 'var(--border)';
-                      e.currentTarget.style.transform = 'translateY(0)';
-                    }}
-                  >
-                    <span className="catalog-tile__mark">
-                      {item.expansionArt ? (
-                        <ExpansionPreview id={item.id} />
-                      ) : item.category === 'kitchen' ? (
-                        <img
-                          className="pixelated"
-                          src={`/assets/furniture/${item.id}/south.png`}
-                          alt=""
-                          width={36}
-                          height={36}
-                          style={{ objectFit: 'contain' }}
-                        />
-                      ) : <Icon name={ITEM_ICONS[item.id] ?? 'sofa'} size={22} />}
-                    </span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{item.name}</span>
+                  <button className="furniture-option" key={item.id} type="button" aria-label={`Place ${item.name}`}
+                    disabled={!!placing} onClick={() => void placeFurniture(item)}>
+                    <span className="furniture-option__preview"><FurniturePreview item={item} /></span>
+                    <span className="furniture-option__name">{item.name}</span>
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
           );
         })}
       </div>
-    </div>
+
+      <div className={`furniture-panel__status${status?.failed ? ' is-error' : ''}`} role="status">
+        {placing ? `Placing ${placing.name}…` : status?.message ?? 'Choose an item to place it in the room.'}
+      </div>
+    </FloatingPanel>
   );
 }

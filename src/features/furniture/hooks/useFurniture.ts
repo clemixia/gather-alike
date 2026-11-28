@@ -127,7 +127,6 @@ export function useFurniture(houseId: string | null) {
 
       if (error) {
         console.error('❌ Supabase insert error:', error);
-        alert('DB error: ' + error.message); // 🚨 temporary: shows exact problem on screen
         return null;
       }
 
