@@ -130,6 +130,13 @@ export default function HomePage() {
     callState,
     localStream,
     remoteStream,
+    localScreenStream,
+    remoteScreenStream,
+    screenShareSupported,
+    screenSharePending,
+    screenShareError,
+    startShare,
+    stopShare,
     micEnabled,
     cameraEnabled,
     error: callError,
@@ -605,6 +612,13 @@ export default function HomePage() {
           localName={avatar.name}
           localStream={localStream}
           remoteStream={remoteStream}
+          localScreenStream={localScreenStream}
+          remoteScreenStream={remoteScreenStream}
+          screenShareSupported={screenShareSupported}
+          screenSharePending={screenSharePending}
+          screenShareError={screenShareError}
+          onStartShare={startShare}
+          onStopShare={stopShare}
           cameraEnabled={cameraEnabled}
           partnerSpeaking={partnerSpeaking}
           localSpeaking={localSpeaking}

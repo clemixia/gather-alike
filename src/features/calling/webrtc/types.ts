@@ -1,4 +1,4 @@
-export type SignalKind = 'description' | 'candidate' | 'call-start' | 'call-end';
+export type SignalKind = 'description' | 'candidate' | 'call-start' | 'call-end' | 'screen-share';
 
 export interface SignalMessage {
   kind: SignalKind;
@@ -7,6 +7,7 @@ export interface SignalMessage {
   replyTo?: string;
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;
+  screenShareId?: string | null;
 }
 
 export type CallState =

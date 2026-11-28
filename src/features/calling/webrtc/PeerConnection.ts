@@ -70,7 +70,11 @@ export class PeerConnection {
   }
 
   addTrack(track: MediaStreamTrack, stream: MediaStream) {
-    this.pc.addTrack(track, stream);
+    return this.pc.addTrack(track, stream);
+  }
+
+  removeTrack(sender: RTCRtpSender) {
+    if (this.pc.signalingState !== 'closed') this.pc.removeTrack(sender);
   }
 
   handleSignal(message: SignalMessage) {

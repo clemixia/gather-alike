@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CallState } from '../webrtc/types';
 import Icon from '../../../ui/Icon';
 import '../../../styles/hud.css';
@@ -10,12 +10,25 @@ interface CallPanelProps {
   localName: string;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  localScreenStream: MediaStream | null;
+  remoteScreenStream: MediaStream | null;
+  screenShareSupported: boolean;
+  screenSharePending: boolean;
+  screenShareError: string | null;
   cameraEnabled: boolean;
   partnerSpeaking: boolean;
   localSpeaking: boolean;
   error: string | null;
+  onStartShare: () => Promise<void>;
+  onStopShare: () => void;
   onEndCall: () => void;
 }
+
+const CALL_VIEWS = [
+  { id: 'theater', label: 'Theater Mode', icon: 'theaterMode' },
+  { id: 'fullscreen', label: 'Fullscreen', icon: 'fullscreen' },
+  { id: 'default', label: 'Default Screen', icon: 'defaultScreen' },
+] as const;
 
 function SpeakingBars({ active }: { active: boolean }) {
   if (!active) return null;
@@ -31,22 +44,19 @@ function SpeakingBars({ active }: { active: boolean }) {
 
 function VideoView({
   stream,
-  muted = false,
   mirrored = false,
 }: {
-  stream: MediaStream | null;
-  muted?: boolean;
+  stream: MediaStream;
   mirrored?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
-    }
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = stream;
+    return () => { video.srcObject = null; };
   }, [stream]);
-
-  if (!stream) return null;
 
   return (
     <video
@@ -54,9 +64,33 @@ function VideoView({
       className={mirrored ? 'call-preview__video is-mirrored' : 'call-preview__video'}
       autoPlay
       playsInline
-      muted={muted}
+      muted
     />
   );
+}
+
+function CallAudio({ stream, label }: { stream: MediaStream; label: string }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const removeListeners = () => {
+      window.removeEventListener('pointerdown', play);
+      window.removeEventListener('keydown', play);
+    };
+    const play = () => { void audio.play().then(removeListeners, () => {}); };
+    audio.srcObject = stream;
+    window.addEventListener('pointerdown', play);
+    window.addEventListener('keydown', play);
+    play();
+    return () => {
+      removeListeners();
+      audio.srcObject = null;
+    };
+  }, [stream]);
+
+  return <audio ref={audioRef} autoPlay aria-label={label} hidden />;
 }
 
 function CameraPreview({
@@ -64,7 +98,6 @@ function CameraPreview({
   name,
   stream,
   active,
-  muted,
   mirrored,
   speaking,
 }: {
@@ -72,7 +105,6 @@ function CameraPreview({
   name: string;
   stream: MediaStream | null;
   active: boolean;
-  muted?: boolean;
   mirrored?: boolean;
   speaking: boolean;
 }) {
@@ -82,7 +114,7 @@ function CameraPreview({
   return (
     <div className={`call-preview${video ? ' call-preview--video' : ''}${speaking ? ' is-speaking' : ''}`}>
       {video ? (
-        <VideoView stream={video} muted={muted} mirrored={mirrored} />
+        <VideoView stream={video} mirrored={mirrored} />
       ) : (
         <>
           <span className="call-preview__camera" role="img" aria-label="Camera off" title="Camera off">
@@ -101,9 +133,7 @@ function CameraPreview({
   );
 }
 
-function useVideoTrackActive(stream: MediaStream | null) {
-  const track = stream?.getVideoTracks()[0];
-
+function useTrackLive(track: MediaStreamTrack | undefined) {
   const subscribe = useCallback((update: () => void) => {
     if (!track) return () => {};
 
@@ -121,6 +151,19 @@ function useVideoTrackActive(stream: MediaStream | null) {
   return useSyncExternalStore(subscribe, () => track?.readyState === 'live' && track.enabled);
 }
 
+function SharedScreen({ stream, label }: { stream: MediaStream; label: string }) {
+  const audio = useTrackLive(stream.getAudioTracks()[0]);
+  return (
+    <figure className="call-share">
+      <VideoView stream={stream} />
+      <figcaption className="call-share__label">
+        <span>{label}</span>
+        <span>{audio ? 'Screen audio' : 'Video only'}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
 export default function CallPanel({
   callState,
   supported,
@@ -128,30 +171,57 @@ export default function CallPanel({
   localName,
   localStream,
   remoteStream,
+  localScreenStream,
+  remoteScreenStream,
+  screenShareSupported,
+  screenSharePending,
+  screenShareError,
   cameraEnabled,
   partnerSpeaking,
   localSpeaking,
   error,
+  onStartShare,
+  onStopShare,
   onEndCall,
 }: CallPanelProps) {
-  const remoteVideoActive = useVideoTrackActive(remoteStream);
-  const localVideoActive = useVideoTrackActive(localStream);
+  const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
+  const remoteVideoActive = useTrackLive(remoteStream?.getVideoTracks()[0]);
+  const localVideoActive = useTrackLive(localStream?.getVideoTracks()[0]);
+
+  useEffect(() => {
+    if (view === 'default') return;
+    const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setView('default'); };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [view]);
 
   const tone = !supported || callState === 'error' ? 'error' : callState === 'connected' ? 'connected' : 'pending';
   const statusText = { error: 'Unavailable', connected: 'Connected', pending: 'Connecting…' }[tone];
   const notice = !supported ? 'This browser does not support calls.' : error ?? (tone === 'error' ? 'Call error.' : null);
   const showRemoteVideo = callState === 'connected' && remoteVideoActive;
   const showLocalPreview = cameraEnabled && localVideoActive;
+  const hasShare = Boolean(localScreenStream || remoteScreenStream);
+  const shareLabel = localScreenStream ? 'Stop sharing screen' : 'Share screen';
+  const shareTitle = !screenShareSupported ? 'Screen sharing is unavailable in this browser'
+    : screenSharePending ? 'Choose what to share' : shareLabel;
 
   return (
-    <section className="call-panel call-panel--active" aria-label="Call">
+    <section className={`call-panel call-panel--active${view === 'default' ? '' : ` call-panel--expanded call-panel--${view}`}`} aria-label="Call">
+      {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
+      {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
       <header className="call-panel__header">
         <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
         <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
         <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
       </header>
 
-      <div className="call-panel__body">
+      <div className={`call-panel__body${hasShare ? ' has-share' : ''}`}>
+        {hasShare && (
+          <div className="call-panel__shares">
+            {remoteScreenStream && <SharedScreen stream={remoteScreenStream} label={`${partnerName}’s screen`} />}
+            {localScreenStream && <SharedScreen stream={localScreenStream} label="Your screen" />}
+          </div>
+        )}
         <div className={`call-panel__previews${showRemoteVideo || showLocalPreview ? ' call-panel__previews--video' : ''}`}>
           <CameraPreview
             label={partnerName}
@@ -165,7 +235,6 @@ export default function CallPanel({
             name={localName}
             stream={localStream}
             active={showLocalPreview}
-            muted
             mirrored
             speaking={localSpeaking}
           />
@@ -177,9 +246,24 @@ export default function CallPanel({
             {notice}
           </p>
         )}
+        {screenShareError && <p className="call-panel__error" role="alert"><Icon name="alert" size={15} />{screenShareError}</p>}
       </div>
 
       <footer className="call-panel__footer">
+        <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
+          {CALL_VIEWS.map(({ id, label, icon }) => (
+            <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}
+              aria-pressed={view === id} onClick={() => setView(id)}>
+              <Icon name={icon} size={17} />
+            </button>
+          ))}
+        </div>
+        <button className="call-panel__control call-panel__share" type="button" aria-label={shareLabel} title={shareTitle}
+          aria-pressed={Boolean(localScreenStream)} aria-busy={screenSharePending}
+          disabled={!localScreenStream && (!screenShareSupported || callState !== 'connected' || screenSharePending)}
+          onClick={() => { if (localScreenStream) onStopShare(); else void onStartShare(); }}>
+          <Icon name={localScreenStream ? 'stopScreenShare' : 'screenShare'} size={17} />
+        </button>
         <button className="call-panel__end" type="button" onClick={onEndCall}>
           <Icon name="phoneEnd" size={16} />
           End call
