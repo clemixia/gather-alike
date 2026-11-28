@@ -16,6 +16,7 @@ import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer'
 import ChatPanel from '../../features/chat/components/ChatPanel';
 import EmojiPicker from '../../features/chat/components/EmojiPicker';
 import ActionBar from './ActionBar';
+import TouchMovement from './TouchMovement';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
 import type { Room } from '../../game/world/rooms';
@@ -28,6 +29,8 @@ import MediaControls from '../../features/calling/components/MediaControls';
 import MiniMap from './MiniMap';
 import { useDeviceTime } from '../../hooks/useDeviceTime';
 import { useRoomLights } from '../../hooks/useRoomLights';
+import { useTabletControls } from '../../hooks/useTabletControls';
+import type { MovementDirection } from '../../game/types';
 import { useOfflinePosition } from '../../hooks/useOfflinePosition';
 import { allowsProximityCall, needsCallAnswer, STATUS_ART, type CallAnswer, type PlayerStatus } from '../../game/world/playerStatus';
 import StatusIcon from './StatusIcon';
@@ -46,6 +49,10 @@ export default function HomePage() {
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
   const gameRef = useRef<GameCanvasHandle>(null);
+  const tabletControls = useTabletControls();
+  const setTouchDirection = useCallback((direction: MovementDirection | null) => {
+    gameRef.current?.getScene()?.setTouchDirection(direction);
+  }, []);
   const localPositionRef = useRef<Omit<PlayerPosition, 'userId'> | null>(null);
   const { offlinePosition, setOfflinePosition } = useOfflinePosition(couple?.house_id ?? null, session?.user.id ?? null);
   const [selectedStatus, setSelectedStatus] = useState<Exclude<PlayerStatus, 'offline'>>('online');
@@ -479,7 +486,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="hud-home" inert={parked}>
+    <div className={`hud-home${tabletControls ? ' hud-home--tablet' : ''}`} inert={parked}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
       <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
@@ -588,6 +595,10 @@ export default function HomePage() {
           </button>
         )}
       </div>
+
+      {tabletControls && sceneReady && !parked && !chatOpen && !emojiOpen && !showCustomizer && (
+        <TouchMovement onDirectionChange={setTouchDirection} />
+      )}
 
       <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen((open) => !open)}
         statusControl={<StatusPicker status={localStatus} canSleep={canSleep} disabled={!sceneReady}

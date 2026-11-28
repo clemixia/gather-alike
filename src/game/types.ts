@@ -1,3 +1,5 @@
+export type MovementDirection = 'up' | 'down' | 'left' | 'right';
+
 export interface AvatarConfig {
   name: string;
   look: string;
