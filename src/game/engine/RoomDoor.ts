@@ -5,7 +5,9 @@ import type { Position } from '../world/callRange';
 const CONTACT_EPSILON = 0.5;
 const TRAVEL_MS = 200;
 const APPROACH_LEAD_MS = TRAVEL_MS / 2;
-const ROOM_DOOR_OUTLINE_WIDTH = 2;
+const ENTRY_SWING_ANGLE = Math.PI / 3;
+const ENTRY_FACE_HEIGHT = 46;
+const DOOR_OUTLINE_WIDTH = 2;
 const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
 const OUTLINE = 0x59402f;
@@ -14,8 +16,6 @@ const TRIM = 0xc49160;
 const HINGE_TRIM_COLORS = [0xc99873, 0xdcbd97, 0xdfc4a0, 0xd2ab83];
 const WOOD = 0x98623f;
 const BRASS = 0xe9c883;
-const FRONT_PAINT = 0xa15f66;
-const FRONT_INSET = 0xbe7a81;
 const GATE_METAL = 0x34383b;
 const GATE_HIGHLIGHT = 0x696b69;
 const GATE_TIMBER = 0xb47c4e;
@@ -27,6 +27,7 @@ export class RoomDoor {
   private readonly doorway: Doorway;
   private readonly body: Phaser.Physics.Arcade.StaticBody;
   private progress = 0;
+  private swingDirection: -1 | 1;
 
   constructor(
     scene: Phaser.Scene,
@@ -36,6 +37,7 @@ export class RoomDoor {
     this.doorway = doorway;
     this.body = body;
     const { roomId, x, y, axis, span } = doorway;
+    this.swingDirection = doorway.swing === 'right' ? 1 : -1;
     this.graphics = scene.add.graphics()
       .setName(`door-${roomId}`)
       .setPosition(x, y)
@@ -70,15 +72,22 @@ export class RoomDoor {
         Math.abs(across) <= contactLimit + CONTACT_EPSILON + towardDoor * lookAheadSeconds;
     };
     const approachSpeed = horizontal ? feet.velocity.y : feet.velocity.x;
-    const occupied = reachesOpening(feet.center, approachSpeed) ||
-      remoteOccupants.some((avatar) => reachesOpening(avatar));
+    const localOpening = reachesOpening(feet.center, approachSpeed);
+    const opener = localOpening ? feet.center : remoteOccupants.find((avatar) => reachesOpening(avatar));
+
+    // Keep the same swing until it closes, including while players cross the threshold.
+    if (opener && this.progress === 0) {
+      const towardDoor = horizontal ? y - opener.y : x - opener.x;
+      const direction = towardDoor || (localOpening ? approachSpeed : 0);
+      if (direction !== 0) this.swingDirection = direction < 0 ? -1 : 1;
+    }
 
     const step = delta / TRAVEL_MS;
-    const next = occupied
+    const next = opener
       ? Math.min(1, this.progress + step)
       : Math.max(0, this.progress - step);
 
-    this.body.enable = !occupied && next === 0;
+    this.body.enable = !opener && next === 0;
 
     if (next !== this.progress) {
       this.progress = next;
@@ -120,9 +129,9 @@ export class RoomDoor {
 
   private drawGate(half: number, eased: number) {
     const g = this.graphics;
-    const angle = eased * Math.PI / 2;
+    const angle = eased * ENTRY_SWING_ANGLE;
     const projectedWidth = Math.round(Math.cos(angle) * half);
-    const projectedDepth = Math.round(Math.sin(angle) * half * 0.75);
+    const tipY = this.swingDirection * Math.round(Math.sin(angle) * half * 0.75);
     g.fillStyle(GATE_METAL, 0.22).fillRect(-half, -2, half * 2, 4);
 
     for (const side of [-1, 1]) {
@@ -130,51 +139,48 @@ export class RoomDoor {
       const tip = hinge - side * projectedWidth;
       for (let bar = 0; bar <= 6; bar++) {
         const x = Math.round(hinge - side * projectedWidth * bar / 6);
-        const y = -Math.round(projectedDepth * bar / 6);
+        const y = Math.round(tipY * bar / 6);
         g.fillStyle(GATE_METAL).fillRect(x - 1, y - 46, 3, 46);
         g.fillStyle(GATE_HIGHLIGHT).fillRect(x - 1, y - 45, 1, 44);
       }
 
-      if (projectedWidth > 0) {
-        g.fillStyle(GATE_TIMBER).beginPath();
-        g.moveTo(hinge, -34);
-        g.lineTo(tip, -34 - projectedDepth);
-        g.lineTo(tip, -13 - projectedDepth);
-        g.lineTo(hinge, -13);
-        g.closePath().fillPath();
-        for (let slat = 1; slat < 8; slat++) {
-          const x = Math.round(hinge - side * projectedWidth * slat / 8);
-          const y = -Math.round(projectedDepth * slat / 8);
-          g.fillStyle(GATE_GRAIN).fillRect(x, y - 33, 1, 20);
-        }
+      g.fillStyle(GATE_TIMBER).beginPath();
+      g.moveTo(hinge, -34);
+      g.lineTo(tip, tipY - 34);
+      g.lineTo(tip, tipY - 13);
+      g.lineTo(hinge, -13);
+      g.closePath().fillPath();
+      for (let slat = 1; slat < 8; slat++) {
+        const x = Math.round(hinge - side * projectedWidth * slat / 8);
+        const y = Math.round(tipY * slat / 8);
+        g.fillStyle(GATE_GRAIN).fillRect(x, y - 33, 1, 20);
       }
 
       for (const y of [-46, -34, -13, -2]) {
-        g.lineStyle(4, GATE_METAL).lineBetween(hinge, y, tip, y - projectedDepth);
-        g.lineStyle(1, GATE_HIGHLIGHT).lineBetween(hinge, y - 1, tip, y - projectedDepth - 1);
+        g.lineStyle(4, GATE_METAL).lineBetween(hinge, y, tip, y + tipY);
+        g.lineStyle(1, GATE_HIGHLIGHT).lineBetween(hinge, y - 1, tip, y + tipY - 1);
       }
-      g.fillStyle(GATE_METAL).fillRect(tip - 2, -projectedDepth - 47, 4, 47);
-      if (side === -1) g.fillStyle(BRASS).fillRect(tip - 4, -projectedDepth - 22, 4, 3);
+      g.fillStyle(GATE_METAL).fillRect(tip - 2, tipY - 47, 4, 47);
+      if (side === -1) g.fillStyle(BRASS).fillRect(tip - 4, tipY - 22, 4, 3);
     }
   }
 
   private drawEntryLeaves(half: number, eased: number) {
-    const angle = eased * Math.PI / 2;
-    const across = Math.round(Math.sin(angle) * half);
-    const along = Math.round(Math.cos(angle) * half);
-    const faceHeight = Math.min(46 - across, Math.round(46 * Math.cos(angle)));
+    // The shallow screen-space depth keeps the inward swing under the lintel.
+    const angle = eased * ENTRY_SWING_ANGLE;
+    const tipY = this.swingDirection * Math.round(Math.sin(angle) * half * 0.55);
+    const width = Math.round(Math.cos(angle) * half);
 
     this.leaves.forEach((leaf, index) => {
       const side = index === 0 ? -1 : 1;
-      const hinge = { x: side * half, y: 0 };
-      const tip = { x: hinge.x - side * along, y: -across };
-      leaf.clear().setDepth(this.doorway.y - 0.1);
-      if (faceHeight >= 3) this.drawEntryFace(leaf, hinge, tip, faceHeight);
-      leaf.lineStyle(6, OUTLINE).lineBetween(hinge.x, hinge.y, tip.x, tip.y);
-      leaf.lineStyle(3, FRONT_INSET).lineBetween(hinge.x, hinge.y, tip.x, tip.y);
+      const hingeX = side * half;
+      const tipX = hingeX - side * width;
+      leaf.clear().setDepth(this.doorway.y + Math.min(0, tipY) - 0.1);
+      this.drawWoodFace(leaf, { x: hingeX, y: -ENTRY_FACE_HEIGHT },
+        { x: tipX, y: tipY - ENTRY_FACE_HEIGHT }, ENTRY_FACE_HEIGHT);
 
-      const handleX = Math.round(hinge.x + (tip.x - hinge.x) * 0.85);
-      const handleY = Math.round(tip.y * 0.85 - faceHeight / 2);
+      const handleX = Math.round(hingeX - side * width * 0.85);
+      const handleY = Math.round(tipY * 0.85 - ENTRY_FACE_HEIGHT / 2);
       leaf.fillStyle(BRASS).fillRect(handleX - 1, handleY - 1, 3, 3);
     });
   }
@@ -183,7 +189,7 @@ export class RoomDoor {
     const angle = eased * Math.PI / 2;
     const along = Math.round(Math.cos(angle) * half);
     const reach = Math.round(Math.sin(angle) * half * 1.2);
-    const roomSide = this.doorway.swing === 'left' ? -1 : 1;
+    const roomSide = this.swingDirection;
     // Reveal each face within its half of the opening as its tip clears the center.
     const height = Math.min(Math.round(half * 0.7), half - along - ROOM_DOOR_CENTER_CLEARANCE);
 
@@ -196,8 +202,13 @@ export class RoomDoor {
       let handleOffset = 0;
       if (height >= 3) {
         // Align the outer edge of the outline with the wall centerline.
-        const faceStart = { x: roomSide * ROOM_DOOR_OUTLINE_WIDTH / 2, y: hingeY };
-        this.drawRoomFace(leaf, faceStart, tip, height, side);
+        const topOffset = side < 0 ? 0 : -height;
+        const topY = hingeY + topOffset;
+        this.drawWoodFace(leaf, { x: roomSide * DOOR_OUTLINE_WIDTH / 2, y: topY },
+          { x: tip.x, y: tip.y + topOffset }, height);
+        HINGE_TRIM_COLORS.forEach((color, column) => {
+          leaf.fillStyle(color).fillRect(column - HINGE_TRIM_COLORS.length / 2, topY, 1, height);
+        });
         handleOffset = -side * height / 2;
       } else {
         leaf.lineStyle(6, OUTLINE).lineBetween(0, hingeY, tip.x, tip.y);
@@ -214,37 +225,18 @@ export class RoomDoor {
     });
   }
 
-  private drawRoomFace(leaf: Phaser.GameObjects.Graphics, start: Position, tip: Position, height: number, side: number) {
-    const topOffset = side < 0 ? 0 : -height;
-    const topStart = start.y + topOffset;
-    const topEnd = tip.y + topOffset;
-    const bottomStart = topStart + height;
-    const bottomEnd = topEnd + height;
+  private drawWoodFace(leaf: Phaser.GameObjects.Graphics, start: Position, tip: Position, height: number) {
+    const bottomStart = start.y + height;
+    const bottomEnd = tip.y + height;
 
-    const shadowStartX = start.x + Math.sign(tip.x);
+    const shadowStartX = start.x + Math.sign(tip.x - start.x);
     leaf.lineStyle(3, OUTLINE, 0.18).lineBetween(shadowStartX, bottomStart + 2, tip.x, bottomEnd + 2);
-    leaf.fillStyle(WOOD).lineStyle(ROOM_DOOR_OUTLINE_WIDTH, OUTLINE).beginPath();
-    leaf.moveTo(start.x, topStart);
-    leaf.lineTo(tip.x, topEnd);
+    leaf.fillStyle(WOOD).lineStyle(DOOR_OUTLINE_WIDTH, OUTLINE).beginPath();
+    leaf.moveTo(start.x, start.y);
+    leaf.lineTo(tip.x, tip.y);
     leaf.lineTo(tip.x, bottomEnd);
     leaf.lineTo(start.x, bottomStart);
     leaf.closePath().fillPath().strokePath();
-    leaf.lineStyle(2, TRIM).lineBetween(start.x, topStart + 2, tip.x, topEnd + 2);
-
-    HINGE_TRIM_COLORS.forEach((color, column) => {
-      leaf.fillStyle(color).fillRect(column - HINGE_TRIM_COLORS.length / 2, topStart, 1, height);
-    });
-  }
-
-  private drawEntryFace(leaf: Phaser.GameObjects.Graphics, hinge: Position, tip: Position, height: number) {
-    leaf.fillStyle(FRONT_PAINT).beginPath();
-    leaf.moveTo(hinge.x, hinge.y);
-    leaf.lineTo(hinge.x, hinge.y - height);
-    leaf.lineTo(tip.x, tip.y - height);
-    leaf.lineTo(tip.x, tip.y);
-    leaf.closePath().fillPath();
-    leaf.lineStyle(2, OUTLINE).lineBetween(hinge.x, hinge.y - height, tip.x, tip.y - height);
-    leaf.lineBetween(tip.x, tip.y - height, tip.x, tip.y);
-    leaf.lineStyle(2, FRONT_INSET).lineBetween(hinge.x, hinge.y - height / 2, tip.x, tip.y - height / 2);
+    leaf.lineStyle(2, TRIM).lineBetween(start.x, start.y + 2, tip.x, tip.y + 2);
   }
 }
