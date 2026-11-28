@@ -384,6 +384,7 @@
 
 .hud-sidebar__action:hover {
   background: rgba(255, 255, 255, 0.1);
+  text-decoration: none;
 }
 
 .hud-sidebar__action[aria-pressed='true'],

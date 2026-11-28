@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useProfile } from '../../features/profile/hooks/useProfile';
 import { useCouple } from '../../features/couple/hooks/useCouple';
@@ -34,12 +34,14 @@ import StatusIcon from './StatusIcon';
 import StatusPicker from './StatusPicker';
 import StandbyOverlay from './StandbyOverlay';
 import Icon from '../../ui/Icon';
+import { HomeSetupError, HomeSetupLoading } from '../couple/HomeOnboarding';
 import '../../styles/hud.css';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
   const { profile, loading: profileLoading } = useProfile(session?.user?.id ?? null);
-  const { couple, loading: coupleLoading } = useCouple(session?.user?.id ?? null);
+  const { couple, loading: coupleLoading, loadError: coupleError, refetch: refetchCouple, refreshMembership } =
+    useCouple(session?.user?.id ?? null);
   const { avatar, loading: avatarLoading, saveAvatar } = useAvatar(session?.user?.id ?? null);
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
@@ -86,6 +88,15 @@ export default function HomePage() {
     couple?.partner_id ?? null,
     !offline,
   );
+
+  // A newly joined partner publishes their position as soon as they enter the home.
+  const mayHaveNewPartner = Boolean(couple && !couple.partner_id && remotePlayers.size);
+  useEffect(() => {
+    if (!mayHaveNewPartner) return;
+    const controller = new AbortController();
+    void refreshMembership(controller.signal);
+    return () => controller.abort();
+  }, [mayHaveNewPartner, refreshMembership]);
 
   const { messages, loading: chatLoading, unreadCount, sendMessage, markAsRead } = useChat(
     couple?.couple_id ?? null,
@@ -311,13 +322,11 @@ export default function HomePage() {
   }
 
   if (authLoading || profileLoading || coupleLoading || avatarLoading || furnitureLoading) {
-    return (
-      <main className="page">
-        <section className="card">
-          <p className="muted">Preparing your home… 💕</p>
-        </section>
-      </main>
-    );
+    return <HomeSetupLoading message="Preparing your home…" />;
+  }
+
+  if (session && coupleError) {
+    return <HomeSetupError message={coupleError} onRetry={() => void refetchCouple()} />;
   }
 
   if (!session || !couple) {
@@ -493,7 +502,7 @@ export default function HomePage() {
               <p className="hud-couple__you">{profile?.display_name}</p>
               <p className="hud-status" style={{ color: STATUS_ART[displayPartnerStatus].color }}>
                 <StatusIcon status={displayPartnerStatus} size={12} />
-                Partner {STATUS_ART[displayPartnerStatus].label.toLowerCase()}
+                {couple.partner_id ? `Partner ${STATUS_ART[displayPartnerStatus].label.toLowerCase()}` : 'Partner hasn’t joined'}
               </p>
             </div>
           </header>
@@ -515,6 +524,12 @@ export default function HomePage() {
                 <Icon name="sparkles" size={17} />
                 <span className="hud-sidebar__label">Customize</span>
               </button>
+              {!couple.partner_id && (
+                <Link className="hud-sidebar__action" to="/couple/invite" title="Invite partner">
+                  <Icon name="key" size={17} />
+                  <span className="hud-sidebar__label">Invite partner</span>
+                </Link>
+              )}
               <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut()}>
                 <Icon name="logout" size={17} />
                 <span className="hud-sidebar__label">Log out</span>
