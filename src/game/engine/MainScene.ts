@@ -27,6 +27,7 @@ import {
   type CompassDirection,
   preloadFurnitureAssets,
   prepareFurnitureTextures,
+  getFurnitureContacts,
 } from '../assets/assets';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
@@ -1214,15 +1215,17 @@ export default class MainScene extends Phaser.Scene {
     container.setData('footprint', footprint ?? null);
     container.removeAll(true);
 
-    // 🌫️ Soft ground shadow (Gather-style depth illusion)
-    const shadow = this.add.ellipse(
-      0,
-      h / 2 - 3,
-      Math.max(8, w * 0.85),
-      Math.max(6, Math.min(14, h * 0.28)),
-      0x000000,
-      0.5
-    );
+    const spriteContacts = textureKey ? getFurnitureContacts(this.textures.get(textureKey)) : undefined;
+    const contacts = footprint?.map(({ x, y, w, h }) => ({ x, y: y + h / 2, w })) ?? spriteContacts;
+    const floor = contacts?.length
+      ? contacts.map(({ x, y, w }) => ({ x: x * scale, y: y * scale, w: w * scale }))
+      : [{ x: 0, y: h / 2, w: w * 0.8 }];
+    const shadow = this.add.graphics().setName('furniture-contact-shadow');
+    for (const { x, y, w } of floor) {
+      const height = Phaser.Math.Clamp(w * 0.1 + 2, 3, 7);
+      shadow.fillStyle(0x543a2d, 0.16).fillEllipse(x, y - 0.5, w + 4, height);
+      shadow.fillStyle(0x543a2d, 0.21).fillEllipse(x, y - 1, w, height - 1.5);
+    }
     container.add(shadow);
 
     if (textureKey) {
