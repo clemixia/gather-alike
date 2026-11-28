@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
-import { STATUS_ART, type CallAnswer, type PlayerStatus, type PresenceStatus } from '../../../game/world/playerStatus';
+import { needsCallAnswer, STATUS_ART, type CallAnswer, type PlayerStatus, type PresenceStatus } from '../../../game/world/playerStatus';
 
 const AWAY_TIMEOUT_MS = 60_000;
 
@@ -22,10 +22,11 @@ export function usePresence(
   const [partner, setPartner] = useState<PlayerPresence>(OFFLINE);
   const [away, setAway] = useState(false);
   const localStatus: PresenceStatus = selectedStatus === 'online' && away ? 'away' : selectedStatus;
+  const localAnswer = needsCallAnswer(localStatus) ? answer : null;
   const channelRef = useRef<RealtimeChannel | null>(null);
   const joinedRef = useRef(false);
   const lastActivityRef = useRef(0);
-  const presenceRef = useRef<PlayerPresence>({ status: localStatus, answer });
+  const presenceRef = useRef<PlayerPresence>({ status: localStatus, answer: localAnswer });
 
   const markActive = useCallback(() => {
     lastActivityRef.current = Date.now();
@@ -38,9 +39,9 @@ export function usePresence(
   }, [userId]);
 
   useEffect(() => {
-    presenceRef.current = { status: localStatus, answer };
+    presenceRef.current = { status: localStatus, answer: localAnswer };
     if (channelRef.current && joinedRef.current) publish(channelRef.current);
-  }, [localStatus, answer, publish]);
+  }, [localStatus, localAnswer, publish]);
 
   useEffect(() => {
     if (!coupleId || !userId || !partnerId) return;
@@ -57,7 +58,8 @@ export function usePresence(
       const status = presence?.status && Object.hasOwn(STATUS_ART, presence.status)
         ? presence.status
         : presence ? 'online' : 'offline';
-      const answer = presence?.answer === 'accepted' || presence?.answer === 'declined' ? presence.answer : null;
+      const answer = needsCallAnswer(status) && (presence?.answer === 'accepted' || presence?.answer === 'declined')
+        ? presence.answer : null;
       setPartner((previous) => previous.status === status && previous.answer === answer ? previous : { status, answer });
     }
     channel.on('presence', { event: 'sync' }, sync)

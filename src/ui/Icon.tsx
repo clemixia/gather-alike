@@ -7,6 +7,7 @@ export type IconName =
   | 'lock'
   | 'video'
   | 'phone'
+  | 'phoneEnd'
   | 'smartphone'
   | 'message'
   | 'sofa'
@@ -75,6 +76,9 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   phone: (
     <path d="M6.4 4.6h2.9l1.5 3.6-2 1.4a10.6 10.6 0 0 0 5.2 5.2l1.4-2 3.6 1.5v2.9a1.6 1.6 0 0 1-1.7 1.6A13.8 13.8 0 0 1 4.8 6.3a1.6 1.6 0 0 1 1.6-1.7Z" />
+  ),
+  phoneEnd: (
+    <path d="M3.3 12.9a13.5 13.5 0 0 1 17.4 0 2 2 0 0 1 .8 1.6v1.8a1.4 1.4 0 0 1-1.7 1.4l-3.7-.9v-3.3a10.5 10.5 0 0 0-8.2 0v3.3l-3.7.9a1.4 1.4 0 0 1-1.7-1.4v-1.8a2 2 0 0 1 .8-1.6Z" />
   ),
   smartphone: (
     <>

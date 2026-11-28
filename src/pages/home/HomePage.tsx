@@ -330,7 +330,10 @@ export default function HomePage() {
       if (moved && !parked) {
         setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false);
         markActive();
-        if (needsCallAnswer(mode)) setSelectedStatus('online');
+        if (needsCallAnswer(mode)) {
+          setCallAnswer(null);
+          setSelectedStatus('online');
+        }
       }
     },
     onCallRangeChange: setPartnerInCallRange,
@@ -599,6 +602,7 @@ export default function HomePage() {
           callState={callState}
           supported={webrtcSupported}
           partnerName={partnerName}
+          localName={avatar.name}
           localStream={localStream}
           remoteStream={remoteStream}
           cameraEnabled={cameraEnabled}

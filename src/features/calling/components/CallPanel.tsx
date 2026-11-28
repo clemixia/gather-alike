@@ -7,6 +7,7 @@ interface CallPanelProps {
   callState: CallState;
   supported: boolean;
   partnerName: string;
+  localName: string;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   cameraEnabled: boolean;
@@ -20,7 +21,7 @@ function SpeakingBars({ active }: { active: boolean }) {
   if (!active) return null;
 
   return (
-    <span className="speaking-indicator">
+    <span className="speaking-indicator" role="img" aria-label="Speaking">
       <span />
       <span />
       <span />
@@ -50,49 +51,51 @@ function VideoView({
   return (
     <video
       ref={videoRef}
+      className={mirrored ? 'call-preview__video is-mirrored' : 'call-preview__video'}
       autoPlay
       playsInline
       muted={muted}
-      style={{
-        width: '100%',
-        height: '100%',
-        objectFit: 'cover',
-        transform: mirrored ? 'scaleX(-1)' : undefined,
-        display: 'block',
-      }}
     />
   );
 }
 
 function CameraPreview({
   label,
+  name,
   stream,
   active,
   muted,
   mirrored,
   speaking,
-  fallbackIcon,
 }: {
   label: string;
+  name: string;
   stream: MediaStream | null;
   active: boolean;
   muted?: boolean;
   mirrored?: boolean;
   speaking: boolean;
-  fallbackIcon: 'videoOff' | 'alert';
 }) {
+  const video = active ? stream : null;
+  const initials = name.trim().split(/\s+/, 2)
+    .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase();
   return (
-    <div className="call-preview">
-      {active && stream ? (
-        <VideoView stream={stream} muted={muted} mirrored={mirrored} />
+    <div className={`call-preview${video ? ' call-preview--video' : ''}${speaking ? ' is-speaking' : ''}`}>
+      {video ? (
+        <VideoView stream={video} muted={muted} mirrored={mirrored} />
       ) : (
-        <div className="call-preview__empty">
-          <Icon name={fallbackIcon} size={24} />
-        </div>
+        <>
+          <span className="call-preview__camera" role="img" aria-label="Camera off" title="Camera off">
+            <Icon name="videoOff" size={15} />
+          </span>
+          <span className={`call-preview__avatar${mirrored ? ' is-local' : ''}`} aria-hidden="true">
+            {initials || <Icon name="person" size={19} />}
+          </span>
+        </>
       )}
       <div className="call-preview__label">
-        <span>{label}</span>
-        {speaking && <SpeakingBars active />}
+        <span title={label}>{label}</span>
+        <SpeakingBars active={speaking} />
       </div>
     </div>
   );
@@ -122,6 +125,7 @@ export default function CallPanel({
   callState,
   supported,
   partnerName,
+  localName,
   localStream,
   remoteStream,
   cameraEnabled,
@@ -133,64 +137,54 @@ export default function CallPanel({
   const remoteVideoActive = useVideoTrackActive(remoteStream);
   const localVideoActive = useVideoTrackActive(localStream);
 
-  let statusText: string;
-
-  if (!supported) {
-    statusText = 'This browser does not support calls.';
-  } else if (callState === 'connected') {
-    statusText = 'Connected';
-  } else if (callState === 'error') {
-    statusText = error ?? 'Call error.';
-  } else {
-    statusText = 'Connecting…';
-  }
-
+  const tone = !supported || callState === 'error' ? 'error' : callState === 'connected' ? 'connected' : 'pending';
+  const statusText = { error: 'Unavailable', connected: 'Connected', pending: 'Connecting…' }[tone];
+  const notice = !supported ? 'This browser does not support calls.' : error ?? (tone === 'error' ? 'Call error.' : null);
   const showRemoteVideo = callState === 'connected' && remoteVideoActive;
   const showLocalPreview = cameraEnabled && localVideoActive;
 
   return (
-    <div className="call-panel">
-      <div className="call-panel__header">
-        <div className="call-panel__identity">
-          <span className="call-panel__status-dot" />
-          <span className="call-panel__name">{partnerName}</span>
-          <SpeakingBars active={partnerSpeaking} />
-        </div>
-        <span className="call-panel__status">{statusText}</span>
-      </div>
+    <section className="call-panel call-panel--active" aria-label="Call">
+      <header className="call-panel__header">
+        <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
+        <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
+        <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
+      </header>
 
       <div className="call-panel__body">
-        <div className="call-panel__previews">
+        <div className={`call-panel__previews${showRemoteVideo || showLocalPreview ? ' call-panel__previews--video' : ''}`}>
           <CameraPreview
             label={partnerName}
+            name={partnerName}
             stream={remoteStream}
             active={showRemoteVideo}
             speaking={partnerSpeaking}
-            fallbackIcon={callState === 'error' ? 'alert' : 'videoOff'}
           />
           <CameraPreview
             label="You"
+            name={localName}
             stream={localStream}
             active={showLocalPreview}
             muted
             mirrored
             speaking={localSpeaking}
-            fallbackIcon="videoOff"
           />
         </div>
 
-        {error && (
-          <p className="call-panel__error">
+        {notice && (
+          <p className="call-panel__error" role="alert">
             <Icon name="alert" size={15} />
-            {error}
+            {notice}
           </p>
         )}
+      </div>
 
+      <footer className="call-panel__footer">
         <button className="call-panel__end" type="button" onClick={onEndCall}>
-          <Icon name="close" size={16} />
+          <Icon name="phoneEnd" size={16} />
           End call
         </button>
-      </div>
-    </div>
+      </footer>
+    </section>
   );
 }

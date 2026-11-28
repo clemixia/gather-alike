@@ -29,6 +29,5 @@ export function needsCallAnswer(status: PresenceStatus) {
 }
 
 export function allowsProximityCall(status: PresenceStatus, answer: CallAnswer) {
-  if (answer === 'declined') return false;
   return status === 'online' || status === 'away' || (needsCallAnswer(status) && answer === 'accepted');
 }
