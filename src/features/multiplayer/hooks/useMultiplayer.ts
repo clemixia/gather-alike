@@ -34,7 +34,6 @@ export function useMultiplayer(
   }, [present]);
 
   const sendFnRef = useRef<(pos: Omit<PlayerPosition, 'userId'>) => void>(() => {});
-  const sendAvatarFnRef = useRef<(avatar: AvatarConfig) => void>(() => {});
 
   useEffect(() => {
     if (!coupleId || !userId || !supabase) return;
@@ -173,15 +172,6 @@ export function useMultiplayer(
       });
     };
 
-    sendAvatarFnRef.current = (avatar) => {
-      if (!active || !presentRef.current || channelStateRef.current !== 'joined') return;
-      channel.send({
-        type: 'broadcast',
-        event: 'avatar_update',
-        payload: { userId, avatar },
-      });
-    };
-
     channelRef.current = channel;
 
     return () => {
@@ -206,14 +196,9 @@ export function useMultiplayer(
     sendFnRef.current(pos);
   }, []);
 
-  const sendAvatarUpdate = useCallback((avatar: AvatarConfig) => {
-    sendAvatarFnRef.current(avatar);
-  }, []);
-
   return {
     remotePlayers,
     partnerOnline,
     sendPosition,
-    sendAvatarUpdate,
   };
 }

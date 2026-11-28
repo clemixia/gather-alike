@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useProfile } from '../../features/profile/hooks/useProfile';
 import { useCouple } from '../../features/couple/hooks/useCouple';
@@ -19,6 +19,7 @@ import ActionBar from './ActionBar';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
 import type { Room } from '../../game/world/rooms';
+import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { FurnitureType } from '../../game/entities/furniture';
 import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIndicator';
@@ -33,12 +34,14 @@ import StatusIcon from './StatusIcon';
 import StatusPicker from './StatusPicker';
 import StandbyOverlay from './StandbyOverlay';
 import Icon from '../../ui/Icon';
+import { HomeSetupError, HomeSetupLoading } from '../couple/HomeOnboarding';
 import '../../styles/hud.css';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
   const { profile, loading: profileLoading } = useProfile(session?.user?.id ?? null);
-  const { couple, loading: coupleLoading } = useCouple(session?.user?.id ?? null);
+  const { couple, loading: coupleLoading, loadError: coupleError, refetch: refetchCouple, refreshMembership } =
+    useCouple(session?.user?.id ?? null);
   const { avatar, loading: avatarLoading, saveAvatar } = useAvatar(session?.user?.id ?? null);
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
@@ -79,14 +82,23 @@ export default function HomePage() {
     setCameraEnabled: setCameraPreference,
   } = useMediaSettings();
 
-  const { remotePlayers, partnerOnline, sendPosition, sendAvatarUpdate } = useMultiplayer(
+  const { remotePlayers, partnerOnline, sendPosition } = useMultiplayer(
     couple?.couple_id ?? null,
     session?.user?.id ?? null,
     couple?.partner_id ?? null,
     !offline,
   );
 
-  const { messages, unreadCount, sendMessage, markAsRead } = useChat(
+  // A newly joined partner publishes their position as soon as they enter the home.
+  const mayHaveNewPartner = Boolean(couple && !couple.partner_id && remotePlayers.size);
+  useEffect(() => {
+    if (!mayHaveNewPartner) return;
+    const controller = new AbortController();
+    void refreshMembership(controller.signal);
+    return () => controller.abort();
+  }, [mayHaveNewPartner, refreshMembership]);
+
+  const { messages, loading: chatLoading, unreadCount, sendMessage, markAsRead } = useChat(
     couple?.couple_id ?? null,
     session?.user?.id ?? null
   );
@@ -205,13 +217,14 @@ export default function HomePage() {
       const scene = gameRef.current?.getScene();
       if (!scene) return;
 
+      const userId = action.userId === session?.user.id ? null : action.userId;
       if (action.type === 'reaction') {
-        scene.showFloatingEmoji(action.userId, action.emoji);
+        scene.playReaction(userId, action.emoji);
       } else if (action.type === 'wave') {
-        scene.showWave(action.userId);
+        scene.playReaction(userId, WAVE_EMOJI, true);
       }
     },
-    [sceneReady]
+    [sceneReady, session?.user.id]
   );
 
   const { sendReaction, sendWave } = useActions(
@@ -309,13 +322,11 @@ export default function HomePage() {
   }
 
   if (authLoading || profileLoading || coupleLoading || avatarLoading || furnitureLoading) {
-    return (
-      <main className="page">
-        <section className="card">
-          <p className="muted">Preparing your home… 💕</p>
-        </section>
-      </main>
-    );
+    return <HomeSetupLoading message="Preparing your home…" />;
+  }
+
+  if (session && coupleError) {
+    return <HomeSetupError message={coupleError} onRetry={() => void refetchCouple()} />;
   }
 
   if (!session || !couple) {
@@ -363,7 +374,11 @@ export default function HomePage() {
 
   async function handleSaveAvatar(config: typeof avatar) {
     const ok = await saveAvatar(config);
-    if (ok) sendAvatarUpdate(config);
+    const position = localPositionRef.current;
+    if (ok && position) {
+      localPositionRef.current = { ...position, avatar: config };
+      sendPosition(localPositionRef.current);
+    }
     return ok;
   }
 
@@ -487,7 +502,7 @@ export default function HomePage() {
               <p className="hud-couple__you">{profile?.display_name}</p>
               <p className="hud-status" style={{ color: STATUS_ART[displayPartnerStatus].color }}>
                 <StatusIcon status={displayPartnerStatus} size={12} />
-                Partner {STATUS_ART[displayPartnerStatus].label.toLowerCase()}
+                {couple.partner_id ? `Partner ${STATUS_ART[displayPartnerStatus].label.toLowerCase()}` : 'Partner hasn’t joined'}
               </p>
             </div>
           </header>
@@ -505,10 +520,16 @@ export default function HomePage() {
                 <span className="hud-sidebar__label">Chat</span>
                 {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </button>
-              <button className="hud-sidebar__action" type="button" title="Customize" onClick={() => setShowCustomizer(true)}>
+              <button className="hud-sidebar__action" type="button" title="Customize" aria-haspopup="dialog" onClick={() => setShowCustomizer(true)}>
                 <Icon name="sparkles" size={17} />
                 <span className="hud-sidebar__label">Customize</span>
               </button>
+              {!couple.partner_id && (
+                <Link className="hud-sidebar__action" to="/couple/invite" title="Invite partner">
+                  <Icon name="key" size={17} />
+                  <span className="hud-sidebar__label">Invite partner</span>
+                </Link>
+              )}
               <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut()}>
                 <Icon name="logout" size={17} />
                 <span className="hud-sidebar__label">Log out</span>
@@ -568,7 +589,7 @@ export default function HomePage() {
         )}
       </div>
 
-      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}
+      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen((open) => !open)}
         statusControl={<StatusPicker status={localStatus} canSleep={canSleep} disabled={!sceneReady}
           onOpen={() => setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false)}
           onSelect={handleStatusSelection} />}>
@@ -631,8 +652,10 @@ export default function HomePage() {
       {chatOpen && (
         <ChatPanel
           messages={messages}
+          loading={chatLoading}
           userId={session.user.id}
           partnerName={partnerName}
+          partnerStatus={displayPartnerStatus}
           onSend={sendMessage}
           onMarkRead={markAsRead}
           onClose={() => setChatOpen(false)}

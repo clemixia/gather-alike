@@ -30,6 +30,7 @@ import {
   getFurnitureContacts,
 } from '../assets/assets';
 import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
+import { REACTION_EMOJI_KEY, REACTION_EMOJI_SIZE, REACTION_EMOJI_URL } from '../assets/reactionEmoji';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
@@ -188,6 +189,10 @@ export default class MainScene extends Phaser.Scene {
     preloadFurnitureAssets(this);
     preloadOutsideAssets(this);
     preloadYardFeatures(this);
+    this.load.spritesheet(REACTION_EMOJI_KEY, REACTION_EMOJI_URL, {
+      frameWidth: REACTION_EMOJI_SIZE,
+      frameHeight: REACTION_EMOJI_SIZE,
+    });
   }
 
   init(data: MainSceneConfig = {}) {
@@ -241,6 +246,9 @@ export default class MainScene extends Phaser.Scene {
     createCharacterAnimations(this);
     preparePlayerStatusTextures(this);
     prepareFurnitureTextures(this);
+    if (this.textures.exists(REACTION_EMOJI_KEY)) {
+      this.textures.get(REACTION_EMOJI_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
 
     this.doorBodies = this.physics.add.staticGroup();
     this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
@@ -1126,74 +1134,9 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  // ─── Floating Emoji / Wave ───
-  public showFloatingEmoji(userId: string, emoji: string) {
-    let x: number, y: number;
-    const rp = this.remotePlayers.get(userId);
-    if (rp) {
-      x = rp.avatar.getContainer().x;
-      y = rp.avatar.getContainer().y;
-    } else {
-      x = this.localPhysicsBody.x;
-      y = this.localPhysicsBody.y;
-    }
-    const text = this.add
-      .text(x, y - 48, emoji, { fontSize: '16px', padding: { top: 4, bottom: 4 } })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setDepth(1000);
-    this.tweens.add({
-      targets: text,
-      y: y - 72,
-      alpha: 0,
-      duration: 1100,
-      delay: 200,
-      ease: 'Cubic.easeOut',
-      onComplete: () => text.destroy(),
-    });
-    this.tweens.add({
-      targets: text,
-      x: { from: x - 4, to: x + 4 },
-      angle: { from: -4, to: 4 },
-      duration: 420,
-      yoyo: true,
-      repeat: 2,
-      ease: 'Sine.easeInOut',
-    });
-  }
-
-  public showWave(userId: string) {
-    let x: number, y: number;
-    const rp = this.remotePlayers.get(userId);
-    if (rp) {
-      x = rp.avatar.getContainer().x;
-      y = rp.avatar.getContainer().y;
-    } else {
-      x = this.localPhysicsBody.x;
-      y = this.localPhysicsBody.y;
-    }
-    const text = this.add
-      .text(x, y - 48, '👋', { fontSize: '16px', padding: { top: 4, bottom: 4 } })
-      .setOrigin(0.5)
-      .setResolution(2)
-      .setDepth(1000);
-    this.tweens.add({
-      targets: text,
-      angle: { from: -15, to: 15 },
-      duration: 200,
-      yoyo: true,
-      repeat: 4,
-      ease: 'Sine.easeInOut',
-    });
-    this.tweens.add({
-      targets: text,
-      y: y - 72,
-      alpha: 0,
-      delay: 200,
-      duration: 1100,
-      ease: 'Cubic.easeOut',
-      onComplete: () => text.destroy(),
-    });
+  public playReaction(userId: string | null, emoji: string, waving = false) {
+    const avatar = userId === null ? this.localAvatar : this.remotePlayers.get(userId)?.avatar;
+    avatar?.playReaction(emoji, waving);
   }
 
   // ─── Furniture ───

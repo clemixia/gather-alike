@@ -25,8 +25,9 @@ export function useActions(
     });
 
     channel.on('broadcast', { event: 'action' }, ({ payload }) => {
-      const action = payload as ActionEvent;
-      if (action.userId && action.userId !== userId) {
+      const action = payload as ActionEvent | null;
+      if (!action?.userId || action.userId === userId) return;
+      if (action.type === 'wave' || (action.type === 'reaction' && typeof action.emoji === 'string')) {
         onActionRef.current(action);
       }
     });
