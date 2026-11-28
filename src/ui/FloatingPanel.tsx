@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import Icon from './Icon';
+import Icon, { type IconName } from './Icon';
 import '../styles/hud.css';
 
 const PANEL_MARGIN = 16;
@@ -13,6 +13,7 @@ interface Props {
   id?: string;
   className: string;
   positionKey: string;
+  icon?: IconName;
   title: ReactNode;
   detail?: ReactNode;
   closeLabel: string;
@@ -38,7 +39,7 @@ function clampPosition(panel: HTMLElement, { left, top }: Position): Position {
   };
 }
 
-export default function FloatingPanel({ id, className, positionKey, title, detail, closeLabel, onClose, children }: Props) {
+export default function FloatingPanel({ id, className, positionKey, icon, title, detail, closeLabel, onClose, children }: Props) {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; position?: Position } | null>(null);
@@ -102,6 +103,7 @@ export default function FloatingPanel({ id, className, positionKey, title, detai
     >
       <header className="floating-panel__header" onPointerDown={startDrag} onPointerMove={dragPanel}
         onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}>
+        {icon && <span className="floating-panel__icon"><Icon name={icon} size={20} /></span>}
         <div className="floating-panel__title">
           <h2 id={titleId}>{title}</h2>
           {detail && <div className="floating-panel__detail">{detail}</div>}

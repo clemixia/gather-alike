@@ -19,6 +19,7 @@ import ActionBar from './ActionBar';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
 import type { Room } from '../../game/world/rooms';
+import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { FurnitureType } from '../../game/entities/furniture';
 import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIndicator';
@@ -79,14 +80,14 @@ export default function HomePage() {
     setCameraEnabled: setCameraPreference,
   } = useMediaSettings();
 
-  const { remotePlayers, partnerOnline, sendPosition, sendAvatarUpdate } = useMultiplayer(
+  const { remotePlayers, partnerOnline, sendPosition } = useMultiplayer(
     couple?.couple_id ?? null,
     session?.user?.id ?? null,
     couple?.partner_id ?? null,
     !offline,
   );
 
-  const { messages, unreadCount, sendMessage, markAsRead } = useChat(
+  const { messages, loading: chatLoading, unreadCount, sendMessage, markAsRead } = useChat(
     couple?.couple_id ?? null,
     session?.user?.id ?? null
   );
@@ -205,13 +206,14 @@ export default function HomePage() {
       const scene = gameRef.current?.getScene();
       if (!scene) return;
 
+      const userId = action.userId === session?.user.id ? null : action.userId;
       if (action.type === 'reaction') {
-        scene.showFloatingEmoji(action.userId, action.emoji);
+        scene.playReaction(userId, action.emoji);
       } else if (action.type === 'wave') {
-        scene.showWave(action.userId);
+        scene.playReaction(userId, WAVE_EMOJI, true);
       }
     },
-    [sceneReady]
+    [sceneReady, session?.user.id]
   );
 
   const { sendReaction, sendWave } = useActions(
@@ -363,7 +365,11 @@ export default function HomePage() {
 
   async function handleSaveAvatar(config: typeof avatar) {
     const ok = await saveAvatar(config);
-    if (ok) sendAvatarUpdate(config);
+    const position = localPositionRef.current;
+    if (ok && position) {
+      localPositionRef.current = { ...position, avatar: config };
+      sendPosition(localPositionRef.current);
+    }
     return ok;
   }
 
@@ -505,7 +511,7 @@ export default function HomePage() {
                 <span className="hud-sidebar__label">Chat</span>
                 {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </button>
-              <button className="hud-sidebar__action" type="button" title="Customize" onClick={() => setShowCustomizer(true)}>
+              <button className="hud-sidebar__action" type="button" title="Customize" aria-haspopup="dialog" onClick={() => setShowCustomizer(true)}>
                 <Icon name="sparkles" size={17} />
                 <span className="hud-sidebar__label">Customize</span>
               </button>
@@ -568,7 +574,7 @@ export default function HomePage() {
         )}
       </div>
 
-      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}
+      <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen((open) => !open)}
         statusControl={<StatusPicker status={localStatus} canSleep={canSleep} disabled={!sceneReady}
           onOpen={() => setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false)}
           onSelect={handleStatusSelection} />}>
@@ -631,8 +637,10 @@ export default function HomePage() {
       {chatOpen && (
         <ChatPanel
           messages={messages}
+          loading={chatLoading}
           userId={session.user.id}
           partnerName={partnerName}
+          partnerStatus={displayPartnerStatus}
           onSend={sendMessage}
           onMarkRead={markAsRead}
           onClose={() => setChatOpen(false)}

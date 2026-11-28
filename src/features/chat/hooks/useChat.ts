@@ -96,7 +96,7 @@ export function useChat(coupleId: string | null, userId: string | null) {
 
   const sendMessage = useCallback(
     async (text: string) => {
-      if (!coupleId || !userId || !supabase || !text.trim()) return;
+      if (!coupleId || !userId || !supabase || !text.trim()) return false;
 
       const trimmed = text.trim().slice(0, 2000);
 
@@ -112,13 +112,14 @@ export function useChat(coupleId: string | null, userId: string | null) {
 
       if (error) {
         console.error('Failed to send message:', error);
-        return;
+        return false;
       }
 
       setMessages((prev) => {
         if (prev.some((m) => m.id === data.id)) return prev;
         return [...prev, data];
       });
+      return true;
     },
     [coupleId, userId]
   );

@@ -1,16 +1,24 @@
 import Phaser from 'phaser';
 import type { AvatarConfig } from '../types';
 import type { CompassDirection } from '../assets/assets';
+import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
+import { LIGHT_GLOW_DEPTH } from './WorldLighting';
 
 // Every trimmed sprite (idle + walk) renders at this exact height.
 // Exported because the sprite is drawn from its feet up, so anything aiming at
 // the middle of the character (the camera) has to lift by half of this.
 export const AVATAR_HEIGHT = 48;
+const REACTION_OFFSET = AVATAR_HEIGHT + 33;
 
 export class AvatarRenderer {
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
   private sprite: Phaser.GameObjects.Sprite | null = null;
+  private reaction: {
+    anchor: Phaser.GameObjects.Container;
+    motion: Phaser.Tweens.TweenChain;
+    wave: Phaser.Tweens.Tween | null;
+  } | null = null;
   private fallbackRect: Phaser.GameObjects.Rectangle | null = null;
 
   private currentLook: string;
@@ -84,10 +92,64 @@ export class AvatarRenderer {
     }
   }
 
-  setPosition(x: number, y: number) { this.container.setPosition(x, y); }
+  playReaction(emoji: string, waving = false) {
+    this.clearReaction();
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const outline = waving ? 0xffd38e : 0xffb5cf;
+    const bubble = this.scene.add.graphics();
+    bubble.fillStyle(0x130c17, 0.35).fillRoundedRect(-17, -12, 34, 30, 13);
+    bubble.fillStyle(0x342335).fillRoundedRect(-17, -15, 34, 30, 13);
+    bubble.lineStyle(1, outline, 0.85).strokeRoundedRect(-17, -15, 34, 30, 13);
+    bubble.fillStyle(outline).fillTriangle(-3, 15, 3, 15, 0, 19);
+    if (waving) {
+      bubble.lineStyle(1.4, outline).lineBetween(19, -13, 23, -17).lineBetween(21, -7, 26, -8);
+    } else {
+      bubble.fillCircle(-20, -8, 1.6).fillCircle(20, 4, 1.35);
+    }
+
+    const frame = getReactionEmojiFrame(emoji);
+    const art = frame >= 0 && this.scene.textures.exists(REACTION_EMOJI_KEY)
+      ? this.scene.add.image(0, 0, REACTION_EMOJI_KEY, frame).setDisplaySize(24, 24)
+      : this.scene.add.text(0, 0, emoji.slice(0, 40), { fontSize: '19px', resolution: 2 }).setOrigin(0.5);
+    const badge = this.scene.add.container(0, reduced ? 0 : 5, [bubble, art]).setScale(reduced ? 1 : 0.65).setAlpha(reduced ? 1 : 0);
+    const { x, y } = this.container;
+    const anchor = this.scene.add.container(x, y - REACTION_OFFSET, [badge]).setDepth(LIGHT_GLOW_DEPTH + 2);
+    const wave = waving && !reduced ? this.scene.tweens.add({
+      targets: art, angle: { from: -22, to: 21 }, duration: 125, ease: 'Sine.inOut', yoyo: true, repeat: 3,
+    }) : null;
+    const motion = this.scene.tweens.chain({
+      targets: badge,
+      tweens: [
+        { y: 0, scale: 1, alpha: 1, duration: reduced ? 1 : 230, ease: 'Back.Out' },
+        { y: reduced ? 0 : -13, alpha: 0, delay: 850, duration: reduced ? 1 : 400, ease: 'Cubic.In' },
+      ],
+      onComplete: () => {
+        anchor.destroy();
+        this.reaction = null;
+      },
+    });
+    this.reaction = { anchor, motion, wave };
+  }
+
+  private clearReaction() {
+    const reaction = this.reaction;
+    if (!reaction) return;
+    this.reaction = null;
+    reaction.wave?.stop();
+    reaction.motion.stop();
+    reaction.anchor.destroy();
+  }
+
+  setPosition(x: number, y: number) {
+    this.container.setPosition(x, y);
+    this.reaction?.anchor.setPosition(x, y - REACTION_OFFSET);
+  }
   setDepth(depth: number) {
     if (this.container.depth !== depth) this.container.setDepth(depth);
   }
-  destroy() { this.container.destroy(); }
+  destroy() {
+    this.clearReaction();
+    this.container.destroy();
+  }
   getContainer() { return this.container; }
 }

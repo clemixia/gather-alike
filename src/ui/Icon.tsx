@@ -18,6 +18,8 @@ export type IconName =
   | 'sofa'
   | 'sparkles'
   | 'check'
+  | 'checkDouble'
+  | 'send'
   | 'hand'
   | 'smile'
   | 'zoom'
@@ -126,6 +128,8 @@ const SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="M5.2 12.6l4.4 4.4L18.8 7.4" />,
+  checkDouble: <path d="m2.5 12.5 4.1 4.1 8.9-9.2m-4.4 9.2 8.9-9.2" />,
+  send: <path d="M3.5 11.2 20 4.4l-4.5 15.2-4.1-6-7.9-2.4Zm7.9 2.4 8.6-9.2" />,
   hand: (
     <path d="M8.4 12V7.3a1.6 1.6 0 0 1 3.2 0V11m0-.6V6a1.6 1.6 0 0 1 3.2 0v5m0-.4V8.2a1.6 1.6 0 0 1 3.2 0v6.4a5.6 5.6 0 0 1-5.6 5.6h-.8a5.6 5.6 0 0 1-5.6-5.6V12a1.6 1.6 0 0 1 3.2 0" />
   ),
