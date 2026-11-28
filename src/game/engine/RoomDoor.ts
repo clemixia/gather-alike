@@ -2,8 +2,7 @@ import type Phaser from 'phaser';
 import type { Doorway } from '../world/layouts';
 import type { Position } from '../world/callRange';
 
-const APPROACH_DISTANCE = 32;
-const CLEARANCE = 8;
+const CONTACT_EPSILON = 0.5;
 const TRAVEL_MS = 200;
 
 const OUTLINE = 0x59402f;
@@ -17,7 +16,6 @@ export class RoomDoor {
   private readonly doorway: Doorway;
   private readonly body: Phaser.Physics.Arcade.StaticBody;
   private progress = 0;
-  private openRequested = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -34,25 +32,32 @@ export class RoomDoor {
     this.draw();
   }
 
-  update(delta: number, avatars: readonly Position[]) {
+  update(
+    delta: number,
+    avatars: readonly Position[],
+    feet: Pick<Phaser.Physics.Arcade.Body, 'halfWidth' | 'halfHeight'>
+  ) {
     const { x, y, axis, span } = this.doorway;
-    // Give departing avatars room to clear the opening before closing.
-    const padding = this.openRequested ? CLEARANCE : 0;
-    this.openRequested = avatars.some((avatar) => {
+    const horizontal = axis === 'x';
+    const openingLimit = span / 2 - (horizontal ? feet.halfWidth : feet.halfHeight);
+    // A closed collider stops the avatar's feet at the threshold's edge.
+    const contactLimit = horizontal
+      ? this.body.halfHeight + feet.halfHeight
+      : this.body.halfWidth + feet.halfWidth;
+    const occupied = avatars.some((avatar) => {
       const dx = Math.abs(avatar.x - x);
       const dy = Math.abs(avatar.y - y);
-      const along = axis === 'x' ? dx : dy;
-      const across = axis === 'x' ? dy : dx;
-      return along <= span / 2 + padding && across <= APPROACH_DISTANCE + padding;
+      const along = horizontal ? dx : dy;
+      const across = horizontal ? dy : dx;
+      return along <= openingLimit && across <= contactLimit + CONTACT_EPSILON;
     });
 
     const step = delta / TRAVEL_MS;
-    const next = this.openRequested
+    const next = occupied
       ? Math.min(1, this.progress + step)
       : Math.max(0, this.progress - step);
 
-    // Automatic doors never obstruct the route while an avatar approaches.
-    this.body.enable = !this.openRequested && next === 0;
+    this.body.enable = !occupied && next === 0;
 
     if (next !== this.progress) {
       this.progress = next;

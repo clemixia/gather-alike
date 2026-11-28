@@ -853,7 +853,7 @@ export default class MainScene extends Phaser.Scene {
     for (const player of this.remotePlayers.values()) {
       occupants.push(player.avatar.getContainer());
     }
-    for (const door of this.roomDoors) door.update(delta, occupants);
+    for (const door of this.roomDoors) door.update(delta, occupants, body);
 
     // Speaking indicator above partner avatar
     const firstRemote = this.remotePlayers.values().next().value;
