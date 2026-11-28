@@ -105,7 +105,7 @@
   max-height: calc(100dvh - var(--hud-top) - var(--hud-popup-bottom));
   overflow: hidden;
   padding: 10px;
-  transition: gap var(--sidebar-slide), padding var(--sidebar-slide);
+  transition: padding-inline var(--sidebar-slide);
 }
 
 .hud-sidebar.is-collapsed {
@@ -114,8 +114,7 @@
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__panel {
-  gap: 10px;
-  padding: 7px;
+  padding-inline: 7px;
 }
 
 .hud-couple {
@@ -125,12 +124,12 @@
   gap: 8px;
   min-width: 0;
   padding: 3px 38px 4px 1px;
-  transition: gap var(--sidebar-slide), padding var(--sidebar-slide);
+  transition: column-gap var(--sidebar-slide), padding-inline var(--sidebar-slide);
 }
 
 .hud-sidebar.is-collapsed .hud-couple {
-  gap: 0;
-  padding: 8px 5px 14px;
+  column-gap: 0;
+  padding-inline: 5px;
 }
 
 .hud-sidebar__toggle {
@@ -175,8 +174,7 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  transition: opacity 150ms ease var(--sidebar-fade-delay),
-    transform var(--sidebar-slide), max-height var(--sidebar-slide);
+  transition: opacity 150ms ease var(--sidebar-fade-delay), transform var(--sidebar-slide);
 }
 
 .hud-sidebar__content {
@@ -192,7 +190,6 @@
 }
 
 .hud-sidebar.is-collapsed .hud-couple__meta {
-  max-height: 0;
   opacity: 0;
   transform: translateX(-8px);
 }
@@ -322,16 +319,10 @@
   transition: opacity 150ms ease var(--sidebar-fade-delay), max-width var(--sidebar-slide);
 }
 
-.hud-sidebar.is-collapsed .hud-sidebar__actions {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
 .hud-sidebar.is-collapsed .hud-sidebar__actions .hud-sidebar__action {
   justify-content: center;
   gap: 0;
-  min-height: 46px;
-  padding: 0;
+  padding-inline: 0;
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__label {
@@ -378,14 +369,10 @@
   overflow: hidden;
   padding-top: 7px;
   border-top: 1px solid rgba(255, 213, 225, 0.18);
-  transition: max-height var(--sidebar-slide), margin-top var(--sidebar-slide),
-    padding-top var(--sidebar-slide), opacity 150ms ease var(--sidebar-fade-delay);
+  transition: opacity 150ms ease var(--sidebar-fade-delay);
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__edit {
-  max-height: 0;
-  margin-top: 0;
-  padding-top: 0;
   opacity: 0;
 }
 
@@ -870,13 +857,13 @@
     --hud-room-bottom: var(--hud-popup-bottom);
   }
 
-  .hud-sidebar__actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .hud-sidebar__action {
     gap: 5px;
     padding-inline: 5px;
+  }
+
+  .hud-sidebar__actions .hud-sidebar__action {
+    min-height: 32px;
   }
 
   .hud-room {
