@@ -9,8 +9,8 @@ const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
 const OUTLINE = 0x59402f;
 const TRIM = 0xc49160;
-// Match the four center columns of the vertical wall tile.
-const HINGE_TRIM_COLORS = [0xd9aa84, 0xf3dbb4, 0xf6e4c0, 0xe5c399];
+// Shade the wall's center colors toward the door wood.
+const HINGE_TRIM_COLORS = [0xc99873, 0xdcbd97, 0xdfc4a0, 0xd2ab83];
 const WOOD = 0x98623f;
 const BRASS = 0xe9c883;
 const FRONT_PAINT = 0xa15f66;
