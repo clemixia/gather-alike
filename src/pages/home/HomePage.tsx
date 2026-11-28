@@ -43,6 +43,7 @@ export default function HomePage() {
   const [sceneReady, setSceneReady] = useState(false);
   const [partnerInCallRange, setPartnerInCallRange] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -375,15 +376,16 @@ export default function HomePage() {
 
   const showCallPanel =
     near && !callDismissed;
+  const sidebarToggleLabel = sidebarCollapsed ? 'Expand home controls' : 'Collapse home controls';
 
   return (
     <div className="hud-home">
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
-      <aside className="hud-sidebar hud-card" aria-label="Home controls">
+      <aside className={`hud-sidebar hud-card${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
         <header className="hud-couple">
           <img className="hud-couple__logo" src="/assets/logo/logo.png" alt="" width={36} height={36} />
-          <div className="hud-couple__meta">
+          <div className="hud-couple__meta" id="home-sidebar-identity" hidden={sidebarCollapsed}>
             <p className="hud-couple__name">{couple.couple_name}</p>
             <p className="hud-couple__you">{profile?.display_name}</p>
             <p className={`hud-status ${statusInfo.tone}`}>
@@ -391,58 +393,71 @@ export default function HomePage() {
               Partner {statusInfo.label.toLowerCase()}
             </p>
           </div>
+          <button
+            className="hud-btn hud-sidebar__toggle"
+            type="button"
+            title={sidebarToggleLabel}
+            aria-label={sidebarToggleLabel}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="home-sidebar-identity home-sidebar-actions"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+          >
+            <Icon name={sidebarCollapsed ? 'arrowRight' : 'arrowLeft'} size={17} />
+          </button>
         </header>
 
-        <div className="hud-room">
-          <Icon name="home" size={17} />
-          <div>
-            <p className="hud-room__kicker">You are in</p>
-            <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
-          </div>
-        </div>
-
-        <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
-          <button className="hud-sidebar__action" type="button" aria-label="Edit furniture"
-            aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
-            <Icon name="sofa" size={17} />
-            <span>Furniture</span>
-          </button>
-          <button className="hud-sidebar__action" type="button" aria-pressed={chatOpen}
-            onClick={() => setChatOpen((open) => !open)}>
-            <Icon name="message" size={17} />
-            <span>Chat</span>
-            {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
-          </button>
-          <button className="hud-sidebar__action" type="button" onClick={() => setShowCustomizer(true)}>
-            <Icon name="sparkles" size={17} />
-            <span>Customize</span>
-          </button>
-          <button className="hud-sidebar__action" type="button" onClick={() => void signOut()}>
-            <Icon name="logout" size={17} />
-            <span>Log out</span>
-          </button>
-        </div>
-
-        {editMode && (
-          <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions">
-            <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
-              aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
-              <Icon name="plus" size={16} />
-              <span>Add</span>
+        <div id="home-sidebar-actions" hidden={sidebarCollapsed}>
+          <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
+            <button className="hud-sidebar__action" type="button" aria-label="Edit furniture"
+              aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
+              <Icon name="sofa" size={17} />
+              <span>Furniture</span>
             </button>
-            {selectedFurnitureId && (
-              <>
-                <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
-                  <Icon name="rotate" size={17} />
-                </button>
-                <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
-                  <Icon name="trash" size={17} />
-                </button>
-              </>
-            )}
+            <button className="hud-sidebar__action" type="button" aria-pressed={chatOpen}
+              onClick={() => setChatOpen((open) => !open)}>
+              <Icon name="message" size={17} />
+              <span>Chat</span>
+              {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </button>
+            <button className="hud-sidebar__action" type="button" onClick={() => setShowCustomizer(true)}>
+              <Icon name="sparkles" size={17} />
+              <span>Customize</span>
+            </button>
+            <button className="hud-sidebar__action" type="button" onClick={() => void signOut()}>
+              <Icon name="logout" size={17} />
+              <span>Log out</span>
+            </button>
           </div>
-        )}
+
+          {editMode && (
+            <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions">
+              <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
+                aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
+                <Icon name="plus" size={16} />
+                <span>Add</span>
+              </button>
+              {selectedFurnitureId && (
+                <>
+                  <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
+                    <Icon name="rotate" size={17} />
+                  </button>
+                  <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
+                    <Icon name="trash" size={17} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </aside>
+
+      <div className="hud-room hud-card">
+        <Icon name="home" size={17} />
+        <div>
+          <p className="hud-room__kicker">You are in</p>
+          <p className="hud-room__name">{currentRoom?.name ?? 'Home'}</p>
+        </div>
+      </div>
 
       <ActionBar emojiOpen={emojiOpen} onWave={sendWave} onOpenEmoji={() => setEmojiOpen(true)}>
         <MediaControls
