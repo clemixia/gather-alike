@@ -168,6 +168,7 @@ export function useFurniture(houseId: string | null) {
 
       if (error) {
         console.error('Failed to rotate furniture:', error);
+        return;
       }
 
       setFurniture((prev) =>

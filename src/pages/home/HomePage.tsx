@@ -180,8 +180,8 @@ export default function HomePage() {
     handleAction
   );
 
-  // Sync furniture to scene
-  useEffect(() => {
+  // Keep placement checks in sync with the furniture state before the next edit.
+  useLayoutEffect(() => {
     if (!sceneReady) return;
     const scene = gameRef.current?.getScene();
     scene?.setFurniture(furniture);
@@ -322,29 +322,38 @@ export default function HomePage() {
   }
 
   async function handleFurnitureSelect(type: FurnitureType) {
-  const pos = localPositionRef.current;
-  const x = pos ? pos.x + 50 : 400;
-  const y = pos ? pos.y : 300;
-  
-  console.log('🪑 Attempting to add:', type.id, 'at', x, y);
-  const spot = gameRef.current?.getScene()?.getFurniturePlacement(type.id, x, y) ?? { x, y };
-  const result = await addFurniture(type.id, spot.x, spot.y);
-  
-  if (!result) {
-    console.error('❌ Supabase rejected the insert! Check F12 console for the exact error.');
-    alert('Failed to add furniture! Open F12 Console and paste the red error here.');
-  } else {
-    console.log('✅ Success! Furniture added:', result);
+    const scene = gameRef.current?.getScene();
+    if (!scene) return;
+
+    await scene.saveFurnitureEdit(async () => {
+      const pos = localPositionRef.current;
+      const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
+      if (!spot) {
+        alert('There is no clear space for this piece of furniture.');
+        return;
+      }
+
+      const result = await addFurniture(type.id, spot.x, spot.y);
+      if (!result) alert('Failed to add furniture.');
+    });
   }
-}
 
-  function handleRotateSelected() {
-    if (!selectedFurnitureId) return;
+  async function handleRotateSelected() {
+    const scene = gameRef.current?.getScene();
+    if (!scene) return;
 
-    const item = furniture.find((f) => f.id === selectedFurnitureId);
-    if (!item) return;
+    await scene.saveFurnitureEdit(async () => {
+      const id = scene.getSelectedFurnitureId();
+      const item = furnitureRef.current.find((f) => f.id === id);
+      if (!item) return;
 
-    rotateFurniture(selectedFurnitureId, (item.rotation + 90) % 360);
+      const rotation = (item.rotation + 90) % 360;
+      if (!scene.canRotateFurniture(item, rotation)) {
+        alert('Move this piece away from nearby furniture before rotating it.');
+        return;
+      }
+      await rotateFurniture(item.id, rotation);
+    });
   }
 
   function handleDeleteSelected() {
