@@ -4,6 +4,9 @@ import type { Position } from '../world/callRange';
 
 const CONTACT_EPSILON = 0.5;
 const TRAVEL_MS = 200;
+// Leave space between the projected leaf and the wall above the upper hinge.
+const ROOM_DOOR_FACE_HEIGHT = 15;
+const ROOM_DOOR_POST_INSET = 4;
 
 const OUTLINE = 0x59402f;
 const TRIM = 0xc49160;
@@ -100,7 +103,7 @@ export class RoomDoor {
         g.fillStyle(TRIM).fillRect(x + 1, -48, 3, 49);
       }
     } else {
-      g.fillStyle(OUTLINE, 0.32).fillRect(-4, -half, 8, span);
+      g.fillStyle(OUTLINE, 0.16).fillRect(-4, -half, 8, span);
     }
     this.drawDoorLeaves(half, eased);
   }
@@ -152,9 +155,9 @@ export class RoomDoor {
     const angle = eased * Math.PI / 2;
     const across = Math.round(Math.sin(angle) * hingeOffset);
     const along = Math.round(Math.cos(angle) * hingeOffset);
-    // The outside wall shows the front face while the leaves are closed. As
-    // they swing inward, the face foreshortens within the height of the frame.
-    const faceHeight = horizontal ? Math.min(46 - across, Math.round(46 * Math.cos(angle))) : 0;
+    const faceHeight = horizontal
+      ? Math.min(46 - across, Math.round(46 * Math.cos(angle)))
+      : Math.min(ROOM_DOOR_FACE_HEIGHT, Math.max(0, across - ROOM_DOOR_POST_INSET) * 3);
 
     this.leaves.forEach((leaf, index) => {
       const side = index === 0 ? -1 : 1;
@@ -166,7 +169,11 @@ export class RoomDoor {
       const depthOffset = horizontal ? 0 : Math.min(hinge.y, tip.y);
       leaf.clear().setDepth(this.doorway.y + depthOffset - 0.1);
       if (faceHeight >= 3) {
-        this.drawEntryFace(leaf, hinge, tip, faceHeight);
+        if (horizontal) {
+          this.drawEntryFace(leaf, hinge, tip, faceHeight);
+        } else {
+          this.drawRoomFace(leaf, hinge, tip, faceHeight);
+        }
       }
       leaf.lineStyle(6, OUTLINE).lineBetween(hinge.x, hinge.y, tip.x, tip.y);
       leaf.lineStyle(3, horizontal ? FRONT_INSET : WOOD).lineBetween(hinge.x, hinge.y, tip.x, tip.y);
@@ -181,6 +188,23 @@ export class RoomDoor {
         leaf.fillStyle(TRIM).fillRect(-6, jambY + 1, 12, 3);
       }
     });
+  }
+
+  private drawRoomFace(leaf: Phaser.GameObjects.Graphics, hinge: Position, tip: Position, height: number) {
+    // Keep the face behind the hinge post and lift it above its rotating floor edge.
+    const dx = tip.x - hinge.x;
+    const inset = ROOM_DOOR_POST_INSET / Math.abs(dx);
+    const x = hinge.x + Math.sign(dx) * ROOM_DOOR_POST_INSET;
+    const y = Math.round(hinge.y + (tip.y - hinge.y) * inset);
+
+    leaf.lineStyle(6, OUTLINE, 0.18).lineBetween(x, y + 4, tip.x, tip.y + 4);
+    leaf.fillStyle(WOOD).lineStyle(2, OUTLINE).beginPath();
+    leaf.moveTo(x, y);
+    leaf.lineTo(x, y - height);
+    leaf.lineTo(tip.x, tip.y - height);
+    leaf.lineTo(tip.x, tip.y);
+    leaf.closePath().fillPath().strokePath();
+    leaf.lineStyle(2, TRIM).lineBetween(x, y - height + 2, tip.x, tip.y - height + 2);
   }
 
   private drawEntryFace(leaf: Phaser.GameObjects.Graphics, hinge: Position, tip: Position, height: number) {
