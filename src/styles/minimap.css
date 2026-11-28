@@ -1,5 +1,5 @@
 .minimap {
-  --minimap-h: clamp(138px, 20dvh, 190px);
+  --minimap-h: var(--hud-map-board-height, clamp(138px, 20dvh, 190px));
   --map-you: #ff9fbc;
   --map-partner: #abe5c4;
   --map-view: #f5d894;

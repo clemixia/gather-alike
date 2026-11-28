@@ -8,6 +8,7 @@
   --hud-bottom: max(14px, env(safe-area-inset-bottom, 0px));
   --hud-sidebar-width: 230px;
   --hud-map-width: 160px;
+  --hud-map-board-height: clamp(138px, 20dvh, 190px);
   --hud-panel-left: calc(var(--hud-left) + var(--hud-sidebar-width) + 10px);
   --hud-popup-bottom: calc(var(--hud-bottom) + 58px);
   --hud-room-bottom: calc(var(--hud-bottom) + 48px);
@@ -1393,6 +1394,54 @@
   }
 }
 
+.call-panel--default .call-panel__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(60px, 1fr));
+  gap: 8px;
+}
+
+.call-panel--default .call-panel__body.has-share {
+  grid-template-rows: repeat(3, minmax(60px, 1fr));
+}
+
+.call-panel--default .call-panel__previews {
+  display: contents;
+}
+
+.call-panel--default .call-panel__body :is(.call-panel__shares, .call-preview) {
+  min-height: 0;
+  place-self: stretch;
+  aspect-ratio: 16 / 9;
+}
+
+.call-panel--default .call-panel__shares {
+  grid-auto-flow: column;
+}
+
+.call-panel--default .call-share {
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.call-panel--default .call-preview:not(.call-preview--video) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px;
+}
+
+.call-panel--default .call-panel__error {
+  margin-top: 0;
+}
+
+@media (min-width: 681px) and (min-height: 560px) {
+  .call-panel--default {
+    /* Leave space for the map board, its header and legend, and the gap between panels. */
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-map-board-height) - 76px);
+  }
+}
+
 .call-panel--expanded {
   --call-stage-top: var(--hud-top);
   top: var(--call-stage-top);
@@ -1470,6 +1519,7 @@
   justify-content: center;
 }
 
+.call-panel--default .call-preview__video,
 .call-panel--expanded .call-preview__video {
   object-fit: contain;
 }

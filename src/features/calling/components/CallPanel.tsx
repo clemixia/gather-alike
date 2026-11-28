@@ -204,10 +204,10 @@ export default function CallPanel({
   const shareLabel = localScreenStream ? 'Stop sharing screen' : 'Share screen';
   const shareTitle = !screenShareSupported ? 'Screen sharing is unavailable in this browser'
     : screenSharePending ? 'Choose what to share' : shareLabel;
-  const viewClass = view === 'default' ? '' : ` call-panel--expanded call-panel--${view}`;
+  const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
 
   return (
-    <section className={`call-panel call-panel--active${viewClass}${hasShare ? ' call-panel--sharing' : ''}`} aria-label="Call">
+    <section className={`call-panel call-panel--active ${viewClass}${hasShare ? ' call-panel--sharing' : ''}`} aria-label="Call">
       {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
       {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
       <header className="call-panel__header">
