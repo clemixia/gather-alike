@@ -9,6 +9,8 @@ const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
 const OUTLINE = 0x59402f;
 const TRIM = 0xc49160;
+// Match the four center columns of the vertical wall tile.
+const HINGE_TRIM_COLORS = [0xd9aa84, 0xf3dbb4, 0xf6e4c0, 0xe5c399];
 const WOOD = 0x98623f;
 const BRASS = 0xe9c883;
 const FRONT_PAINT = 0xa15f66;
@@ -220,6 +222,10 @@ export class RoomDoor {
     leaf.lineTo(start.x, bottomStart);
     leaf.closePath().fillPath().strokePath();
     leaf.lineStyle(2, TRIM).lineBetween(start.x, topStart + 2, tip.x, topEnd + 2);
+
+    HINGE_TRIM_COLORS.forEach((color, column) => {
+      leaf.fillStyle(color).fillRect(column - HINGE_TRIM_COLORS.length / 2, topStart, 1, height);
+    });
   }
 
   private drawEntryFace(leaf: Phaser.GameObjects.Graphics, hinge: Position, tip: Position, height: number) {
