@@ -3,7 +3,7 @@ import { getRoomAtPosition, getRoomInLightingArea, type Room } from '../world/ro
 import { findWalkAwayPath } from '../world/findWalkAwayPath';
 import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
-import type { AvatarConfig } from '../types';
+import type { AvatarConfig, MovementDirection } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
 import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
@@ -109,6 +109,7 @@ export default class MainScene extends Phaser.Scene {
   private moveAxis: 'x' | 'y' = 'x';
 
   // Input
+  private touchDirection: MovementDirection | null = null;
   private cursors!: Pick<Phaser.Types.Input.Keyboard.CursorKeys, 'up' | 'down' | 'left' | 'right'>;
   private wasd!: {
     W: Phaser.Input.Keyboard.Key;
@@ -385,6 +386,7 @@ export default class MainScene extends Phaser.Scene {
     this.panning = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
+    this.touchDirection = null;
     this.walkAway = null;
     this.setCallPartnerPosition(null);
     this.furnitureSprites.clear();
@@ -710,7 +712,13 @@ export default class MainScene extends Phaser.Scene {
     );
   }
 
+  public setTouchDirection(direction: MovementDirection | null) {
+    this.touchDirection = direction;
+    if (direction) this.moveAxis = direction === 'left' || direction === 'right' ? 'x' : 'y';
+  }
+
   private justPressedX(): boolean {
+    if (!this.cursors || !this.wasd) return false;
     return (
       Phaser.Input.Keyboard.JustDown(this.wasd.A) ||
       Phaser.Input.Keyboard.JustDown(this.wasd.D) ||
@@ -720,6 +728,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private justPressedY(): boolean {
+    if (!this.cursors || !this.wasd) return false;
     return (
       Phaser.Input.Keyboard.JustDown(this.wasd.W) ||
       Phaser.Input.Keyboard.JustDown(this.wasd.S) ||
@@ -788,12 +797,13 @@ export default class MainScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
+    const touch = this.touchDirection;
     let vx = 0;
     let vy = 0;
-    const left = !movementBlocked && (this.cursors.left?.isDown || this.wasd.A.isDown);
-    const right = !movementBlocked && (this.cursors.right?.isDown || this.wasd.D.isDown);
-    const up = !movementBlocked && (this.cursors.up?.isDown || this.wasd.W.isDown);
-    const down = !movementBlocked && (this.cursors.down?.isDown || this.wasd.S.isDown);
+    const left = !movementBlocked && (touch === 'left' || this.cursors?.left.isDown || this.wasd?.A.isDown);
+    const right = !movementBlocked && (touch === 'right' || this.cursors?.right.isDown || this.wasd?.D.isDown);
+    const up = !movementBlocked && (touch === 'up' || this.cursors?.up.isDown || this.wasd?.W.isDown);
+    const down = !movementBlocked && (touch === 'down' || this.cursors?.down.isDown || this.wasd?.S.isDown);
 
     const wantX = left !== right;
     const wantY = up !== down;
@@ -979,6 +989,7 @@ export default class MainScene extends Phaser.Scene {
     this.playerStatus = status;
     this.localStatusIcon.setTexture(playerStatusTexture(status));
     if (wasPaused === this.isPlayerPaused()) return;
+    this.touchDirection = null;
 
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     body.stop();

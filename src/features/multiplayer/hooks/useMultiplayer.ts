@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
-import type { AvatarConfig } from '../../../game/types';
+import type { AvatarConfig, MovementDirection } from '../../../game/types';
 
 export interface PlayerPosition {
   userId: string;
   x: number;
   y: number;
   room: string | null;
-  direction: 'up' | 'down' | 'left' | 'right' | 'idle';
+  direction: MovementDirection | 'idle';
   avatar?: AvatarConfig;
 }
 

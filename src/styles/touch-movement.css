@@ -1,0 +1,134 @@
+.hud-home.hud-home--tablet {
+  --hud-touch-key: clamp(44px, 5.8dvh, 52px);
+  --hud-touch-size: calc(var(--hud-touch-key) * 3 + 24px);
+  --hud-touch-bottom: calc(var(--hud-bottom) + 36px);
+  --hud-room-bottom: calc(var(--hud-touch-bottom) + var(--hud-touch-size) + 10px);
+  --hud-popup-bottom: calc(var(--hud-bottom) + 64px);
+}
+
+.touch-movement {
+  position: fixed;
+  z-index: 1190;
+  bottom: var(--hud-touch-bottom);
+  left: var(--hud-left);
+  display: grid;
+  width: var(--hud-touch-size);
+  height: var(--hud-touch-size);
+  grid-template-areas: '. up .' 'left rest right' '. down .';
+  grid-template-columns: repeat(3, var(--hud-touch-key));
+  grid-template-rows: repeat(3, var(--hud-touch-key));
+  gap: 4px;
+  padding: 7px;
+  border: 1px solid rgba(255, 213, 225, 0.23);
+  border-radius: 26px;
+  background: rgba(39, 27, 36, 0.79);
+  box-shadow: 0 8px 22px rgba(25, 14, 24, 0.35);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-movement__key {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 213, 225, 0.24);
+  border-radius: 13px;
+  background: rgba(245, 193, 212, 0.15);
+  color: #fff2f7;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.touch-movement__key[data-active='true'] {
+  border-color: #ffc4db;
+  background: #f3a9c8;
+  color: #3c2433;
+}
+
+.touch-movement__key:focus-visible {
+  outline: 2px solid #ffc4db;
+  outline-offset: 2px;
+}
+
+.touch-movement__key--up { grid-area: up; }
+.touch-movement__key--left { grid-area: left; }
+.touch-movement__key--right { grid-area: right; }
+.touch-movement__key--down { grid-area: down; }
+
+.touch-movement__key--up .icon { transform: rotate(-90deg); }
+.touch-movement__key--left .icon { transform: rotate(180deg); }
+.touch-movement__key--down .icon { transform: rotate(90deg); }
+
+.touch-movement__rest {
+  grid-area: rest;
+  width: 22px;
+  height: 22px;
+  place-self: center;
+  border: 1px solid rgba(255, 210, 229, 0.32);
+  border-radius: 50%;
+  background: radial-gradient(circle, #d697b1 0 2px, transparent 3px);
+}
+
+.hud-home--tablet .hud-bar .hud-btn,
+.hud-home--tablet .hud-sidebar__toggle {
+  width: 44px;
+  height: 44px;
+}
+
+.hud-home--tablet .hud-sidebar__toggle {
+  top: 16px;
+  left: calc(100% - 51px);
+}
+
+.hud-home--tablet .hud-sidebar:not(.is-collapsed) .hud-couple {
+  padding-right: 46px;
+}
+
+.hud-home--tablet .hud-sidebar__actions .hud-sidebar__action,
+.hud-home--tablet .hud-sidebar__edit-controls button,
+.hud-home--tablet .status-picker__option {
+  min-height: 44px;
+}
+
+.hud-home--tablet .hud-sidebar__panel {
+  max-height: max(118px, calc(100dvh - var(--hud-top) - var(--hud-room-bottom) - var(--hud-room-height)
+    - var(--hud-room-light-height) - var(--hud-room-gap) - 10px));
+}
+
+@media (max-width: 1024px) {
+  .hud-home--tablet .call-panel--fullscreen {
+    max-height: calc(100dvh - var(--call-stage-top) - var(--hud-room-bottom));
+  }
+}
+
+@media (max-width: 680px) {
+  .hud-home.hud-home--tablet {
+    --hud-touch-key: 44px;
+    --hud-touch-bottom: var(--hud-popup-bottom);
+    --hud-map-width: 140px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hud-home--tablet ~ .version-mark.version-mark--hud {
+    top: max(14px, env(safe-area-inset-top, 0px));
+    right: max(14px, env(safe-area-inset-right, 0px));
+    bottom: auto;
+    left: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  .hud-home.hud-home--tablet {
+    --hud-map-width: 130px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touch-movement__key {
+    transition: none;
+  }
+}
