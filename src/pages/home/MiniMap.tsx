@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { getHouseLayout, getRoomAtPosition } from '../../game/world/layouts';
+import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getWalkableBounds } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
 import '../../styles/minimap.css';
 
@@ -20,6 +20,8 @@ interface Props {
 
 export default function MiniMap({ getScene }: Props) {
   const layout = getHouseLayout(null);
+  const map = getWalkableBounds(layout);
+  const { bounds, gate, entryDepth, garden } = layout.property;
   const [shot, setShot] = useState<Snapshot | null>(null);
   const getSceneRef = useRef(getScene);
 
@@ -47,8 +49,8 @@ export default function MiniMap({ getScene }: Props) {
   function worldFromEvent(event: MouseEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     return {
-      x: layout.left + ((event.clientX - rect.left) / rect.width) * layout.width,
-      y: ((event.clientY - rect.top) / rect.height) * layout.height,
+      x: map.x + ((event.clientX - rect.left) / rect.width) * map.width,
+      y: map.y + ((event.clientY - rect.top) / rect.height) * map.height,
     };
   }
 
@@ -79,11 +81,20 @@ export default function MiniMap({ getScene }: Props) {
 
       <svg
         className="minimap__board"
-        viewBox={`${layout.left} 0 ${layout.width} ${layout.height}`}
+        viewBox={`${map.x} ${map.y} ${map.width} ${map.height}`}
         role="img"
-        aria-label="Floor plan. Click a room to look there."
+        aria-label="House and yard map. Click to look there."
         onClick={handleClick}
       >
+        <rect {...bounds} fill="#84975e" />
+        <rect {...garden} fill="#77915b" />
+        <rect
+          x={FRONT_DOOR.x - FRONT_DOOR.span / 2}
+          y={FRONT_DOOR.y}
+          width={FRONT_DOOR.span}
+          height={gate.y - FRONT_DOOR.y + entryDepth}
+          fill="#d5ad91"
+        />
         {layout.rooms.map((room) => (
           <rect
             key={room.id}
@@ -103,6 +114,17 @@ export default function MiniMap({ getScene }: Props) {
             width={wall.w}
             height={wall.h}
             fill="#8b7355"
+          />
+        ))}
+
+        {getFenceSegments(layout).map((segment, i) => (
+          <rect
+            key={`fence-${i}`}
+            x={segment.x - segment.w / 2}
+            y={segment.y - segment.h / 2}
+            width={segment.w}
+            height={segment.h}
+            fill="#77746c"
           />
         ))}
 
