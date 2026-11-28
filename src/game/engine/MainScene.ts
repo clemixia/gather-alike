@@ -216,6 +216,10 @@ export default class MainScene extends Phaser.Scene {
     spawnBody.setCollideWorldBounds(true);
     this.physics.add.collider(this.localPhysicsBody, this.walls);
     this.physics.add.collider(this.localPhysicsBody, this.doorBodies);
+    this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.updateRoomDoors, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateRoomDoors, this);
+    });
 
     // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
@@ -723,6 +727,15 @@ export default class MainScene extends Phaser.Scene {
     return findFreeSpot(this.currentLayout, x, y, w, h);
   }
 
+  private updateRoomDoors(_time: number, delta: number) {
+    const feet = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    const remoteOccupants: Position[] = [];
+    for (const player of this.remotePlayers.values()) {
+      remoteOccupants.push(player.avatar.getContainer());
+    }
+    for (const door of this.roomDoors) door.update(delta, feet, remoteOccupants);
+  }
+
   update(_time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
@@ -841,12 +854,6 @@ export default class MainScene extends Phaser.Scene {
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
-
-    const occupants: Position[] = [this.localPhysicsBody];
-    for (const player of this.remotePlayers.values()) {
-      occupants.push(player.avatar.getContainer());
-    }
-    for (const door of this.roomDoors) door.update(delta, occupants);
 
     // Speaking indicator above partner avatar
     const firstRemote = this.remotePlayers.values().next().value;
