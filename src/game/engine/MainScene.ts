@@ -1215,16 +1215,28 @@ export default class MainScene extends Phaser.Scene {
     container.setData('footprint', footprint ?? null);
     container.removeAll(true);
 
-    const spriteContacts = textureKey ? getFurnitureContacts(this.textures.get(textureKey)) : undefined;
-    const contacts = footprint?.map(({ x, y, w, h }) => ({ x, y: y + h / 2, w })) ?? spriteContacts;
-    const floor = contacts?.length
-      ? contacts.map(({ x, y, w }) => ({ x: x * scale, y: y * scale, w: w * scale }))
-      : [{ x: 0, y: h / 2, w: w * 0.8 }];
+    const shadowBases = footprint?.map(({ x, y, w, h }) => ({
+      x: x * scale, y: (y + h / 2) * scale, w: w * scale,
+    })) ?? [];
+    if (!shadowBases.length) {
+      const contacts = textureKey ? getFurnitureContacts(this.textures.get(textureKey)) : undefined;
+      if (contacts?.length) {
+        const left = Math.min(...contacts.map(({ x, w }) => x - w / 2));
+        const right = Math.max(...contacts.map(({ x, w }) => x + w / 2));
+        shadowBases.push({
+          x: (left + right) * scale / 2,
+          y: Math.max(...contacts.map(({ y }) => y)) * scale,
+          w: Math.max((right - left) * scale, w * 0.4),
+        });
+      } else {
+        shadowBases.push({ x: 0, y: h / 2, w: w * 0.8 });
+      }
+    }
     const shadow = this.add.graphics().setName('furniture-contact-shadow');
-    for (const { x, y, w } of floor) {
-      const height = Phaser.Math.Clamp(w * 0.1 + 2, 3, 7);
-      shadow.fillStyle(0x543a2d, 0.16).fillEllipse(x, y - 0.5, w + 4, height);
-      shadow.fillStyle(0x543a2d, 0.21).fillEllipse(x, y - 1, w, height - 1.5);
+    for (const { x, y, w } of shadowBases) {
+      const height = Phaser.Math.Clamp(w * 0.16 + 5, 8, 16);
+      shadow.fillStyle(0x36271e, 0.18).fillEllipse(x, y - 1, w + 6, height);
+      shadow.fillStyle(0x36271e, 0.45).fillEllipse(x, y - 1, w + 2, height - 2);
     }
     container.add(shadow);
 
