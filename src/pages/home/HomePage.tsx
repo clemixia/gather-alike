@@ -382,72 +382,74 @@ export default function HomePage() {
     <div className="hud-home">
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
-      <aside className={`hud-sidebar hud-card${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
-        <header className="hud-couple">
-          <img className="hud-couple__logo" src="/assets/logo/logo.png" alt="" width={36} height={36} />
-          <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
-            <p className="hud-couple__name">{couple.couple_name}</p>
-            <p className="hud-couple__you">{profile?.display_name}</p>
-            <p className={`hud-status ${statusInfo.tone}`}>
-              <span className="hud-status__dot" />
-              Partner {statusInfo.label.toLowerCase()}
-            </p>
-          </div>
-          <button
-            className="hud-btn hud-sidebar__toggle"
-            type="button"
-            title={sidebarToggleLabel}
-            aria-label={sidebarToggleLabel}
-            aria-expanded={!sidebarCollapsed}
-            aria-controls="home-sidebar-identity home-sidebar-actions"
-            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-          >
-            <Icon name="arrowLeft" size={17} />
-          </button>
-        </header>
-
-        <div className="hud-sidebar__content" id="home-sidebar-actions" inert={sidebarCollapsed}>
-          <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
-            <button className="hud-sidebar__action" type="button" aria-label="Edit furniture"
-              aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
-              <Icon name="sofa" size={17} />
-              <span>Furniture</span>
-            </button>
-            <button className="hud-sidebar__action" type="button" aria-pressed={chatOpen}
-              onClick={() => setChatOpen((open) => !open)}>
-              <Icon name="message" size={17} />
-              <span>Chat</span>
-              {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
-            </button>
-            <button className="hud-sidebar__action" type="button" onClick={() => setShowCustomizer(true)}>
-              <Icon name="sparkles" size={17} />
-              <span>Customize</span>
-            </button>
-            <button className="hud-sidebar__action" type="button" onClick={() => void signOut()}>
-              <Icon name="logout" size={17} />
-              <span>Log out</span>
-            </button>
-          </div>
-
-          {editMode && (
-            <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions">
-              <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
-                aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
-                <Icon name="plus" size={16} />
-                <span>Add</span>
-              </button>
-              {selectedFurnitureId && (
-                <>
-                  <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
-                    <Icon name="rotate" size={17} />
-                  </button>
-                  <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
-                    <Icon name="trash" size={17} />
-                  </button>
-                </>
-              )}
+      <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
+        <button
+          className="hud-btn hud-sidebar__toggle"
+          type="button"
+          title={sidebarToggleLabel}
+          aria-label={sidebarToggleLabel}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="home-sidebar-identity home-sidebar-actions"
+          onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+        >
+          <Icon name="arrowLeft" size={17} />
+        </button>
+        <div className="hud-sidebar__panel hud-card">
+          <header className="hud-couple">
+            <img className="hud-couple__logo" src="/assets/logo/logo.png" alt="" width={36} height={36} />
+            <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
+              <p className="hud-couple__name">{couple.couple_name}</p>
+              <p className="hud-couple__you">{profile?.display_name}</p>
+              <p className={`hud-status ${statusInfo.tone}`}>
+                <span className="hud-status__dot" />
+                Partner {statusInfo.label.toLowerCase()}
+              </p>
             </div>
-          )}
+          </header>
+
+          <div className="hud-sidebar__content" id="home-sidebar-actions">
+            <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
+              <button className="hud-sidebar__action" type="button" aria-label="Edit furniture" title="Furniture"
+                aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
+                <Icon name="sofa" size={17} />
+                <span className="hud-sidebar__label">Furniture</span>
+              </button>
+              <button className="hud-sidebar__action" type="button" title="Chat" aria-pressed={chatOpen}
+                onClick={() => setChatOpen((open) => !open)}>
+                <Icon name="message" size={17} />
+                <span className="hud-sidebar__label">Chat</span>
+                {unreadCount > 0 && <span className="hud-badge" aria-label={`${unreadCount} unread messages`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
+              </button>
+              <button className="hud-sidebar__action" type="button" title="Customize" onClick={() => setShowCustomizer(true)}>
+                <Icon name="sparkles" size={17} />
+                <span className="hud-sidebar__label">Customize</span>
+              </button>
+              <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut()}>
+                <Icon name="logout" size={17} />
+                <span className="hud-sidebar__label">Log out</span>
+              </button>
+            </div>
+
+            {editMode && (
+              <div className="hud-sidebar__edit" role="group" aria-label="Furniture actions" inert={sidebarCollapsed}>
+                <button className="hud-sidebar__action" type="button" aria-label="Add furniture"
+                  aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
+                  <Icon name="plus" size={16} />
+                  <span>Add</span>
+                </button>
+                {selectedFurnitureId && (
+                  <>
+                    <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
+                      <Icon name="rotate" size={17} />
+                    </button>
+                    <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
+                      <Icon name="trash" size={17} />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </aside>
 
