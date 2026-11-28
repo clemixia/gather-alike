@@ -34,7 +34,7 @@ import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, pr
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
 import { Street } from '../world/Street';
 import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
-import { WorldLighting } from './WorldLighting';
+import { LIGHT_GLOW_DEPTH, WorldLighting } from './WorldLighting';
 
 export interface MainSceneConfig {
   avatar?: AvatarConfig;
@@ -71,6 +71,7 @@ interface FurnitureDrag {
 // 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
 const WALK_THROUGH_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
 const FLOOR_MAT_DEPTH = -9;
+const PLAYER_NAME_OFFSET = AVATAR_HEIGHT + 6;
 
 // 🎥 Camera
 const ZOOM_MIN = 0.6;
@@ -236,14 +237,7 @@ export default class MainScene extends Phaser.Scene {
 
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
-    this.localNameText = this.add
-      .text(spawnX, spawnY - 54, this.localAvatarConfig.name, {
-        fontSize: '12px',
-        color: '#5b4650',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(1000);
+    this.localNameText = this.addPlayerName(spawnX, spawnY, this.localAvatarConfig.name);
 
     // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
     // Object has displayWidth (Shapes don't), which reads as an invisible wall.
@@ -835,7 +829,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Sync avatar position with physics body
     this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
-    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - 54);
+    this.localNameText.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y - PLAYER_NAME_OFFSET);
 
     // Throttled broadcast
     const now = _time;
@@ -862,7 +856,7 @@ export default class MainScene extends Phaser.Scene {
       const newX = rp.avatar.getContainer().x + (rp.targetX - rp.avatar.getContainer().x) * lerpFactor;
       const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
       rp.avatar.setPosition(newX, newY);
-      rp.nameText?.setPosition(newX, newY - 28);
+      rp.nameText?.setPosition(newX, newY - PLAYER_NAME_OFFSET);
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
       rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
     });
@@ -925,20 +919,23 @@ export default class MainScene extends Phaser.Scene {
     return roomChanged;
   }
 
+  private addPlayerName(x: number, y: number, name: string) {
+    return this.add.text(x, y - PLAYER_NAME_OFFSET, name, {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
+    }).setOrigin(0.5).setDepth(LIGHT_GLOW_DEPTH + 1);
+  }
+
   // ─── Remote Players ───
   public setRemotePlayer(userId: string, pos: PlayerPosition) {
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
       avatar.setDepth(6);
-      const nameText = this.add
-        .text(pos.x, pos.y - 28, pos.avatar?.name ?? '💕', {
-          fontSize: '12px',
-          color: '#5b4650',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5)
-        .setDepth(1000);
+      const nameText = this.addPlayerName(pos.x, pos.y, pos.avatar?.name ?? '💕');
       rp = {
         avatar,
         nameText,
