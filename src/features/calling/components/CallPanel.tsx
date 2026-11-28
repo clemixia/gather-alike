@@ -98,29 +98,29 @@ function CameraPreview({
   name,
   stream,
   active,
-  mirrored,
+  local,
   speaking,
 }: {
   label: string;
   name: string;
   stream: MediaStream | null;
   active: boolean;
-  mirrored?: boolean;
+  local?: boolean;
   speaking: boolean;
 }) {
   const video = active ? stream : null;
   const initials = name.trim().split(/\s+/, 2)
     .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase();
   return (
-    <div className={`call-preview${video ? ' call-preview--video' : ''}${speaking ? ' is-speaking' : ''}`}>
+    <div className={`call-preview${local ? ' call-preview--local' : ''}${video ? ' call-preview--video' : ''}${speaking ? ' is-speaking' : ''}`}>
       {video ? (
-        <VideoView stream={video} mirrored={mirrored} />
+        <VideoView stream={video} mirrored={local} />
       ) : (
         <>
           <span className="call-preview__camera" role="img" aria-label="Camera off" title="Camera off">
             <Icon name="videoOff" size={15} />
           </span>
-          <span className={`call-preview__avatar${mirrored ? ' is-local' : ''}`} aria-hidden="true">
+          <span className={`call-preview__avatar${local ? ' is-local' : ''}`} aria-hidden="true">
             {initials || <Icon name="person" size={19} />}
           </span>
         </>
@@ -204,9 +204,10 @@ export default function CallPanel({
   const shareLabel = localScreenStream ? 'Stop sharing screen' : 'Share screen';
   const shareTitle = !screenShareSupported ? 'Screen sharing is unavailable in this browser'
     : screenSharePending ? 'Choose what to share' : shareLabel;
+  const viewClass = view === 'default' ? '' : ` call-panel--expanded call-panel--${view}`;
 
   return (
-    <section className={`call-panel call-panel--active${view === 'default' ? '' : ` call-panel--expanded call-panel--${view}`}`} aria-label="Call">
+    <section className={`call-panel call-panel--active${viewClass}${hasShare ? ' call-panel--sharing' : ''}`} aria-label="Call">
       {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
       {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
       <header className="call-panel__header">
@@ -235,7 +236,7 @@ export default function CallPanel({
             name={localName}
             stream={localStream}
             active={showLocalPreview}
-            mirrored
+            local
             speaking={localSpeaking}
           />
         </div>
