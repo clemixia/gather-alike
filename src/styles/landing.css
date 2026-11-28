@@ -9,7 +9,7 @@
   --blush: #fff0f4;
   --cream: #fff8e7;
   --butter: #ffecb3;
-  --lawn: #a6b04f;
+  --lawn: #84975e;
   --ink: var(--text);
   --radius-lg: 26px;
   --shell: min(1120px, 100% - 40px);
@@ -341,8 +341,7 @@
 
 /* ─── Room mock ─── */
 
-/* floor-tile.png and wall-band.png are baked from the house art the game uses,
-   with the tile borders shaved off so they repeat without seams. */
+/* Use the same house and yard tiles in the room preview. */
 .hero-room {
   position: relative;
   aspect-ratio: 4 / 3.1;
@@ -351,8 +350,8 @@
   box-shadow: var(--shadow);
   overflow: hidden;
   background-color: #e8c9a8;
-  background-image: url('/assets/landing/floor-tile.png');
-  background-size: 84px;
+  background-image: url('/assets/house/cozy-house/floor.png');
+  background-size: 96px 64px;
   background-position: center 20%;
   image-rendering: pixelated;
 }
@@ -362,7 +361,7 @@
   inset: 0 0 auto 0;
   height: 13%;
   background-color: var(--lawn);
-  background-image: url('/assets/outside/FieldsTile_38.png');
+  background-image: url('/assets/outside/grass.png');
   background-size: 32px;
 }
 
@@ -378,7 +377,7 @@
   left: 0;
   right: 0;
   height: 30px;
-  background-image: url('/assets/landing/wall-band.png');
+  background-image: url('/assets/house/cozy-house/wall-h.png');
   background-repeat: repeat-x;
   background-size: auto 100%;
   box-shadow: 0 3px 7px rgba(91, 70, 80, 0.2);

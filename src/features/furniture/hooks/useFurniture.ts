@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
 import type { FurnitureInstance } from '../../../game/entities/furniture';
+import { furnitureYFromStorage, furnitureYToStorage } from '../../../game/world/layouts';
 
 function asFurniture(row: FurnitureInstance): FurnitureInstance {
   return {
     ...row,
     x: Number(row.x),
-    y: Number(row.y),
+    y: furnitureYFromStorage(Number(row.y)),
     rotation: Number(row.rotation) || 0,
   };
 }
@@ -104,7 +105,7 @@ export function useFurniture(houseId: string | null) {
           house_id: houseId, // ← ONLY these fields (NO user_id!)
           type,
           x,
-          y,
+          y: furnitureYToStorage(y),
           rotation: 0,
           props: {},
         })
@@ -142,7 +143,7 @@ export function useFurniture(houseId: string | null) {
 
       const { error } = await supabase
         .from('furniture')
-        .update({ x, y })
+        .update({ x, y: furnitureYToStorage(y) })
         .eq('id', id);
 
       if (error) {
