@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
+- Add a public release history with searchable notes and a “What’s new” link on the landing page.
 - Show the installed build beside the release version so deployments with the same version are easy to tell apart.
 
 ## [1.1.0]
+
+Play from a tablet, share a screen with your partner, and switch the lights on or off together.
 
 ### Added
 

@@ -288,7 +288,9 @@ a:hover {
   font-size: 0.75rem;
 }
 
-.version-mark__identity {
+.version-mark .version-mark__identity {
+  color: inherit;
+  font: inherit;
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;

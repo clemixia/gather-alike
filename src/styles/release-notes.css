@@ -1,0 +1,313 @@
+.release-notes {
+  --release-ink: #382b33;
+  --release-muted: #735a66;
+  --release-accent: #8c3f5d;
+  --release-line: #edcdd9;
+  min-height: 100dvh;
+  color: var(--release-ink);
+  background: radial-gradient(ellipse at 86% 0%, #ffe6ed 0%, transparent 52%), #fff9f6;
+}
+
+.release-notes .landing-nav__cta--end {
+  margin-left: auto;
+}
+
+.release-notes__main {
+  padding-block: clamp(24px, 4vw, 48px) 72px;
+}
+
+.release-notes__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: clamp(22px, 4vw, 38px);
+}
+
+.release-notes__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  color: var(--release-accent);
+  font-weight: 800;
+}
+
+.release-notes__search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: min(100%, 380px);
+  min-height: 46px;
+  padding-inline: 14px;
+  background: #fffdfc;
+  border: 1px solid var(--release-line);
+  border-radius: 14px;
+  color: var(--release-accent);
+}
+
+.release-notes__search:focus-within {
+  outline: 2px solid var(--release-accent);
+  outline-offset: 2px;
+}
+
+.release-notes__search input {
+  width: 100%;
+  min-width: 0;
+  padding-block: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--release-ink);
+  font: inherit;
+  outline: none;
+}
+
+.release-notes__search input::placeholder {
+  color: var(--release-muted);
+}
+
+.release-notes__layout {
+  display: grid;
+  grid-template-columns: minmax(154px, 220px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 48px);
+}
+
+.release-notes__history {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100dvh - 104px);
+  overflow: auto;
+  padding: 5px 4px 8px;
+}
+
+.release-notes__history h2 {
+  margin-bottom: 12px;
+  color: var(--release-muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.release-notes__history ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-notes__history a {
+  display: grid;
+  gap: 3px;
+  min-width: 86px;
+  min-height: 44px;
+  align-content: center;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--release-accent);
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-notes__history a:hover {
+  background: #fff0f4;
+  text-decoration: none;
+}
+
+.release-notes__history a[aria-current='page'] {
+  border-color: var(--release-line);
+  background: #ffe8ef;
+  box-shadow: inset 3px 0 0 var(--release-accent);
+}
+
+.release-notes__history time,
+.release-notes__results {
+  color: var(--release-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.release-notes__results {
+  margin-bottom: 8px;
+}
+
+.release-notes__hero,
+.release-notes__changes,
+.release-notes__empty {
+  padding: clamp(22px, 4vw, 42px);
+  border: 1px solid var(--release-line);
+  border-radius: 24px;
+}
+
+.release-notes__hero {
+  background: linear-gradient(120deg, #ffe4ee, #fff4f1 74%, #fff8e9);
+  box-shadow: 0 12px 30px rgba(135, 62, 90, 0.07);
+}
+
+.release-notes__hero-line,
+.release-notes__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.release-notes__hero-line {
+  color: var(--release-accent);
+  font-size: 0.77rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.release-notes__latest {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #8c3f5d;
+  color: #fff;
+  font-size: 0.72rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.release-notes__hero h1 {
+  margin-top: 12px;
+  font-size: clamp(2.3rem, 6vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+
+.release-notes__summary {
+  max-width: 55ch;
+  margin-top: 12px;
+  color: var(--release-muted);
+  font-size: clamp(1rem, 1.8vw, 1.13rem);
+  line-height: 1.55;
+}
+
+.release-notes__meta {
+  margin-top: 16px;
+  color: var(--release-muted);
+  font-size: 0.84rem;
+}
+
+.release-notes__meta > * {
+  padding: 6px 10px;
+  border: 1px solid var(--release-line);
+  border-radius: 999px;
+  background: #fffaf9;
+}
+
+.release-notes__changes,
+.release-notes__empty {
+  background: #fffdfc;
+}
+
+.release-notes__changes {
+  margin-top: 20px;
+}
+
+.release-notes__section + .release-notes__section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--release-line);
+}
+
+.release-notes__section h2 {
+  margin-bottom: 10px;
+  color: var(--release-accent);
+  font-size: 1.15rem;
+}
+
+.release-notes__section ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.55;
+}
+
+.release-notes__section li::marker {
+  color: var(--release-accent);
+}
+
+.release-notes mark {
+  border-radius: 3px;
+  background: #ffe3a9;
+  color: var(--release-ink);
+}
+
+.release-notes__empty {
+  text-align: center;
+}
+
+.release-notes__empty p {
+  margin: 12px 0 18px;
+  color: var(--release-muted);
+}
+
+.release-notes a:focus-visible,
+.landing-release:focus-visible,
+.version-mark__identity:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+@media (max-width: 680px) {
+  .release-notes__toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .release-notes__search {
+    width: 100%;
+  }
+
+  .release-notes__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .release-notes__history {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .release-notes__history ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .release-notes__hero,
+  .release-notes__changes,
+  .release-notes__empty {
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 420px) {
+  .release-notes .landing-nav__inner {
+    gap: 8px;
+  }
+
+  .release-notes .landing-brand {
+    gap: 6px;
+    font-size: 0.92rem;
+  }
+
+  .release-notes .landing-brand__logo {
+    width: 27px;
+    height: 27px;
+  }
+
+  .release-notes .landing-nav__cta .button {
+    padding-inline: 10px;
+  }
+}

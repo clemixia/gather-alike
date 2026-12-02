@@ -6,6 +6,8 @@ import HomePage from '../pages/home/HomePage';
 import CoupleSetupPage from '../pages/couple/CoupleSetupPage';
 import InvitePartnerPage from '../pages/couple/InvitePartnerPage';
 import JoinCouplePage from '../pages/couple/JoinCouplePage';
+import ReleaseNotesPage from '../pages/releases/ReleaseNotesPage';
+import { RELEASE_NOTES_PATH } from '../lib/releaseNotes';
 
 export default function App() {
   return (
@@ -13,6 +15,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path={`${RELEASE_NOTES_PATH}/:version?`} element={<ReleaseNotesPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         
         {/* Couple Onboarding */}

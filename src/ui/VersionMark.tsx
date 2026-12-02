@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { RELEASE_NOTES_PATH } from '../lib/releaseNotes';
 import { APP_BUILD_CODE, APP_BUILD_LABEL, APP_VERSION, applyAppUpdate, getAvailableVersion } from '../lib/version';
 import Icon from './Icon';
 
@@ -56,10 +58,17 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
 
   return (
     <div className={`version-mark version-mark--${tone}`}>
-      <span className="version-mark__identity" title={APP_BUILD_LABEL}>
-        <span className="version-mark__number" aria-label={`App version ${APP_VERSION}`}>{APP_VERSION}</span>
+      <Link
+        className="version-mark__identity"
+        to={`${RELEASE_NOTES_PATH}/${APP_VERSION.slice(1)}`}
+        title={APP_BUILD_LABEL}
+        aria-label={`Release notes for ${APP_VERSION}, build ${APP_BUILD_CODE}${tone === 'hud' ? ' (opens in a new tab)' : ''}`}
+        target={tone === 'hud' ? '_blank' : undefined}
+        rel={tone === 'hud' ? 'noopener' : undefined}
+      >
+        <span className="version-mark__number">{APP_VERSION}</span>
         <span className="version-mark__build">Build {APP_BUILD_CODE}</span>
-      </span>
+      </Link>
       {availableVersion && (
         <button
           className="version-mark__update"

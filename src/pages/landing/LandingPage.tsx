@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { isSupabaseConfigured } from '../../lib/env';
+import { RELEASE_NOTES_PATH, releases } from '../../lib/releaseNotes';
 import Icon, { type IconName } from '../../ui/Icon';
 import MarchingCouple from '../../ui/MarchingCouple';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
-import '../../styles/landing.css';
+import SiteHeader from './SiteHeader';
 
 interface Feature {
   id: string;
@@ -278,45 +279,13 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
-      <header className="landing-nav">
-        <div className="landing-nav__inner">
-          <span className="landing-brand">
-            <img
-              className="landing-brand__logo"
-              src="/assets/logo/logo.png"
-              alt=""
-              width={34}
-              height={34}
-            />
-            Our Tiny Home
-          </span>
-
-          <nav className="landing-nav__links" aria-label="Sections">
-            <a href="#how">How it works</a>
-            <a href="#features">What's inside</a>
-            <a href="#faq">Questions</a>
-          </nav>
-
-          <div className="landing-nav__cta">
-            {loading ? (
-              <span className="muted">Checking…</span>
-            ) : session ? (
-              <Link className="button small" to="/home">
-                Enter our home
-              </Link>
-            ) : (
-              <>
-                <Link className="button secondary small" to="/login">
-                  Log in
-                </Link>
-                <Link className="button small" to="/login?mode=signup">
-                  Sign up
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      <SiteHeader signedIn={Boolean(session)} loading={loading}>
+        <nav className="landing-nav__links" aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#features">What's inside</a>
+          <a href="#faq">Questions</a>
+        </nav>
+      </SiteHeader>
 
       <main>
         <section className="landing-hero" ref={heroRef}>
@@ -340,6 +309,15 @@ export default function LandingPage() {
 
           <div className="landing-shell landing-hero__grid">
             <div>
+              {releases[0] && (
+                <div className="landing-hero__release">
+                  <Link className="landing-release" to={RELEASE_NOTES_PATH}>
+                    <span className="landing-release__version">v{releases[0].version}</span>
+                    <span>See what’s new</span>
+                    <Icon name="arrowRight" size={16} />
+                  </Link>
+                </div>
+              )}
               <span className="eyebrow">
                 <Icon name="heart" size={15} filled />
                 Built for two, and only two
