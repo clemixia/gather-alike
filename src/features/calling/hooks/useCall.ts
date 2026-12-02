@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
+import { loadCallIceServers } from '../webrtc/iceServers';
 import { PeerConnection } from '../webrtc/PeerConnection';
 import type { CallState, SignalMessage } from '../webrtc/types';
+import { useCallDevices } from './useCallDevices';
 import { useScreenShare } from './useScreenShare';
+
+const SIGNAL_INTERVAL = 1_500;
+const CONNECT_TIMEOUT = 40_000;
+const RECOVERY_TIMEOUT = 30_000;
+const ICE_RETRY_INTERVAL = 6_000;
 
 interface UseCallOptions {
   coupleId: string | null;
@@ -17,34 +24,17 @@ interface UseCallOptions {
   onRemoteEnd: () => void;
 }
 
-function getMediaErrorMessage(error: unknown): string {
-  if (!window.isSecureContext) {
-    return 'Voice/video calls require HTTPS or localhost.';
-  }
-
-  if (error instanceof DOMException) {
-    switch (error.name) {
-      case 'NotAllowedError':
-      case 'PermissionDeniedError':
-        return 'Permission denied. Please allow microphone/camera access.';
-      case 'NotFoundError':
-      case 'DevicesNotFoundError':
-        return 'No microphone or camera found.';
-      case 'NotReadableError':
-      case 'TrackStartError':
-        return 'Your microphone or camera is being used by another app.';
-      case 'OverconstrainedError':
-        return 'Your device does not support the requested media settings.';
-      default:
-        return error.message || 'Media error.';
-    }
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return 'Something went wrong while starting the call.';
+interface CallAttempt {
+  id: string;
+  controller: AbortController;
+  remoteId: string | null;
+  deadline: number;
+  nextIceRetry: number;
+  timer?: number;
+  connected: boolean;
+  sending: boolean;
+  incoming: SignalMessage[];
+  outgoing: SignalMessage[];
 }
 
 export function useCall({
@@ -58,105 +48,86 @@ export function useCall({
   onCameraPreferenceChange,
   onRemoteEnd,
 }: UseCallOptions) {
-  const supported =
-    typeof window !== 'undefined' &&
-    'RTCPeerConnection' in window &&
-    Boolean(navigator.mediaDevices?.getUserMedia);
-
+  const supported = typeof window !== 'undefined' &&
+    typeof window.RTCPeerConnection?.prototype.addTransceiver === 'function';
   const [callState, setCallState] = useState<CallState>('idle');
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
-  const [micEnabled, setMicEnabled] = useState(preferredMicEnabled);
-  const [cameraEnabled, setCameraEnabled] = useState(preferredCameraEnabled);
-  const [error, setError] = useState<string | null>(null);
 
-  const callStateRef = useRef<CallState>(callState);
+  const callStateRef = useRef<CallState>('idle');
   const nearRef = useRef(near);
-  const supportedRef = useRef(supported);
-
-  const preferredMicEnabledRef = useRef(preferredMicEnabled);
-  const preferredCameraEnabledRef = useRef(preferredCameraEnabled);
-
-  const onMicPreferenceChangeRef = useRef(onMicPreferenceChange);
-  const onCameraPreferenceChangeRef = useRef(onCameraPreferenceChange);
-
+  const preferencesRef = useRef({ mic: preferredMicEnabled, camera: preferredCameraEnabled });
   const manualEndedRef = useRef(false);
-  const attemptRef = useRef<{ id: string; controller: AbortController } | null>(null);
-
+  const attemptRef = useRef<CallAttempt | null>(null);
+  const previousRemoteIdRef = useRef<string | null>(null);
   const peerRef = useRef<PeerConnection | null>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
   const remoteMediaRef = useRef<{ mainId: string | null; screenId: string | null; screen: MediaStream | null }>({
     mainId: null, screenId: null, screen: null,
   });
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const joinedRef = useRef(false);
-
   const handlerRef = useRef<(message: SignalMessage) => void>(() => {});
-  const pendingSignalsRef = useRef<SignalMessage[]>([]);
-  const outgoingSignalsRef = useRef<SignalMessage[]>([]);
-  const remoteCallIdRef = useRef<string | null>(null);
+  const {
+    stream: localStream,
+    streamRef: localStreamRef,
+    beginDevices,
+    resetDevices,
+    toggleMic,
+    toggleCamera,
+    micEnabled,
+    cameraEnabled,
+    deviceNotice,
+  } = useCallDevices(peerRef, onMicPreferenceChange, onCameraPreferenceChange);
 
+  useEffect(() => { nearRef.current = near; }, [near]);
   useEffect(() => {
-    callStateRef.current = callState;
-  }, [callState]);
+    preferencesRef.current = { mic: preferredMicEnabled, camera: preferredCameraEnabled };
+  }, [preferredMicEnabled, preferredCameraEnabled]);
 
-  useEffect(() => {
-    nearRef.current = near;
-  }, [near]);
+  const updateState = useCallback((state: CallState) => {
+    callStateRef.current = state;
+    setCallState(state);
+  }, []);
 
-  useEffect(() => {
-    supportedRef.current = supported;
-  }, [supported]);
-
-  useEffect(() => {
-    preferredMicEnabledRef.current = preferredMicEnabled;
-
-    if (callStateRef.current === 'idle') {
-      setMicEnabled(preferredMicEnabled);
+  const broadcastSignal = useCallback(async (message: SignalMessage) => {
+    if (!joinedRef.current || !channelRef.current || !userId) return false;
+    try {
+      const result = await channelRef.current.send({
+        type: 'broadcast',
+        event: 'signal',
+        payload: { ...message, from: userId },
+      });
+      return result === 'ok';
+    } catch {
+      return false;
     }
-  }, [preferredMicEnabled]);
-
-  useEffect(() => {
-    preferredCameraEnabledRef.current = preferredCameraEnabled;
-
-    if (callStateRef.current === 'idle') {
-      setCameraEnabled(preferredCameraEnabled);
-    }
-  }, [preferredCameraEnabled]);
-
-  useEffect(() => {
-    onMicPreferenceChangeRef.current = onMicPreferenceChange;
-  }, [onMicPreferenceChange]);
-
-  useEffect(() => {
-    onCameraPreferenceChangeRef.current = onCameraPreferenceChange;
-  }, [onCameraPreferenceChange]);
-
-  const broadcastSignal = useCallback((message: SignalMessage) => {
-    if (!joinedRef.current || !channelRef.current || !userId) return;
-    void channelRef.current.send({
-      type: 'broadcast',
-      event: 'signal',
-      payload: { ...message, from: userId },
-    });
   }, [userId]);
 
-  const flushSignals = useCallback(() => {
+  const flushSignals = useCallback(async function flush() {
     const attempt = attemptRef.current;
-    const remoteId = remoteCallIdRef.current;
-    if (!attempt || !remoteId || !joinedRef.current) return;
-
-    for (const message of outgoingSignalsRef.current.splice(0)) {
-      broadcastSignal({ ...message, callId: attempt.id, replyTo: remoteId });
-    }
+    if (!attempt?.remoteId || attempt.sending || !joinedRef.current || !attempt.outgoing.length) return;
+    const { remoteId } = attempt;
+    attempt.sending = true;
+    const batch = attempt.outgoing.splice(0);
+    const results = await Promise.all(batch.map((message) =>
+      broadcastSignal({ ...message, callId: attempt.id, replyTo: remoteId })));
+    attempt.sending = false;
+    if (attempt.controller.signal.aborted) return;
+    const failed = batch.filter((_, index) => !results[index]);
+    attempt.outgoing.unshift(...failed);
+    if (!failed.length && attempt.outgoing.length) void flush();
   }, [broadcastSignal]);
 
-  const publishShare = useCallback((screenShareId: string | null) => {
-    outgoingSignalsRef.current.push({ kind: 'screen-share', screenShareId });
-    flushSignals();
+  const queueSignal = useCallback((message: SignalMessage) => {
+    attemptRef.current?.outgoing.push(message);
+    void flushSignals();
   }, [flushSignals]);
+
+  const publishShare = useCallback((screenShareId: string | null) => {
+    queueSignal({ kind: 'screen-share', screenShareId });
+  }, [queueSignal]);
 
   const {
     stream: localScreenStream,
@@ -179,7 +150,6 @@ export function useCall({
 
   const receiveRemoteStream = useCallback((stream: MediaStream) => {
     const media = remoteMediaRef.current;
-    // The initial call establishes the microphone stream before either side shares a screen.
     if (!media.mainId && stream.id !== media.screenId) media.mainId = stream.id;
     if (stream.id === media.mainId) {
       setRemoteStream(new MediaStream(stream.getTracks()));
@@ -192,52 +162,36 @@ export function useCall({
   const notifyHangup = useCallback(() => {
     const attempt = attemptRef.current;
     if (attempt) {
-      broadcastSignal({
+      void broadcastSignal({
         kind: 'call-end',
         callId: attempt.id,
-        replyTo: remoteCallIdRef.current ?? undefined,
+        replyTo: attempt.remoteId ?? undefined,
       });
     }
   }, [broadcastSignal]);
 
-  const refreshLocalStream = useCallback(() => {
-    if (localStreamRef.current) {
-      setLocalStream(new MediaStream(localStreamRef.current.getTracks()));
+  const cleanupCall = useCallback((state: CallState = 'idle') => {
+    const attempt = attemptRef.current;
+    if (attempt) {
+      window.clearInterval(attempt.timer);
+      attempt.controller.abort();
+      previousRemoteIdRef.current = attempt.remoteId;
+      attemptRef.current = null;
     }
-  }, []);
-
-  const cleanupCall = useCallback(() => {
-    attemptRef.current?.controller.abort();
-    attemptRef.current = null;
-    pendingSignalsRef.current = [];
-    outgoingSignalsRef.current = [];
-    remoteCallIdRef.current = null;
     resetShare();
+    resetDevices();
     remoteMediaRef.current = { mainId: null, screenId: null, screen: null };
-
     const peer = peerRef.current;
     peerRef.current = null;
     peer?.close();
-
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-      localStreamRef.current = null;
-    }
-
-    setLocalStream(null);
     setRemoteStream(null);
     setRemoteScreenStream(null);
-
-    // Restore UI state to saved preferences.
-    setMicEnabled(preferredMicEnabledRef.current);
-    setCameraEnabled(preferredCameraEnabledRef.current);
-
-    callStateRef.current = 'idle';
-    setCallState('idle');
-  }, [resetShare]);
+    updateState(state);
+    if (state === 'idle') setError(null);
+  }, [resetShare, resetDevices, updateState]);
 
   const endCall = useCallback(() => {
-    manualEndedRef.current = true;
+    manualEndedRef.current = Boolean(attemptRef.current || callStateRef.current === 'error') && nearRef.current;
     notifyHangup();
     cleanupCall();
   }, [notifyHangup, cleanupCall]);
@@ -246,309 +200,211 @@ export function useCall({
     if (!coupleId || !userId || !supabase) return;
 
     const channel = supabase.channel(`call:${coupleId}`, {
-      config: {
-        broadcast: { self: false, ack: false },
-      },
+      config: { broadcast: { self: false, ack: true } },
     });
-
     channel.on('broadcast', { event: 'signal' }, ({ payload }) => {
       const message = payload as SignalMessage;
-      if (message.from === partnerId) handlerRef.current(message);
+      if (message?.from === partnerId) handlerRef.current(message);
     });
 
     channelRef.current = channel;
     channel.subscribe((status) => {
       if (channelRef.current !== channel) return;
       joinedRef.current = status === 'SUBSCRIBED';
-      if (!joinedRef.current) return;
-
       const attempt = attemptRef.current;
-      if (attempt && nearRef.current && !manualEndedRef.current) {
-        broadcastSignal({ kind: 'call-start', callId: attempt.id });
-        flushSignals();
+      if (joinedRef.current && attempt) {
+        if (!attempt.remoteId) void broadcastSignal({ kind: 'call-start', callId: attempt.id });
+        void flushSignals();
       }
     });
 
     return () => {
+      notifyHangup();
       joinedRef.current = false;
       channelRef.current = null;
       cleanupCall();
+      manualEndedRef.current = false;
+      previousRemoteIdRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall]);
+  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall, notifyHangup]);
 
   const startCall = useCallback(async () => {
-    if (
-      !supportedRef.current ||
-      !coupleId ||
-      !userId ||
-      !partnerId ||
-      !nearRef.current ||
-      manualEndedRef.current
-    ) {
-      return;
-    }
+    if (!supported || !coupleId || !userId || !partnerId || !nearRef.current ||
+      manualEndedRef.current || attemptRef.current) return;
 
-    if (attemptRef.current || callStateRef.current !== 'idle') return;
-
-    const attempt = new AbortController();
-    const id = crypto.randomUUID();
-    attemptRef.current = { id, controller: attempt };
-    callStateRef.current = 'starting';
-    setCallState('starting');
-    broadcastSignal({ kind: 'call-start', callId: id });
+    const polite = userId > partnerId;
+    const attempt: CallAttempt = {
+      id: crypto.randomUUID(),
+      controller: new AbortController(),
+      remoteId: null,
+      deadline: performance.now() + CONNECT_TIMEOUT,
+      nextIceRetry: performance.now() + ICE_RETRY_INTERVAL,
+      connected: false,
+      sending: false,
+      incoming: [],
+      outgoing: [],
+    };
+    attemptRef.current = attempt;
+    updateState('starting');
     setError(null);
+    const { signal } = attempt.controller;
 
-    try {
-      const wantVideo = preferredCameraEnabledRef.current;
+    const fail = (message: string) => {
+      cleanupCall('error');
+      setError(message);
+    };
 
-      let stream: MediaStream;
-      let cameraFailed = false;
-
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: wantVideo,
-        });
-      } catch (firstError) {
-        if (attempt.signal.aborted) return;
-        // If camera failed, try audio-only.
-        if (wantVideo) {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: true,
-              video: false,
-            });
-
-            cameraFailed = true;
-          } catch (audioOnlyError) {
-            if (attempt.signal.aborted) return;
-            setError(getMediaErrorMessage(audioOnlyError));
-            setCallState('error');
-            return;
-          }
-        } else {
-          setError(getMediaErrorMessage(firstError));
-          setCallState('error');
-          return;
-        }
-      }
-
-      if (attempt.signal.aborted) {
-        stream.getTracks().forEach((track) => track.stop());
+    const tick = () => {
+      const now = performance.now();
+      if (now >= attempt.deadline) {
+        fail(attempt.connected
+          ? 'The call disconnected. Try again when your partner is nearby.'
+          : 'Couldn’t connect to your partner. Check your connection and try again.');
         return;
       }
-
-      if (cameraFailed) {
-        setError('Camera unavailable. Continuing with microphone only.');
-        onCameraPreferenceChangeRef.current(false);
+      if (!attempt.remoteId) {
+        void broadcastSignal({ kind: 'call-start', callId: attempt.id });
       }
+      void flushSignals();
 
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-
-      // Apply saved mic preference immediately.
-      const audioTrack = stream.getAudioTracks()[0];
-
-      if (audioTrack) {
-        audioTrack.enabled = preferredMicEnabledRef.current;
+      const peer = peerRef.current;
+      const ice = peer?.pc.iceConnectionState;
+      const needsRestart =
+        callStateRef.current === 'reconnecting' || ice === 'failed' || ice === 'disconnected';
+      if (!peer || now < attempt.nextIceRetry) return;
+      attempt.nextIceRetry = now + ICE_RETRY_INTERVAL;
+      if (peer.pc.signalingState === 'have-local-offer') peer.resendOffer();
+      else if (peer.pc.remoteDescription && needsRestart) {
+        if (polite) queueSignal({ kind: 'ice-restart' });
+        else peer.restartIce();
       }
+    };
+    attempt.timer = window.setInterval(tick, SIGNAL_INTERVAL);
+    tick();
 
-      setMicEnabled(preferredMicEnabledRef.current);
-
-      const hasVideoTrack = stream.getVideoTracks().length > 0;
-      setCameraEnabled(hasVideoTrack);
-
-      // Deterministic polite/impolite peer for perfect negotiation.
-      const polite = userId > partnerId;
-
+    try {
+      const iceServers = await loadCallIceServers(signal);
+      if (signal.aborted) return;
       const peer = new PeerConnection({
         polite,
+        iceServers,
         onSignal: (message) => {
-          if (attempt.signal.aborted) return;
-          outgoingSignalsRef.current.push(message.kind === 'description'
-            ? { ...message, screenShareId: getShareId() }
-            : message);
-          flushSignals();
+          if (signal.aborted) return;
+          queueSignal(message.kind === 'description' ? {
+            ...message,
+            mainStreamId: localStreamRef.current?.id,
+            screenShareId: getShareId(),
+          } : message);
         },
-        onRemoteStream: (incomingStream) => {
-          if (attempt.signal.aborted) return;
-          receiveRemoteStream(incomingStream);
-        },
+        onRemoteStream: (stream) => { if (!signal.aborted) receiveRemoteStream(stream); },
         onConnectionStateChange: (state) => {
-          if (attempt.signal.aborted) return;
+          if (signal.aborted) return;
           if (state === 'connected') {
-            setCallState('connected');
-          }
-
-          if (state === 'failed') {
-            setError('Call connection failed.');
-            cleanupCall();
+            attempt.connected = true;
+            attempt.deadline = Infinity;
+            updateState('connected');
+          } else if (state === 'closed') {
+            fail('The call disconnected. Try again when your partner is nearby.');
+          } else if ((state === 'disconnected' || state === 'failed') &&
+            attempt.connected && callStateRef.current !== 'reconnecting') {
+            attempt.deadline = performance.now() + RECOVERY_TIMEOUT;
+            attempt.nextIceRetry = performance.now() + SIGNAL_INTERVAL;
+            updateState('reconnecting');
           }
         },
       });
-
       peerRef.current = peer;
-
-      stream.getTracks().forEach((track) => {
-        peer.addTrack(track, stream);
-      });
-
-      setCallState('connecting');
-
-      // Process signaling messages that arrived before the peer existed.
-      const pending = pendingSignalsRef.current.splice(
-        0,
-        pendingSignalsRef.current.length
-      );
-
-      for (const message of pending) {
-        if (attempt.signal.aborted) break;
-        await peer.handleSignal(message);
-      }
-    } catch (err) {
-      if (attempt.signal.aborted) return;
-      cleanupCall();
-      setError(getMediaErrorMessage(err));
-      setCallState('error');
+      const { mic, camera } = preferencesRef.current;
+      beginDevices(mic, camera);
+      updateState('connecting');
+      for (const message of attempt.incoming.splice(0)) peer.handleSignal(message);
+    } catch {
+      if (!signal.aborted) fail('Couldn’t start the call. Try again or reopen your home in a browser with WebRTC support.');
     }
-  }, [coupleId, userId, partnerId, broadcastSignal, flushSignals, cleanupCall, getShareId, receiveRemoteStream]);
+  }, [
+    supported, coupleId, userId, partnerId, broadcastSignal, flushSignals, queueSignal, cleanupCall,
+    updateState, localStreamRef, getShareId, receiveRemoteStream, beginDevices,
+  ]);
 
   useEffect(() => {
     handlerRef.current = (message) => {
-      const attempt = attemptRef.current;
-      if (!nearRef.current || manualEndedRef.current || !message.callId) return;
+      let attempt = attemptRef.current;
+      const remoteId = message.callId;
+      if (!remoteId || manualEndedRef.current) return;
 
-      if (message.kind === 'call-end') {
-        const matches = message.replyTo
-          ? message.replyTo === attempt?.id
-          : !remoteCallIdRef.current || message.callId === remoteCallIdRef.current;
-        if (matches) {
-          manualEndedRef.current = true;
-          cleanupCall();
-          onRemoteEnd();
-        }
-        return;
+      // A partner retrying with a new attempt can bring both sides back from a timeout.
+      if (!attempt && callStateRef.current === 'error' && message.kind === 'call-start' &&
+        !message.replyTo && remoteId !== previousRemoteIdRef.current) {
+        void startCall();
+        attempt = attemptRef.current;
       }
-
       if (!attempt) return;
 
-      // Proximity updates and signaling are independent. Exchange attempt IDs
-      // before sending media signals so they never target a peer that is still
-      // out of range or an earlier call after a quick exit and re-entry.
       if (message.kind === 'call-start') {
+        if (attempt.remoteId && attempt.remoteId !== remoteId) return;
         if (!message.replyTo) {
-          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
-        } else if (message.replyTo === attempt.id && remoteCallIdRef.current !== message.callId) {
-          remoteCallIdRef.current = message.callId;
-          broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: message.callId });
-          flushSignals();
+          void broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: remoteId });
+        } else if (message.replyTo === attempt.id && !attempt.remoteId) {
+          attempt.remoteId = remoteId;
+          void broadcastSignal({ kind: 'call-start', callId: attempt.id, replyTo: remoteId });
+          void flushSignals();
         }
         return;
       }
 
-      if (message.replyTo !== attempt.id || message.callId !== remoteCallIdRef.current) return;
+      if (attempt.remoteId && attempt.remoteId !== remoteId) return;
+      if (message.kind === 'call-end' &&
+        (message.replyTo === attempt.id || (!message.replyTo && attempt.remoteId === remoteId))) {
+        manualEndedRef.current = nearRef.current;
+        cleanupCall();
+        onRemoteEnd();
+        return;
+      }
+
+      if (message.replyTo !== attempt.id || remoteId !== attempt.remoteId) return;
+      if (message.kind === 'ice-restart') {
+        if (userId && partnerId && userId < partnerId &&
+          peerRef.current?.pc.signalingState === 'stable') {
+          attempt.nextIceRetry = performance.now() + ICE_RETRY_INTERVAL;
+          peerRef.current.restartIce();
+        }
+        return;
+      }
       if (message.kind === 'screen-share' || message.kind === 'description') {
+        if (typeof message.mainStreamId === 'string') remoteMediaRef.current.mainId = message.mainStreamId;
         const id = message.screenShareId;
         if (id === null || typeof id === 'string') syncRemoteShare(id);
         if (message.kind === 'screen-share') return;
       }
-      if (peerRef.current) {
-        void peerRef.current.handleSignal(message);
-      } else {
-        pendingSignalsRef.current.push(message);
-      }
+      if (peerRef.current) peerRef.current.handleSignal(message);
+      else attempt.incoming.push(message);
     };
-  }, [cleanupCall, onRemoteEnd, broadcastSignal, flushSignals, syncRemoteShare]);
+  }, [startCall, cleanupCall, onRemoteEnd, broadcastSignal, flushSignals, syncRemoteShare, userId, partnerId]);
 
   useEffect(() => {
     if (near && supported) {
       let current = true;
       queueMicrotask(() => {
-        if (current) void startCall();
+        if (current && callStateRef.current === 'idle') void startCall();
       });
       return () => { current = false; };
     }
 
     manualEndedRef.current = false;
+    if (attemptRef.current?.connected || attemptRef.current?.remoteId || callStateRef.current === 'error') return;
     if (callStateRef.current !== 'idle') cleanupCall();
   }, [near, supported, startCall, cleanupCall]);
 
-  // Cleanup on page unload.
   useEffect(() => {
-    const handleBeforeUnload = () => {
+    const onPageHide = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) return;
       notifyHangup();
-      resetShare();
-      peerRef.current?.close();
+      cleanupCall();
     };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-    };
-  }, [notifyHangup, resetShare]);
-
-  const toggleMic = useCallback(() => {
-    const track = localStreamRef.current?.getAudioTracks()[0];
-
-    if (!track) return;
-
-    const next = !track.enabled;
-    track.enabled = next;
-
-    setMicEnabled(next);
-    onMicPreferenceChangeRef.current(next);
-    refreshLocalStream();
-  }, [refreshLocalStream]);
-
-  const toggleCamera = useCallback(async () => {
-    const stream = localStreamRef.current;
-    const peer = peerRef.current;
-
-    if (!stream || !peer) return;
-
-    const existingVideoTrack = stream.getVideoTracks()[0];
-
-    if (existingVideoTrack && existingVideoTrack.readyState === 'live') {
-      const next = !existingVideoTrack.enabled;
-      existingVideoTrack.enabled = next;
-
-      setCameraEnabled(next);
-      onCameraPreferenceChangeRef.current(next);
-      refreshLocalStream();
-
-      return;
-    }
-
-    if (existingVideoTrack) {
-      stream.removeTrack(existingVideoTrack);
-    }
-
-    try {
-      const videoStream = await navigator.mediaDevices.getUserMedia({
-        video: true,
-      });
-
-      const videoTrack = videoStream.getVideoTracks()[0];
-      if (peerRef.current !== peer) {
-        videoTrack.stop();
-        return;
-      }
-
-      stream.addTrack(videoTrack);
-      peer.addTrack(videoTrack, stream);
-
-      setCameraEnabled(true);
-      onCameraPreferenceChangeRef.current(true);
-      refreshLocalStream();
-    } catch (err) {
-      if (peerRef.current !== peer) return;
-      setError(getMediaErrorMessage(err));
-      setCameraEnabled(false);
-      onCameraPreferenceChangeRef.current(false);
-    }
-  }, [refreshLocalStream]);
+    window.addEventListener('pagehide', onPageHide);
+    return () => window.removeEventListener('pagehide', onPageHide);
+  }, [notifyHangup, cleanupCall]);
 
   return {
     supported,
@@ -564,9 +420,11 @@ export function useCall({
     stopShare,
     micEnabled,
     cameraEnabled,
-    error: !supported && near ? 'This browser does not support voice/video calls.' : error,
+    error,
+    deviceNotice,
     toggleMic,
     toggleCamera,
     endCall,
+    retryCall: startCall,
   };
 }

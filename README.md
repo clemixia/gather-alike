@@ -10,6 +10,15 @@
 
 Rooms start with their lights on until someone saves a shared setting. Both devices use the saved on/off state for each room while displaying the time of day from their own clocks.
 
+## Call relay on Vercel
+
+Direct WebRTC connections use STUN. TURN relays calls across networks that block direct connections.
+
+1. Create a TURN key in [Cloudflare Realtime](https://developers.cloudflare.com/realtime/turn/).
+2. Set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` in the Vercel project. Keep these server-side.
+3. Set `VITE_CALL_TURN_ENABLED=true` for the same Vercel environment and redeploy. The app requests one-hour relay credentials through `/api/call-ice-servers` using the existing Supabase login.
+4. Test with both players on different networks. Confirm the call connects using a relay candidate when a direct connection is blocked.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
