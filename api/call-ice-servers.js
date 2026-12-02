@@ -1,3 +1,12 @@
+import { createHmac } from 'node:crypto';
+
+const TURN_CREDENTIAL_TTL = 3600;
+
+function turnUrls(values) {
+  return values.filter((url) => typeof url === 'string').map((url) => url.trim()).filter((url) =>
+    /^turns?:[^\s]+$/i.test(url) && !/:53(?:\?|$)/.test(url));
+}
+
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'GET') {
@@ -7,7 +16,12 @@ export default async function handler(request, response) {
 
   const keyId = process.env.CALL_TURN_KEY_ID;
   const apiToken = process.env.CALL_TURN_KEY_API_TOKEN;
-  if (!keyId || !apiToken) {
+  const selfHostedUrls = process.env.CALL_TURN_URLS;
+  const sharedSecret = process.env.CALL_TURN_SHARED_SECRET;
+  const useSelfHosted = Boolean(selfHostedUrls || sharedSecret);
+  const urls = turnUrls((selfHostedUrls ?? '').split(','));
+  const configured = useSelfHosted ? urls.length > 0 && sharedSecret : keyId && apiToken;
+  if (!configured) {
     return response.status(503).json({ code: 'relay_not_configured', error: 'Call relay is not configured' });
   }
 
@@ -26,10 +40,22 @@ export default async function handler(request, response) {
     }
     if (!user.ok) return response.status(502).json({ error: 'Could not verify session' });
 
+    if (useSelfHosted) {
+      const { id } = await user.json();
+      if (typeof id !== 'string' || !id) {
+        return response.status(502).json({ error: 'Could not verify session' });
+      }
+      const expiry = Math.floor(Date.now() / 1000) + TURN_CREDENTIAL_TTL;
+      const username = `${expiry}:${id}`;
+      // coturn's TURN REST authentication uses a Base64 HMAC-SHA1 password.
+      const credential = createHmac('sha1', sharedSecret).update(username).digest('base64');
+      return response.status(200).json({ iceServers: [{ urls, username, credential }] });
+    }
+
     const relay = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: 3600 }),
+      body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL }),
       signal: AbortSignal.timeout(4000),
     });
     if (!relay.ok) return response.status(502).json({ error: 'Call relay provider unavailable' });
@@ -39,9 +65,8 @@ export default async function handler(request, response) {
     const turnServers = iceServers.flatMap((server) => {
       if (typeof server?.username !== 'string' || !server.username ||
         typeof server?.credential !== 'string' || !server.credential) return [];
-      const urls = [server.urls].flat().filter((url) =>
-        typeof url === 'string' && /^turns?:[^\s]+$/i.test(url) && !/:53(?:\?|$)/.test(url));
-      return urls.length ? [{ urls, username: server.username, credential: server.credential }] : [];
+      const serverUrls = turnUrls([server.urls].flat());
+      return serverUrls.length ? [{ urls: serverUrls, username: server.username, credential: server.credential }] : [];
     });
     if (!turnServers.length) return response.status(502).json({ error: 'No usable TURN servers returned by provider' });
     return response.status(200).json({ iceServers: turnServers });

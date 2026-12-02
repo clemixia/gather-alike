@@ -22,13 +22,48 @@ The sidebar and page footers show the release version alongside the installed bu
 
 ## Call relay on Vercel
 
-Supabase Realtime exchanges call offers, answers, and ICE candidates. The media connection uses WebRTC between the two browsers. Two tabs on one computer or devices on a LAN can connect directly, while different networks or firewalls may require a TURN relay. This setup uses the existing Supabase project and needs no database changes.
+Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
 
-1. Create a TURN key in [Cloudflare Realtime](https://developers.cloudflare.com/realtime/turn/).
-2. In **Vercel → Project → Settings → Environment Variables**, set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for **Production**. Add them to **Preview** too if you test on a preview deployment. These values are server-only. The function uses the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to verify the signed-in user.
-3. Deploy the updated branch to the environment you configured. The app automatically requests one-hour credentials from `/api/call-ice-servers`, including TURN over TLS on TCP port 443 when provided by Cloudflare.
-4. Open `/api/call-ice-servers` directly in a browser. A JSON `401` response means the function sees both TURN settings and requires a signed-in call request. A JSON `503` with `relay_not_configured` means this deployment is missing at least one setting. A `404` or a page from the app means the API function isn’t being served. The signed-in request should return `200` with TURN servers. A `502` means session verification or the relay provider failed.
-5. On both devices, load the same deployed build, then test an automatic call with the iPad and the other device on different networks. Compare the call panel message if the test fails. A timeout before setup completes points to signaling or negotiation. A failure after setup points to the connection path.
+### Self-host coturn
+
+[coturn](https://github.com/coturn/coturn) is free software and works with an existing Linux machine that can accept connections from the internet. Keep the machine awake while you use the relay. A home connection behind carrier-grade NAT needs a reachable host elsewhere. Vercel serves the credential endpoint. The coturn machine relays the call traffic.
+
+1. Install coturn on the host. On Debian or Ubuntu, run `sudo apt install coturn`. Generate a shared secret with `openssl rand -hex 32`.
+2. Edit `/etc/turnserver.conf` and set the following values. Replace `REPLACE_WITH_GENERATED_SECRET` with the generated value.
+
+   ```ini
+   listening-port=3478
+   min-port=49160
+   max-port=49220
+   realm=our-tiny-home
+   use-auth-secret
+   static-auth-secret=REPLACE_WITH_GENERATED_SECRET
+   no-cli
+   no-multicast-peers
+   denied-peer-ip=10.0.0.0-10.255.255.255
+   denied-peer-ip=172.16.0.0-172.31.255.255
+   denied-peer-ip=192.168.0.0-192.168.255.255
+   denied-peer-ip=169.254.0.0-169.254.255.255
+   ```
+
+3. Allow TCP and UDP port `3478` and UDP ports `49160–49220` in the host firewall. If the host is behind your router, forward the same ports to it and set `listening-ip=LAN_IP`, `relay-ip=LAN_IP`, and `external-ip=PUBLIC_IP/LAN_IP` in coturn. Run `sudo systemctl enable coturn` and `sudo systemctl restart coturn`.
+4. In **Vercel → Project → Settings → Environment Variables**, add both server-only variables for **Production** or for the **Preview** deployment you plan to test.
+
+   | Variable | Example |
+   | --- | --- |
+   | `CALL_TURN_URLS` | `turn:YOUR_PUBLIC_HOST:3478?transport=udp,turn:YOUR_PUBLIC_HOST:3478?transport=tcp` |
+   | `CALL_TURN_SHARED_SECRET` | The exact value of `static-auth-secret` |
+
+   For restrictive networks, coturn can also serve TURN over TLS on TCP `443`. Configure `tls-listening-port=443`, set `cert` and `pkey` to a trusted certificate and private key for the public hostname, and allow the TCP port. Include `turns:YOUR_PUBLIC_HOST:443?transport=tcp` in `CALL_TURN_URLS`.
+5. Deploy the updated app. The endpoint issues one-hour coturn credentials to signed-in users. Setting either self-hosted variable selects coturn, so an incomplete coturn configuration returns `relay_not_configured` until both values are valid.
+
+### Managed Cloudflare TURN
+
+For deployments that use [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/), set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for the deployment environment and leave the self-hosted settings empty. The function requests one-hour credentials from Cloudflare.
+
+### Verify the deployment
+
+Open `/api/call-ice-servers` directly on the deployed app. A JSON `401` confirms the function recognizes the relay settings and requires a signed-in request. A JSON `503` with `relay_not_configured` means the settings are incomplete. A `404` or the app page means the function is missing. Then load the same deployed build on both devices and test an automatic call from two networks.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
