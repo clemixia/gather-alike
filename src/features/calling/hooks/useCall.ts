@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
-import { loadCallIceServers } from '../webrtc/iceServers';
+import { loadCallIceServers, type CallIceConfiguration } from '../webrtc/iceServers';
 import { PeerConnection } from '../webrtc/PeerConnection';
 import type { CallState, SignalMessage } from '../webrtc/types';
 import { useCallDevices } from './useCallDevices';
@@ -11,11 +11,13 @@ const SIGNAL_INTERVAL = 1_500;
 const CONNECT_TIMEOUT = 40_000;
 const RECOVERY_TIMEOUT = 30_000;
 const ICE_RETRY_INTERVAL = 6_000;
+const INITIAL_ICE_RETRY_DELAY = 12_000;
 
 interface UseCallOptions {
   coupleId: string | null;
   userId: string | null;
   partnerId: string | null;
+  accessToken?: string;
   near: boolean;
   preferredMicEnabled: boolean;
   preferredCameraEnabled: boolean;
@@ -30,6 +32,7 @@ interface CallAttempt {
   remoteId: string | null;
   deadline: number;
   nextIceRetry: number;
+  initialIceRetryAt: number | null;
   timer?: number;
   connected: boolean;
   sending: boolean;
@@ -41,6 +44,7 @@ export function useCall({
   coupleId,
   userId,
   partnerId,
+  accessToken,
   near,
   preferredMicEnabled,
   preferredCameraEnabled,
@@ -57,6 +61,7 @@ export function useCall({
 
   const callStateRef = useRef<CallState>('idle');
   const nearRef = useRef(near);
+  const accessTokenRef = useRef(accessToken);
   const preferencesRef = useRef({ mic: preferredMicEnabled, camera: preferredCameraEnabled });
   const manualEndedRef = useRef(false);
   const attemptRef = useRef<CallAttempt | null>(null);
@@ -82,6 +87,7 @@ export function useCall({
   } = useCallDevices(peerRef, onMicPreferenceChange, onCameraPreferenceChange);
 
   useEffect(() => { nearRef.current = near; }, [near]);
+  useEffect(() => { accessTokenRef.current = accessToken; }, [accessToken]);
   useEffect(() => {
     preferencesRef.current = { mic: preferredMicEnabled, camera: preferredCameraEnabled };
   }, [preferredMicEnabled, preferredCameraEnabled]);
@@ -240,6 +246,7 @@ export function useCall({
       remoteId: null,
       deadline: performance.now() + CONNECT_TIMEOUT,
       nextIceRetry: performance.now() + ICE_RETRY_INTERVAL,
+      initialIceRetryAt: null,
       connected: false,
       sending: false,
       incoming: [],
@@ -249,6 +256,7 @@ export function useCall({
     updateState('starting');
     setError(null);
     const { signal } = attempt.controller;
+    let relay: CallIceConfiguration['relay'] = 'unavailable';
 
     const fail = (message: string) => {
       cleanupCall('error');
@@ -257,10 +265,21 @@ export function useCall({
 
     const tick = () => {
       const now = performance.now();
+      const peer = peerRef.current;
       if (now >= attempt.deadline) {
-        fail(attempt.connected
-          ? 'The call disconnected. Try again when your partner is nearby.'
-          : 'Couldn’t connect to your partner. Check your connection and try again.');
+        if (attempt.connected) {
+          fail('The call disconnected. Try again when your partner is nearby.');
+        } else if (!attempt.remoteId) {
+          fail('Your partner didn’t respond to the call. Reopen the app on both devices and try again.');
+        } else if (attempt.initialIceRetryAt === null) {
+          fail('The browsers couldn’t finish setting up the call. Reopen the app on both devices and try again.');
+        } else if (relay !== 'ready') {
+          fail(relay === 'unconfigured'
+            ? 'The devices couldn’t connect directly. This deployment needs a call relay.'
+            : 'The devices couldn’t connect directly and the call relay was unavailable. Try again or switch networks.');
+        } else {
+          fail('The devices couldn’t establish a call, even with a relay available. Try again or switch networks.');
+        }
         return;
       }
       if (!attempt.remoteId) {
@@ -268,14 +287,18 @@ export function useCall({
       }
       void flushSignals();
 
-      const peer = peerRef.current;
       const ice = peer?.pc.iceConnectionState;
-      const needsRestart =
+      const negotiating = Boolean(peer?.pc.remoteDescription) && peer?.pc.signalingState === 'stable';
+      if (negotiating && !attempt.connected) attempt.initialIceRetryAt ??= now + INITIAL_ICE_RETRY_DELAY;
+      const initialIceStalled = !attempt.connected && attempt.initialIceRetryAt !== null &&
+        now >= attempt.initialIceRetryAt;
+      const needsRestart = initialIceStalled ||
         callStateRef.current === 'reconnecting' || ice === 'failed' || ice === 'disconnected';
       if (!peer || now < attempt.nextIceRetry) return;
       attempt.nextIceRetry = now + ICE_RETRY_INTERVAL;
       if (peer.pc.signalingState === 'have-local-offer') peer.resendOffer();
-      else if (peer.pc.remoteDescription && needsRestart) {
+      else if (negotiating && needsRestart) {
+        attempt.initialIceRetryAt = Infinity;
         if (polite) queueSignal({ kind: 'ice-restart' });
         else peer.restartIce();
       }
@@ -284,11 +307,12 @@ export function useCall({
     tick();
 
     try {
-      const iceServers = await loadCallIceServers(signal);
+      const config = await loadCallIceServers(accessTokenRef.current, signal);
+      relay = config.relay;
       if (signal.aborted) return;
       const peer = new PeerConnection({
         polite,
-        iceServers,
+        iceServers: config.iceServers,
         onSignal: (message) => {
           if (signal.aborted) return;
           queueSignal(message.kind === 'description' ? {

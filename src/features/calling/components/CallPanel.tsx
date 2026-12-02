@@ -206,7 +206,7 @@ export default function CallPanel({
 
   const tone = !supported || callState === 'error' ? 'error' : callState === 'connected' ? 'connected' : 'pending';
   const statusText = callState === 'reconnecting' ? 'Reconnecting…' :
-    { error: 'Unavailable', connected: 'Connected', pending: 'Connecting…' }[tone];
+    { error: 'Unavailable', connected: 'Connected', pending: callState === 'starting' ? 'Preparing call…' : 'Connecting…' }[tone];
   const notice = !supported ? 'This browser does not support calls.' : error ?? (tone === 'error' ? 'Call error.' : null);
   const showRemoteVideo = (callState === 'connected' || callState === 'reconnecting') && remoteVideoActive;
   const showLocalPreview = cameraEnabled && localVideoActive;
