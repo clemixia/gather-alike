@@ -81,8 +81,6 @@ html:has(.release-notes) {
 .release-notes__history {
   position: sticky;
   top: 88px;
-  max-height: calc(100dvh - 104px);
-  overflow: auto;
   padding: 5px 4px 8px;
 }
 
@@ -144,14 +142,13 @@ html:has(.release-notes) {
 .release-notes__hero,
 .release-notes__changes,
 .release-notes__empty {
-  --release-card-padding: clamp(22px, 4vw, 42px);
+  padding: clamp(22px, 4vw, 42px);
   border: 1px solid var(--release-line);
   border-radius: 24px;
 }
 
 .release-notes__hero {
-  block-size: clamp(18rem, 30vw, 20rem);
-  padding: var(--release-card-padding);
+  min-block-size: clamp(18rem, 30vw, 20rem);
   background: linear-gradient(120deg, #ffe4ee, #fff4f1 74%, #fff8e9);
   box-shadow: 0 12px 30px rgba(135, 62, 90, 0.07);
 }
@@ -159,8 +156,6 @@ html:has(.release-notes) {
 .release-notes__hero-content {
   display: flex;
   flex-direction: column;
-  block-size: 100%;
-  overflow-y: auto;
 }
 
 .release-notes__hero-line,
@@ -227,29 +222,29 @@ html:has(.release-notes) {
 }
 
 .release-notes__changes {
-  block-size: clamp(18rem, 48dvh, 32rem);
+  min-block-size: clamp(18rem, 48dvh, 32rem);
   margin-top: 20px;
-  overflow: hidden;
 }
 
-.release-notes__notes-scroll {
-  block-size: 100%;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding: var(--release-card-padding);
+.release-notes__hero,
+.release-notes__changes {
+  display: grid;
 }
 
-.release-notes__notes-scroll:focus-visible {
-  outline: 2px solid var(--release-accent);
-  outline-offset: -4px;
-  border-radius: inherit;
-}
-
+/* The shared grid cell sizes each card to fit its longest release. */
 .release-notes__version-text {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  visibility: hidden;
+}
+
+.release-notes__version-text[aria-hidden='false'] {
+  visibility: visible;
   animation: release-note-enter 220ms ease-out both;
 }
 
-.release-notes__notes-scroll .release-notes__version-text {
+.release-notes__changes .release-notes__version-text[aria-hidden='false'] {
   animation-delay: 35ms;
 }
 
@@ -265,7 +260,7 @@ html:has(.release-notes) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .release-notes__version-text {
+  .release-notes__version-text[aria-hidden='false'] {
     animation: none;
   }
 
@@ -305,7 +300,6 @@ html:has(.release-notes) {
 }
 
 .release-notes__empty {
-  padding: var(--release-card-padding);
   text-align: center;
 }
 
@@ -338,8 +332,6 @@ html:has(.release-notes) {
 
   .release-notes__history {
     position: static;
-    max-height: none;
-    overflow: visible;
   }
 
   .release-notes__history ul {
