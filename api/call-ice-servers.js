@@ -16,14 +16,21 @@ export default async function handler(request, response) {
 
   const meteredDomain = process.env.CALL_TURN_METERED_DOMAIN?.trim().toLowerCase();
   const meteredApiKey = process.env.CALL_TURN_METERED_API_KEY?.trim();
-  const useMetered = Boolean(meteredDomain || meteredApiKey);
+  const meteredUrlsSetting = process.env.CALL_TURN_METERED_URLS;
+  const meteredUsername = process.env.CALL_TURN_METERED_USERNAME?.trim();
+  const meteredPassword = process.env.CALL_TURN_METERED_PASSWORD;
+  const useMeteredCredential = Boolean(meteredUrlsSetting || meteredUsername || meteredPassword);
+  const useMetered = useMeteredCredential || Boolean(meteredDomain || meteredApiKey);
+  const meteredUrls = turnUrls((meteredUrlsSetting ?? '').split(','));
   const keyId = process.env.CALL_TURN_KEY_ID;
   const apiToken = process.env.CALL_TURN_KEY_API_TOKEN;
   const selfHostedUrls = process.env.CALL_TURN_URLS;
   const sharedSecret = process.env.CALL_TURN_SHARED_SECRET;
   const useSelfHosted = !useMetered && Boolean(selfHostedUrls || sharedSecret);
   const urls = turnUrls((selfHostedUrls ?? '').split(','));
-  const meteredConfigured = meteredApiKey && /^[a-z0-9_-]{1,63}\.metered\.live$/.test(meteredDomain ?? '');
+  const meteredConfigured = useMeteredCredential
+    ? meteredUrls.length > 0 && meteredUsername && meteredPassword
+    : meteredApiKey && /^[a-z0-9_-]{1,63}\.metered\.live$/.test(meteredDomain ?? '');
   const otherRelayConfigured = useSelfHosted ? urls.length > 0 && sharedSecret : keyId && apiToken;
   const configured = useMetered ? meteredConfigured : otherRelayConfigured;
   if (!configured) {
@@ -44,6 +51,12 @@ export default async function handler(request, response) {
       return response.status(401).json({ error: 'Invalid session' });
     }
     if (!user.ok) return response.status(502).json({ error: 'Could not verify session' });
+
+    if (useMeteredCredential) {
+      return response.status(200).json({
+        iceServers: [{ urls: meteredUrls, username: meteredUsername, credential: meteredPassword }],
+      });
+    }
 
     if (useSelfHosted) {
       const { id } = await user.json();

@@ -26,16 +26,19 @@ Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can
 
 ### Metered Open Relay
 
-1. In [Metered](https://dashboard.metered.ca/), create the app with the name `gather-alike` or your chosen name. Confirm the $0 Open Relay plan and how the account handles traffic at the limit before using it.
-2. Open the app’s **TURN Server** credentials and create or select a TURN credential. Copy the `apiKey` value from its credentials URL.
-3. In **Vercel → Project → Settings → Environment Variables**, set the following for the environment you plan to deploy.
+1. In [Metered](https://dashboard.metered.ca/), open **TURN Server → Credentials** and create or select a TURN credential. Check the billing and usage limits on your account.
+2. Copy its **Username**, **Password**, and the `turn:` and `turns:` URLs shown in the **RTCConfiguration snippet**. Include the TCP/TLS 443 URL when Metered lists one.
+3. In **Vercel → Project → Settings → Environment Variables**, set these server-only values for the environment you plan to deploy.
 
    | Variable | Value |
    | --- | --- |
-   | `CALL_TURN_METERED_DOMAIN` | Your Metered app hostname, such as `gather-alike.metered.live` |
-   | `CALL_TURN_METERED_API_KEY` | The `apiKey` value for the TURN credential |
+   | `CALL_TURN_METERED_URLS` | The comma-separated TURN URLs copied from the snippet |
+   | `CALL_TURN_METERED_USERNAME` | The Username of the TURN credential |
+   | `CALL_TURN_METERED_PASSWORD` | The Password of the same TURN credential |
 
-4. Deploy this branch to the configured environment. The Vercel function verifies the user's Supabase session and fetches the relay credentials from Metered. The API key stays in Vercel. Setting either Metered variable selects Metered, including when its settings are incomplete or its quota is exhausted.
+4. Deploy this branch to the configured environment. The Vercel function sends the TURN credentials only after verifying the user's Supabase session. New Metered credentials can take up to two minutes to propagate.
+
+For a Metered credential with a credentials API URL, you can instead set `CALL_TURN_METERED_DOMAIN` to the app hostname and `CALL_TURN_METERED_API_KEY` to the `apiKey` in that URL. The three username/password variables take precedence over API mode. Selecting Metered keeps the other TURN providers disabled, including if a Metered setting is incomplete.
 
 ### Self-host coturn
 
