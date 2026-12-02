@@ -1,0 +1,31 @@
+# Changelog
+
+## [Unreleased]
+
+<!-- Record user-facing changes here as they land. -->
+
+## [1.1.0]
+
+### Added
+
+- Touch movement controls and a tablet-friendly layout.
+- Partner statuses with different prompts for nearby calls.
+- Default, theater, and fullscreen call views, plus screen sharing with audio when supported.
+- Morning, sunset, and evening lighting, with shared switches for individual rooms.
+- Kitchen, gaming, and decor furniture, including floor mats and monitor setups.
+- An in-app update button and a version label in the home sidebar and page footers.
+
+### Changed
+
+- Redesigned the home sidebar, minimap, furniture picker, chat, and avatar editor.
+- Improved yard scenery, furniture layering, character nameplates, and reaction animations.
+
+### Fixed
+
+- Automatic calls can connect while device permission is pending or a microphone or camera is unavailable. Established calls can reconnect after brief network drops.
+- Creating a home shows the invitation code so a partner can join.
+- Room light switches appear at the entrance and synchronize between players.
+
+## [1.0.0]
+
+- First versioned build of the shared home, with private couple accounts, a navigable house, customizable avatars, furniture, and chat.

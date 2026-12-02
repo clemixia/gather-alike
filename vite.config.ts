@@ -10,15 +10,18 @@ const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8')) as {
   version: string;
 };
+const sourceCommit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA;
 const release = {
   version: pkg.version,
   buildId: process.env.VERCEL_DEPLOYMENT_ID || randomUUID(),
+  commit: sourceCommit && /^[0-9a-f]{40}$/.test(sourceCommit) ? sourceCommit : null,
 };
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(release.version),
     __APP_BUILD_ID__: JSON.stringify(release.buildId),
+    __APP_COMMIT__: JSON.stringify(release.commit),
   },
   plugins: [
     react(),

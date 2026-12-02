@@ -1,4 +1,7 @@
 export const APP_VERSION = `v${__APP_VERSION__}`;
+export const APP_BUILD_LABEL = __APP_COMMIT__
+  ? `Commit ${__APP_COMMIT__.slice(0, 7)}`
+  : `Build ${__APP_BUILD_ID__.slice(0, 12)}`;
 
 export async function getAvailableVersion(signal: AbortSignal): Promise<string | null> {
   const response = await fetch(`${import.meta.env.BASE_URL}version.json`, { cache: 'no-store', signal });
