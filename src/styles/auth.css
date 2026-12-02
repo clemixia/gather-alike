@@ -259,6 +259,10 @@
   margin-inline: auto;
 }
 
+.auth__footer {
+  margin-top: 16px;
+}
+
 .auth__back {
   display: inline-flex;
   align-items: center;

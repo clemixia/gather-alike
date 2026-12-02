@@ -23,6 +23,7 @@ export type IconName =
   | 'send'
   | 'hand'
   | 'smile'
+  | 'search'
   | 'zoom'
   | 'presence'
   | 'arrowRight'
@@ -141,6 +142,9 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M8.6 14.1a4.2 4.2 0 0 0 6.8 0" />
       <path d="M9.4 9.6h.01M14.6 9.6h.01" />
     </>
+  ),
+  search: (
+    <path d="M16.5 16.5 20 20M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
   ),
   zoom: (
     <>

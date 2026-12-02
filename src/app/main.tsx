@@ -7,6 +7,8 @@ import '../styles/global.css';
 if ('serviceWorker' in navigator) {
   registerSW({
     immediate: true,
+    // Only the update button reloads the tab. Other tabs can continue using the app.
+    onNeedReload: () => {},
   });
 }
 

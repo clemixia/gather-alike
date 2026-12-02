@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../../lib/env';
 import { friendlyError } from '../../lib/errors';
 import GoogleMark from '../../features/auth/components/GoogleMark';
 import Icon from '../../ui/Icon';
+import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
 import '../../styles/auth.css';
 
@@ -41,6 +42,7 @@ export default function LoginPage() {
           <img className="auth__logo" src="/assets/logo/logo.png" alt="" width={58} height={58} />
           <h2>Supabase not configured</h2>
           <p className="muted">Add Supabase environment variables before using authentication.</p>
+          <footer><VersionMark /></footer>
         </section>
       </main>
     );
@@ -299,6 +301,7 @@ export default function LoginPage() {
               </>
             )}
           </p>
+          <footer className="auth__footer"><VersionMark /></footer>
         </div>
       </main>
     </div>
