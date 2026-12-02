@@ -1,32 +1,51 @@
-import { supabase } from '../../../lib/supabase';
-
 const STUN_SERVERS: RTCIceServer[] = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
 ];
 
-export async function loadCallIceServers(signal: AbortSignal): Promise<RTCIceServer[]> {
-  if (import.meta.env.VITE_CALL_TURN_ENABLED !== 'true') return STUN_SERVERS;
+export interface CallIceConfiguration {
+  iceServers: RTCIceServer[];
+  relay: 'ready' | 'unconfigured' | 'unavailable';
+}
+
+export async function loadCallIceServers(
+  accessToken: string | undefined,
+  signal: AbortSignal,
+): Promise<CallIceConfiguration> {
+  const direct: CallIceConfiguration = { iceServers: STUN_SERVERS, relay: 'unavailable' };
+  if (!accessToken || signal.aborted) return direct;
 
   const request = new AbortController();
   const abort = () => request.abort();
-  const timeout = window.setTimeout(abort, 4_000);
+  const timeout = window.setTimeout(abort, 10_000);
   signal.addEventListener('abort', abort, { once: true });
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session || signal.aborted) return STUN_SERVERS;
     const response = await fetch('/api/call-ice-servers', {
-      headers: { Authorization: `Bearer ${session.access_token}` },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
       signal: request.signal,
     });
-    if (response.ok) {
-      const { iceServers } = await response.json();
-      if (Array.isArray(iceServers) && iceServers.length) return [...STUN_SERVERS, ...iceServers];
+    const data = await response.json() as { code?: unknown; iceServers?: unknown } | null;
+    if (response.status === 503 && data?.code === 'relay_not_configured') {
+      return { ...direct, relay: 'unconfigured' };
+    }
+
+    if (response.ok && Array.isArray(data?.iceServers)) {
+      const relayServers: RTCIceServer[] = data.iceServers.flatMap((server) => {
+        if (!server || typeof server !== 'object' ||
+          !('username' in server) || typeof server.username !== 'string' || !server.username ||
+          !('credential' in server) || typeof server.credential !== 'string' || !server.credential ||
+          !('urls' in server)) return [];
+        const urls = [server.urls].flat().filter((url): url is string =>
+          typeof url === 'string' && /^turns?:[^\s]+$/i.test(url));
+        return urls.length ? [{ urls, username: server.username, credential: server.credential }] : [];
+      });
+      if (relayServers.length) return { iceServers: [...STUN_SERVERS, ...relayServers], relay: 'ready' };
     }
   } catch {
-    // Direct connections can still work when the relay provider is unreachable.
+    // A direct call can still work if the relay is unreachable.
   } finally {
     window.clearTimeout(timeout);
     signal.removeEventListener('abort', abort);
   }
-  return STUN_SERVERS;
+  return direct;
 }

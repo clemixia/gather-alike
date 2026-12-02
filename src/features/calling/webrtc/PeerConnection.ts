@@ -1,5 +1,21 @@
 import type { SignalMessage } from './types';
 
+function iceFragment(sdp: string | undefined) {
+  return sdp?.match(/^a=ice-ufrag:(\S+)/m)?.[1];
+}
+
+function candidateFragment(candidate: RTCIceCandidateInit) {
+  return candidate.usernameFragment || candidate.candidate?.match(/\bufrag (\S+)/)?.[1];
+}
+
+function localCandidateFragment(candidate: RTCIceCandidate, sdp: string | undefined) {
+  const [session, ...media] = (sdp ?? '').split(/\r?\nm=/);
+  const section = candidate.sdpMLineIndex == null
+    ? media.find((block) => block.split(/\r?\n/).includes(`a=mid:${candidate.sdpMid}`))
+    : media[candidate.sdpMLineIndex];
+  return candidateFragment(candidate) ?? iceFragment(section) ?? iceFragment(session);
+}
+
 interface PeerConnectionOptions {
   polite: boolean;
   iceServers: RTCIceServer[];
@@ -13,6 +29,8 @@ export class PeerConnection {
 
   private signalQueue = Promise.resolve();
   private pendingCandidates: RTCIceCandidateInit[] = [];
+  private remoteFragments = new Set<string>();
+  private retiredFragments = new Set<string>();
   private ignoreOffer = false;
   private restartPending = false;
   private localOffer?: SignalMessage;
@@ -27,7 +45,15 @@ export class PeerConnection {
     this.pc = pc;
 
     pc.onicecandidate = ({ candidate }) => {
-      if (candidate) onSignal({ kind: 'candidate', candidate: candidate.toJSON() });
+      if (candidate) onSignal({
+        kind: 'candidate',
+        candidate: {
+          candidate: candidate.candidate,
+          sdpMid: candidate.sdpMid,
+          sdpMLineIndex: candidate.sdpMLineIndex,
+          usernameFragment: localCandidateFragment(candidate, pc.localDescription?.sdp),
+        },
+      });
     };
 
     pc.onnegotiationneeded = () => {
@@ -53,9 +79,16 @@ export class PeerConnection {
     pc.onconnectionstatechange = reportConnection;
     pc.oniceconnectionstatechange = reportConnection;
 
+    const monitorCallChannel = (channel: RTCDataChannel) => {
+      channel.addEventListener('open', () => onConnectionStateChange('connected'), { once: true });
+    };
+    pc.addEventListener('datachannel', ({ channel }) => {
+      if (channel.label === 'call') monitorCallChannel(channel);
+    });
+
     if (!polite) {
       // The data channel keeps a transport open even if neither person has media.
-      pc.createDataChannel('call');
+      monitorCallChannel(pc.createDataChannel('call'));
       pc.addTransceiver('audio', { direction: 'recvonly' });
       pc.addTransceiver('video', { direction: 'recvonly' });
     }
@@ -87,11 +120,7 @@ export class PeerConnection {
       if (message.kind === 'description' && message.description) {
         await this.handleDescription(message.description, message.negotiationId);
       } else if (message.kind === 'candidate' && message.candidate) {
-        if (this.pc.remoteDescription) {
-          await this.addCandidate(message.candidate);
-        } else {
-          this.pendingCandidates.push(message.candidate);
-        }
+        await this.handleCandidate(message.candidate);
       }
     });
   }
@@ -117,7 +146,14 @@ export class PeerConnection {
     this.resendOffer();
   }
 
-  private async addCandidate(candidate: RTCIceCandidateInit) {
+  private async handleCandidate(candidate: RTCIceCandidateInit) {
+    const fragment = candidateFragment(candidate);
+    if (fragment && this.retiredFragments.has(fragment)) return;
+    // Trickle ICE can arrive before the SDP for the same ICE restart.
+    if (!this.pc.remoteDescription || (fragment && !this.remoteFragments.has(fragment))) {
+      this.pendingCandidates.push(candidate);
+      return;
+    }
     try {
       await this.pc.addIceCandidate(candidate);
     } catch (error) {
@@ -144,8 +180,16 @@ export class PeerConnection {
       await pc.setLocalDescription({ type: 'rollback' });
     }
     await pc.setRemoteDescription(description);
+    const incomingFragments = new Set(Array.from(
+      description.sdp?.matchAll(/^a=ice-ufrag:(\S+)/gm) ?? [], (match) => match[1],
+    ));
+    for (const fragment of this.remoteFragments) {
+      if (!incomingFragments.has(fragment)) this.retiredFragments.add(fragment);
+    }
+    for (const fragment of incomingFragments) this.retiredFragments.delete(fragment);
+    this.remoteFragments = incomingFragments;
     for (const candidate of this.pendingCandidates.splice(0)) {
-      await this.addCandidate(candidate);
+      await this.handleCandidate(candidate);
     }
 
     if (offer) {

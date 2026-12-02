@@ -170,6 +170,7 @@ export default function HomePage() {
     coupleId: couple?.couple_id ?? null,
     userId: session?.user?.id ?? null,
     partnerId: couple?.partner_id ?? null,
+    accessToken: session?.access_token,
     near: callNear,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,

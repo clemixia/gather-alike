@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Support Metered as a hosted TURN relay, including credentials created with a username and password.
+- Support a self-hosted coturn relay for calls across networks.
+- Improve call setup on separate networks with automatic TURN discovery and clearer connection errors.
 - Add a public release history with searchable notes and a “What’s new” link on the landing page.
 - Show the installed build beside the release version so deployments with the same version are easy to tell apart.
 
