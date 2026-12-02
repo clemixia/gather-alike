@@ -11,6 +11,7 @@ import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
 import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
+import VersionMark from '../../ui/VersionMark';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
 import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer';
 import ChatPanel from '../../features/chat/components/ChatPanel';
@@ -144,6 +145,7 @@ export default function HomePage() {
   }
 
   const dismissCall = useCallback(() => setCallDismissed(true), []);
+  const dismissRemoteCall = useCallback(() => { if (near) dismissCall(); }, [near, dismissCall]);
   const {
     supported: webrtcSupported,
     callState,
@@ -159,6 +161,8 @@ export default function HomePage() {
     micEnabled,
     cameraEnabled,
     error: callError,
+    deviceNotice,
+    retryCall,
     toggleMic,
     toggleCamera,
     endCall,
@@ -171,15 +175,15 @@ export default function HomePage() {
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
     onCameraPreferenceChange: setCameraPreference,
-    onRemoteEnd: dismissCall,
+    onRemoteEnd: dismissRemoteCall,
   });
 
   const partnerSpeaking = useSpeakingIndicator(remoteStream, callState === 'connected');
   const localSpeaking = useSpeakingIndicator(localStream, Boolean(localStream) && micEnabled);
 
-    async function handleToggleMic() {
+  async function handleToggleMic() {
     if (localStream) {
-      toggleMic();
+      await toggleMic();
       return;
     }
 
@@ -187,7 +191,7 @@ export default function HomePage() {
     setMicPreference(next);
 
     // If turning mic on outside a call, request permission early.
-    if (next && webrtcSupported) {
+    if (next && navigator.mediaDevices?.getUserMedia) {
       try {
         const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         tempStream.getTracks().forEach((track) => track.stop());
@@ -207,7 +211,7 @@ export default function HomePage() {
     setCameraPreference(next);
 
     // If turning camera on outside a call, request permission early.
-    if (next && webrtcSupported) {
+    if (next && navigator.mediaDevices?.getUserMedia) {
       try {
         const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
         tempStream.getTracks().forEach((track) => track.stop());
@@ -323,6 +327,7 @@ export default function HomePage() {
         <section className="card">
           <h2>Supabase not configured</h2>
           <p className="muted">Add Supabase environment variables.</p>
+          <footer><VersionMark /></footer>
         </section>
       </main>
     );
@@ -424,7 +429,7 @@ export default function HomePage() {
   }
 
   function handleEndCall() {
-    dismissCall();
+    if (near) dismissCall();
     endCall();
     gameRef.current?.getScene()?.walkAwayFromPartner();
   }
@@ -446,7 +451,7 @@ export default function HomePage() {
     }
 
     if (status === 'offline' || status === 'sleeping') {
-      if (callNear) endCall();
+      endCall();
       setChatOpen(false);
       setEmojiOpen(false);
       setCatalogOpen(false);
@@ -467,7 +472,8 @@ export default function HomePage() {
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const pendingCall = near && !callNear && !callDismissed && callAnswer !== 'declined';
+  const showCall = callNear || callState !== 'idle';
+  const pendingCall = near && !showCall && !callDismissed && callAnswer !== 'declined';
   const askToCall = pendingCall && needsCallAnswer(mode) && !callAnswer &&
     partnerStatus !== 'sleeping' && partnerAnswer !== 'declined';
   const sleepCaller = mode === 'sleeping' && pendingCall && !sleepNoticeDismissed &&
@@ -565,6 +571,9 @@ export default function HomePage() {
               </div>
             )}
           </div>
+          <footer className="hud-sidebar__footer">
+            <VersionMark tone="hud" />
+          </footer>
         </div>
       </aside>
 
@@ -636,7 +645,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {callNear && (
+      {showCall && (
         <CallPanel
           callState={callState}
           supported={webrtcSupported}
@@ -655,6 +664,8 @@ export default function HomePage() {
           partnerSpeaking={partnerSpeaking}
           localSpeaking={localSpeaking}
           error={callError}
+          deviceNotice={deviceNotice}
+          onRetry={callNear ? retryCall : undefined}
           onEndCall={handleEndCall}
         />
       )}

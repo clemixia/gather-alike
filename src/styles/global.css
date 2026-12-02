@@ -279,31 +279,73 @@ a:hover {
 }
 
 .version-mark {
-  position: fixed;
-  left: max(14px, env(safe-area-inset-left, 0px));
-  bottom: max(14px, env(safe-area-inset-bottom, 0px));
-  z-index: 1400;
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 16px;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  color: var(--version-text, #755969);
+  font-size: 0.75rem;
 }
 
-.version-mark--hud {
-  background: rgba(32, 22, 28, 0.70);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 10px 24px rgba(32, 22, 28, 0.22);
+.version-mark .version-mark__identity {
+  color: inherit;
+  font: inherit;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
 }
 
-.version-mark--page {
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--shadow);
+.version-mark__build {
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.version-mark__number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.version-mark__update {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid #edd0dd;
+  border-radius: 8px;
+  background: #fff1f6;
+  color: #753954;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.version-mark__update:hover:enabled {
+  background: #ffe2ed;
+}
+
+.version-mark__update:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.version-mark__update:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.version-mark__error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .version-mark__update {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

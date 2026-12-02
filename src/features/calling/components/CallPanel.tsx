@@ -19,6 +19,8 @@ interface CallPanelProps {
   partnerSpeaking: boolean;
   localSpeaking: boolean;
   error: string | null;
+  deviceNotice?: string;
+  onRetry?: () => Promise<void>;
   onStartShare: () => Promise<void>;
   onStopShare: () => void;
   onEndCall: () => void;
@@ -71,26 +73,31 @@ function VideoView({
 
 function CallAudio({ stream, label }: { stream: MediaStream; label: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [blocked, setBlocked] = useState(false);
+  const playAudio = useCallback(async () => {
+    try {
+      await audioRef.current?.play();
+      setBlocked(false);
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'NotAllowedError') setBlocked(true);
+    }
+  }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const removeListeners = () => {
-      window.removeEventListener('pointerdown', play);
-      window.removeEventListener('keydown', play);
-    };
-    const play = () => { void audio.play().then(removeListeners, () => {}); };
     audio.srcObject = stream;
-    window.addEventListener('pointerdown', play);
-    window.addEventListener('keydown', play);
-    play();
-    return () => {
-      removeListeners();
-      audio.srcObject = null;
-    };
-  }, [stream]);
+    void playAudio();
+    return () => { audio.srcObject = null; };
+  }, [playAudio, stream]);
 
-  return <audio ref={audioRef} autoPlay aria-label={label} hidden />;
+  return (
+    <>
+      <audio ref={audioRef} autoPlay aria-label={label} hidden />
+      {blocked && <button className="call-panel__action" type="button"
+        onClick={() => void playAudio()}>Play {label.toLowerCase()}</button>}
+    </>
+  );
 }
 
 function CameraPreview({
@@ -180,6 +187,8 @@ export default function CallPanel({
   partnerSpeaking,
   localSpeaking,
   error,
+  deviceNotice,
+  onRetry,
   onStartShare,
   onStopShare,
   onEndCall,
@@ -196,9 +205,10 @@ export default function CallPanel({
   }, [view]);
 
   const tone = !supported || callState === 'error' ? 'error' : callState === 'connected' ? 'connected' : 'pending';
-  const statusText = { error: 'Unavailable', connected: 'Connected', pending: 'Connecting…' }[tone];
+  const statusText = callState === 'reconnecting' ? 'Reconnecting…' :
+    { error: 'Unavailable', connected: 'Connected', pending: 'Connecting…' }[tone];
   const notice = !supported ? 'This browser does not support calls.' : error ?? (tone === 'error' ? 'Call error.' : null);
-  const showRemoteVideo = callState === 'connected' && remoteVideoActive;
+  const showRemoteVideo = (callState === 'connected' || callState === 'reconnecting') && remoteVideoActive;
   const showLocalPreview = cameraEnabled && localVideoActive;
   const hasShare = Boolean(localScreenStream || remoteScreenStream);
   const shareLabel = localScreenStream ? 'Stop sharing screen' : 'Share screen';
@@ -208,8 +218,6 @@ export default function CallPanel({
 
   return (
     <section className={`call-panel call-panel--active ${viewClass}${hasShare ? ' call-panel--sharing' : ''}`} aria-label="Call">
-      {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
-      {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
       <header className="call-panel__header">
         <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
         <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
@@ -247,6 +255,11 @@ export default function CallPanel({
             {notice}
           </p>
         )}
+        {deviceNotice && <p className="call-panel__error" role="status"><Icon name="alert" size={15} />{deviceNotice}</p>}
+        {callState === 'error' && onRetry && <button className="call-panel__action" type="button"
+          onClick={() => void onRetry()}>Retry call</button>}
+        {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
+        {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
         {screenShareError && <p className="call-panel__error" role="alert"><Icon name="alert" size={15} />{screenShareError}</p>}
       </div>
 

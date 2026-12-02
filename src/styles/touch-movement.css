@@ -112,15 +112,6 @@
   }
 }
 
-@media (max-width: 420px) {
-  .hud-home--tablet ~ .version-mark.version-mark--hud {
-    top: max(14px, env(safe-area-inset-top, 0px));
-    right: max(14px, env(safe-area-inset-right, 0px));
-    bottom: auto;
-    left: auto;
-  }
-}
-
 @media (max-width: 360px) {
   .hud-home.hud-home--tablet {
     --hud-map-width: 130px;
