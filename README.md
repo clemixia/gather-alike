@@ -24,6 +24,19 @@ The sidebar and page footers show the release version alongside the installed bu
 
 Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
 
+### Metered Open Relay
+
+1. In [Metered](https://dashboard.metered.ca/), create the app with the name `gather-alike` or your chosen name. Confirm the $0 Open Relay plan and how the account handles traffic at the limit before using it.
+2. Open the app’s **TURN Server** credentials and create or select a TURN credential. Copy the `apiKey` value from its credentials URL.
+3. In **Vercel → Project → Settings → Environment Variables**, set the following for the environment you plan to deploy.
+
+   | Variable | Value |
+   | --- | --- |
+   | `CALL_TURN_METERED_DOMAIN` | Your Metered app hostname, such as `gather-alike.metered.live` |
+   | `CALL_TURN_METERED_API_KEY` | The `apiKey` value for the TURN credential |
+
+4. Deploy this branch to the configured environment. The Vercel function verifies the user's Supabase session and fetches the relay credentials from Metered. The API key stays in Vercel. Setting either Metered variable selects Metered, including when its settings are incomplete or its quota is exhausted.
+
 ### Self-host coturn
 
 [coturn](https://github.com/coturn/coturn) is free software and works with an existing Linux machine that can accept connections from the internet. Keep the machine awake while you use the relay. A home connection behind carrier-grade NAT needs a reachable host elsewhere. Vercel serves the credential endpoint. The coturn machine relays the call traffic.
@@ -59,7 +72,7 @@ Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can
 
 ### Managed Cloudflare TURN
 
-For deployments that use [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/), set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for the deployment environment and leave the self-hosted settings empty. The function requests one-hour credentials from Cloudflare.
+For deployments that use [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/), set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for the deployment environment and leave the Metered and self-hosted settings empty. The function requests one-hour credentials from Cloudflare.
 
 ### Verify the deployment
 

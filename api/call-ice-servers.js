@@ -14,13 +14,18 @@ export default async function handler(request, response) {
     return response.status(405).json({ error: 'Method not allowed' });
   }
 
+  const meteredDomain = process.env.CALL_TURN_METERED_DOMAIN?.trim().toLowerCase();
+  const meteredApiKey = process.env.CALL_TURN_METERED_API_KEY?.trim();
+  const useMetered = Boolean(meteredDomain || meteredApiKey);
   const keyId = process.env.CALL_TURN_KEY_ID;
   const apiToken = process.env.CALL_TURN_KEY_API_TOKEN;
   const selfHostedUrls = process.env.CALL_TURN_URLS;
   const sharedSecret = process.env.CALL_TURN_SHARED_SECRET;
-  const useSelfHosted = Boolean(selfHostedUrls || sharedSecret);
+  const useSelfHosted = !useMetered && Boolean(selfHostedUrls || sharedSecret);
   const urls = turnUrls((selfHostedUrls ?? '').split(','));
-  const configured = useSelfHosted ? urls.length > 0 && sharedSecret : keyId && apiToken;
+  const meteredConfigured = meteredApiKey && /^[a-z0-9_-]{1,63}\.metered\.live$/.test(meteredDomain ?? '');
+  const otherRelayConfigured = useSelfHosted ? urls.length > 0 && sharedSecret : keyId && apiToken;
+  const configured = useMetered ? meteredConfigured : otherRelayConfigured;
   if (!configured) {
     return response.status(503).json({ code: 'relay_not_configured', error: 'Call relay is not configured' });
   }
@@ -52,15 +57,26 @@ export default async function handler(request, response) {
       return response.status(200).json({ iceServers: [{ urls, username, credential }] });
     }
 
-    const relay = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL }),
-      signal: AbortSignal.timeout(4000),
-    });
+    let relay;
+    if (useMetered) {
+      const endpoint = new URL(`https://${meteredDomain}/api/v1/turn/credentials`);
+      endpoint.searchParams.set('apiKey', meteredApiKey);
+      relay = await fetch(endpoint, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(4000),
+      });
+    } else {
+      relay = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL }),
+        signal: AbortSignal.timeout(4000),
+      });
+    }
     if (!relay.ok) return response.status(502).json({ error: 'Call relay provider unavailable' });
 
-    const { iceServers } = await relay.json();
+    const data = await relay.json();
+    const iceServers = useMetered ? data : data?.iceServers;
     if (!Array.isArray(iceServers)) return response.status(502).json({ error: 'Invalid call relay response' });
     const turnServers = iceServers.flatMap((server) => {
       if (typeof server?.username !== 'string' || !server.username ||
