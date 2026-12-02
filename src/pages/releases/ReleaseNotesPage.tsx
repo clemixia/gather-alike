@@ -33,7 +33,7 @@ export default function ReleaseNotesPage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [version]);
+  }, []);
 
   const setQuery = (value: string) => setParams(value ? { q: value } : {}, { replace: true });
   const search = params.toString();
@@ -94,32 +94,42 @@ export default function ReleaseNotesPage() {
 
             <article className="release-notes__detail" aria-labelledby="release-title">
               <header className="release-notes__hero">
-                <div className="release-notes__hero-line">
-                  <span>Release notes</span>
-                  {release === releases[0] && <span className="release-notes__latest">Latest</span>}
-                </div>
-                <h1 id="release-title">Version {highlight(release.version)}</h1>
-                {release.summary && <p className="release-notes__summary">{highlight(release.summary)}</p>}
-                <div className="release-notes__meta">
-                  {releaseDate(release.date)}
-                  {release.changeCount > 0 && (
-                    <span>{release.changeCount} {release.changeCount === 1 ? 'change' : 'changes'}</span>
-                  )}
+                <div className="release-notes__hero-content release-notes__version-text" key={release.version}>
+                  <div className="release-notes__hero-line">
+                    <span>Release notes</span>
+                    {release === releases[0] && <span className="release-notes__latest">Latest</span>}
+                  </div>
+                  <h1 id="release-title">Version {highlight(release.version)}</h1>
+                  {release.summary && <p className="release-notes__summary">{highlight(release.summary)}</p>}
+                  <div className="release-notes__meta">
+                    {releaseDate(release.date)}
+                    {release.changeCount > 0 && (
+                      <span>{release.changeCount} {release.changeCount === 1 ? 'change' : 'changes'}</span>
+                    )}
+                  </div>
                 </div>
               </header>
 
-              {release.sections.length > 0 && (
-                <div className="release-notes__changes">
-                  {release.sections.map(({ title, notes }) => (
-                    <section key={title} className="release-notes__section">
-                      <h2>{title}</h2>
-                      <ul>
-                        {notes.map((note, index) => <li key={index}>{highlight(note)}</li>)}
-                      </ul>
-                    </section>
-                  ))}
+              <div className="release-notes__changes">
+                <div
+                  className="release-notes__notes-scroll"
+                  key={release.version}
+                  role="region"
+                  aria-label={`Changes in version ${release.version}`}
+                  tabIndex={0}
+                >
+                  <div className="release-notes__version-text">
+                    {release.sections.length ? release.sections.map(({ title, notes }) => (
+                      <section key={title} className="release-notes__section">
+                        <h2>{title}</h2>
+                        <ul>
+                          {notes.map((note, index) => <li key={index}>{highlight(note)}</li>)}
+                        </ul>
+                      </section>
+                    )) : <p>No additional notes for this release.</p>}
+                  </div>
                 </div>
-              )}
+              </div>
             </article>
           </div>
         ) : (
