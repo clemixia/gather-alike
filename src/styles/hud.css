@@ -1172,6 +1172,25 @@
   flex: none;
 }
 
+.call-panel__action {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 192, 208, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 154, 182, 0.14);
+  color: #ffdae5;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.call-panel__action:hover {
+  background: rgba(255, 154, 182, 0.24);
+}
+
 .call-panel__footer {
   display: flex;
   align-items: center;
@@ -1250,6 +1269,7 @@
   background: rgba(242, 95, 127, 0.3);
 }
 
+.call-panel__action:focus-visible,
 .call-panel__control:focus-visible,
 .call-panel__end:focus-visible {
   outline: 2px solid #ffc0d0;
