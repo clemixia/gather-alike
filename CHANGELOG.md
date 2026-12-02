@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-<!-- Record user-facing changes here as they land. -->
+- Show the installed build beside the release version so deployments with the same version are easy to tell apart.
 
 ## [1.1.0]
 

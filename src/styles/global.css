@@ -288,6 +288,18 @@ a:hover {
   font-size: 0.75rem;
 }
 
+.version-mark__identity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+}
+
+.version-mark__build {
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
 .version-mark__number {
   font-variant-numeric: tabular-nums;
   font-weight: 700;

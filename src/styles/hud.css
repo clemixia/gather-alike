@@ -222,6 +222,7 @@
   text-align: center;
 }
 
+.hud-sidebar.is-collapsed .version-mark__build,
 .hud-sidebar.is-collapsed .version-mark__update span {
   display: none;
 }

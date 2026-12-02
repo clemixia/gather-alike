@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { APP_BUILD_LABEL, APP_VERSION, applyAppUpdate, getAvailableVersion } from '../lib/version';
+import { APP_BUILD_CODE, APP_BUILD_LABEL, APP_VERSION, applyAppUpdate, getAvailableVersion } from '../lib/version';
 import Icon from './Icon';
 
 const VERSION_CHECK_INTERVAL = 60_000;
@@ -56,7 +56,10 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
 
   return (
     <div className={`version-mark version-mark--${tone}`}>
-      <span className="version-mark__number" aria-label={`App version ${APP_VERSION}`} title={APP_BUILD_LABEL}>{APP_VERSION}</span>
+      <span className="version-mark__identity" title={APP_BUILD_LABEL}>
+        <span className="version-mark__number" aria-label={`App version ${APP_VERSION}`}>{APP_VERSION}</span>
+        <span className="version-mark__build">Build {APP_BUILD_CODE}</span>
+      </span>
       {availableVersion && (
         <button
           className="version-mark__update"
