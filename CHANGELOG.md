@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Improve call setup on separate networks with automatic TURN discovery and clearer connection errors.
 - Add a public release history with searchable notes and a “What’s new” link on the landing page.
 - Show the installed build beside the release version so deployments with the same version are easy to tell apart.
 

@@ -22,12 +22,13 @@ The sidebar and page footers show the release version alongside the installed bu
 
 ## Call relay on Vercel
 
-Direct WebRTC connections use STUN. TURN relays calls across networks that block direct connections.
+Supabase Realtime exchanges call offers, answers, and ICE candidates. The media connection uses WebRTC between the two browsers. Two tabs on one computer or devices on a LAN can connect directly, while different networks or firewalls may require a TURN relay. This setup uses the existing Supabase project and needs no database changes.
 
 1. Create a TURN key in [Cloudflare Realtime](https://developers.cloudflare.com/realtime/turn/).
-2. Set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` in the Vercel project. Keep these server-side.
-3. Set `VITE_CALL_TURN_ENABLED=true` for the same Vercel environment and redeploy. The app requests one-hour relay credentials through `/api/call-ice-servers` using the existing Supabase login.
-4. Test with both players on different networks. Confirm the call connects using a relay candidate when a direct connection is blocked.
+2. In **Vercel → Project → Settings → Environment Variables**, set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for **Production**. Add them to **Preview** too if you test on a preview deployment. These values are server-only. The function uses the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to verify the signed-in user.
+3. Deploy the updated branch to the environment you configured. The app automatically requests one-hour credentials from `/api/call-ice-servers`, including TURN over TLS on TCP port 443 when provided by Cloudflare.
+4. Open `/api/call-ice-servers` directly in a browser. A JSON `401` response means the function sees both TURN settings and requires a signed-in call request. A JSON `503` with `relay_not_configured` means this deployment is missing at least one setting. A `404` or a page from the app means the API function isn’t being served. The signed-in request should return `200` with TURN servers. A `502` means session verification or the relay provider failed.
+5. On both devices, load the same deployed build, then test an automatic call with the iPad and the other device on different networks. Compare the call panel message if the test fails. A timeout before setup completes points to signaling or negotiation. A failure after setup points to the connection path.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

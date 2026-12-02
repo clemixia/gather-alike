@@ -7,7 +7,9 @@ export default async function handler(request, response) {
 
   const keyId = process.env.CALL_TURN_KEY_ID;
   const apiToken = process.env.CALL_TURN_KEY_API_TOKEN;
-  if (!keyId || !apiToken) return response.status(200).json({ iceServers: [] });
+  if (!keyId || !apiToken) {
+    return response.status(503).json({ code: 'relay_not_configured', error: 'Call relay is not configured' });
+  }
 
   const authorization = request.headers.authorization;
   if (!authorization?.startsWith('Bearer ')) {
@@ -17,7 +19,7 @@ export default async function handler(request, response) {
   try {
     const user = await fetch(new URL('/auth/v1/user', process.env.VITE_SUPABASE_URL), {
       headers: { Authorization: authorization, apikey: process.env.VITE_SUPABASE_ANON_KEY },
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(3000),
     });
     if (user.status === 401 || user.status === 403) {
       return response.status(401).json({ error: 'Invalid session' });
@@ -28,18 +30,21 @@ export default async function handler(request, response) {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ttl: 3600 }),
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(4000),
     });
     if (!relay.ok) return response.status(502).json({ error: 'Call relay provider unavailable' });
 
     const { iceServers } = await relay.json();
     if (!Array.isArray(iceServers)) return response.status(502).json({ error: 'Invalid call relay response' });
-    return response.status(200).json({
-      iceServers: iceServers.flatMap((server) => {
-        const urls = [server?.urls].flat().filter((url) => typeof url === 'string' && !/:53(?:\?|$)/.test(url));
-        return urls.length ? [{ ...server, urls }] : [];
-      }),
+    const turnServers = iceServers.flatMap((server) => {
+      if (typeof server?.username !== 'string' || !server.username ||
+        typeof server?.credential !== 'string' || !server.credential) return [];
+      const urls = [server.urls].flat().filter((url) =>
+        typeof url === 'string' && /^turns?:[^\s]+$/i.test(url) && !/:53(?:\?|$)/.test(url));
+      return urls.length ? [{ urls, username: server.username, credential: server.credential }] : [];
     });
+    if (!turnServers.length) return response.status(502).json({ error: 'No usable TURN servers returned by provider' });
+    return response.status(200).json({ iceServers: turnServers });
   } catch {
     return response.status(502).json({ error: 'Could not get call relay credentials' });
   }
