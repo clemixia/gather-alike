@@ -11,6 +11,7 @@ import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
 import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
+import VersionMark from '../../ui/VersionMark';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
 import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer';
 import ChatPanel from '../../features/chat/components/ChatPanel';
@@ -326,6 +327,7 @@ export default function HomePage() {
         <section className="card">
           <h2>Supabase not configured</h2>
           <p className="muted">Add Supabase environment variables.</p>
+          <footer><VersionMark /></footer>
         </section>
       </main>
     );
@@ -569,6 +571,9 @@ export default function HomePage() {
               </div>
             )}
           </div>
+          <footer className="hud-sidebar__footer">
+            <VersionMark tone="hud" />
+          </footer>
         </div>
       </aside>
 

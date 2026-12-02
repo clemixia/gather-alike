@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import Icon from '../../ui/Icon';
+import VersionMark from '../../ui/VersionMark';
 import '../../styles/onboarding.css';
 
 interface Props {
@@ -33,6 +34,7 @@ export default function HomeOnboarding({ title, description, children }: Props) 
             {description && <p>{description}</p>}
           </header>
           {children}
+          <footer><VersionMark /></footer>
         </div>
       </section>
     </main>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import VersionMark from '../../ui/VersionMark';
 
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export default function AuthCallbackPage() {
       <section className="card">
         <h2>Completing sign-in…</h2>
         <p className="muted">Just a moment 💕</p>
+        <footer><VersionMark /></footer>
       </section>
     </main>
   );

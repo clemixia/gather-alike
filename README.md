@@ -10,6 +10,12 @@
 
 Rooms start with their lights on until someone saves a shared setting. Both devices use the saved on/off state for each room while displaying the time of day from their own clocks.
 
+## App releases
+
+Use `npm version patch --no-git-tag-version` for a patch release, or replace `patch` with `minor` or `major` when appropriate. Commit both package files before deploying. Each build publishes `version.json` with its release version and a unique build ID, so open pages can detect a new deployment even when the release version stays the same.
+
+The version appears in the home sidebar footer and the page footers. Visible pages check for a new build once a minute and when you return to the page or reconnect. Select **Update** to reload the page with the latest build.
+
 ## Call relay on Vercel
 
 Direct WebRTC connections use STUN. TURN relays calls across networks that block direct connections.

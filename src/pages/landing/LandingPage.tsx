@@ -6,6 +6,7 @@ import { isSupabaseConfigured } from '../../lib/env';
 import Icon, { type IconName } from '../../ui/Icon';
 import MarchingCouple from '../../ui/MarchingCouple';
 import Reveal from '../../ui/Reveal';
+import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
 import '../../styles/landing.css';
 
@@ -656,6 +657,7 @@ export default function LandingPage() {
             Made for two
             <Icon name="heart" size={14} filled />
           </small>
+          <VersionMark />
         </div>
       </footer>
     </div>

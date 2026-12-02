@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,15 +10,31 @@ const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8')) as {
   version: string;
 };
+const release = {
+  version: pkg.version,
+  buildId: process.env.VERCEL_DEPLOYMENT_ID || randomUUID(),
+};
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_VERSION__: JSON.stringify(release.version),
+    __APP_BUILD_ID__: JSON.stringify(release.buildId),
   },
   plugins: [
     react(),
+    {
+      name: 'app-version',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'version.json',
+          source: JSON.stringify(release),
+        });
+      },
+    },
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['assets/logo/logo.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Our Tiny Home',
@@ -50,6 +67,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
         cleanupOutdatedCaches: true,
       },
     }),

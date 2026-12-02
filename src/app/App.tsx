@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import LandingPage from '../pages/landing/LandingPage';
 import LoginPage from '../pages/auth/LoginPage';
 import AuthCallbackPage from '../pages/auth/AuthCallbackPage';
@@ -6,7 +6,6 @@ import HomePage from '../pages/home/HomePage';
 import CoupleSetupPage from '../pages/couple/CoupleSetupPage';
 import InvitePartnerPage from '../pages/couple/InvitePartnerPage';
 import JoinCouplePage from '../pages/couple/JoinCouplePage';
-import VersionMark from '../ui/VersionMark';
 
 export default function App() {
   return (
@@ -26,12 +25,6 @@ export default function App() {
         
         <Route path="*" element={<LandingPage />} />
       </Routes>
-      <AppVersion />
     </BrowserRouter>
   );
-}
-
-function AppVersion() {
-  const { pathname } = useLocation();
-  return <VersionMark tone={pathname === '/home' ? 'hud' : 'page'} />;
 }
