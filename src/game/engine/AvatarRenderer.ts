@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import type { AvatarConfig, RestPose } from '../types';
-import { REST_ORIGIN_Y, REST_TEXTURE, restAnimationKey, type CompassDirection } from '../assets/assets';
+import {
+  getRestMovementBounds, REST_MOVEMENT_FRAME_COUNTS, REST_MOVEMENT_TEXTURE, REST_ORIGIN_Y,
+  REST_TEXTURE, restAnimationKey, restMovementFrame, type CompassDirection,
+} from '../assets/assets';
 import type { Position } from '../world/callRange';
 import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
 import { LIGHT_GLOW_DEPTH } from './WorldLighting';
@@ -14,10 +17,34 @@ const REST_SCALE = AVATAR_HEIGHT / 44;
 const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
 const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
+const POSTURE_FRAME_MS = 76;
+const ALIGNMENT_SPEED = 132;
 
 export interface AvatarRest extends Position {
   pose: RestPose;
   direction: CompassDirection;
+}
+
+interface RestMovement {
+  rest: AvatarRest;
+  from: Position;
+  standing: Position;
+  walkMs: number;
+  duration: number;
+  elapsed: number;
+}
+
+function isSameRest(a: AvatarRest, b: AvatarRest | null) {
+  return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y;
+}
+
+function restStandingPoint(rest: AvatarRest): Position {
+  const sideways = rest.direction === 'east' || rest.direction === 'west';
+  const side = rest.direction === 'west' ? -1 : 1;
+  // These offsets match the first frame's feet in the movement sprite sheet.
+  const x = rest.pose === 'sit' ? (sideways ? side * 7 : 0) : (sideways ? -side * 8 : 11);
+  const y = rest.pose === 'sit' ? 7 : (sideways ? 14 : 11);
+  return { x: rest.x + x * REST_SCALE, y: rest.y + y * REST_SCALE };
 }
 
 function restBounds({ pose, direction }: AvatarRest) {
@@ -40,6 +67,7 @@ export class AvatarRenderer {
   private facing: CompassDirection = 'south';
   private lastMoveTime = 0;
   private rest: AvatarRest | null = null;
+  private restMovement: RestMovement | null = null;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(scene: Phaser.Scene, x: number, y: number, config: AvatarConfig) {
@@ -52,6 +80,7 @@ export class AvatarRenderer {
   private build() {
     this.container.removeAll(true);
     this.rest = null;
+    this.restMovement = null;
     this.sprite = null;
     this.fallbackRect = null;
 
@@ -82,41 +111,98 @@ export class AvatarRenderer {
     const sprite = this.sprite;
     if (!sprite) return;
 
-    const previousTop = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
-    const restAnimation = rest && this.scene.anims.get(restAnimationKey(this.currentLook, rest.pose, rest.direction));
-    this.rest = restAnimation ? rest : null;
-    if (restAnimation) {
-      sprite.setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
-      if (this.reducedMotion.matches) {
-        const firstFrame = restAnimation.frames[0].textureFrame;
-        if (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame) {
-          sprite.stop().setTexture(REST_TEXTURE, firstFrame);
-        }
-      } else if (!sprite.anims.isPlaying || sprite.anims.currentAnim?.key !== restAnimation.key) {
-        sprite.play(restAnimation.key);
-      }
-    } else {
+    if (!this.updateRest(sprite, rest, delta)) {
+      this.rest = null;
       this.updateWalkAnimation(sprite, isMoving);
+      sprite.setPosition(0, 0);
     }
-
-    const top = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
-    const targetX = this.rest ? this.rest.x - this.container.x : 0;
-    const targetY = this.rest ? this.rest.y - this.container.y : 0;
-    const ease = this.reducedMotion.matches ? 1 : Math.min(1, delta / 80);
-    // Keep the head at its current height as the pose changes, then ease into place.
-    sprite.setPosition(
-      Phaser.Math.Linear(sprite.x, targetX, ease),
-      Phaser.Math.Linear(sprite.y + top - previousTop, targetY, ease),
-    );
     if (this.reaction) {
       const label = this.getLabelAnchor();
       this.reaction.anchor.setPosition(label.x, label.y - REACTION_OFFSET);
     }
   }
 
-  private updateWalkAnimation(sprite: Phaser.GameObjects.Sprite, isMoving: boolean) {
-    const walkKey = `${this.currentLook}-walk-${this.facing}`;
-    const idleKey = `${this.currentLook}-idle-${this.facing}`;
+  hasRestMovement() {
+    return this.restMovement !== null && !this.reducedMotion.matches;
+  }
+
+  private updateRest(sprite: Phaser.GameObjects.Sprite, target: AvatarRest | null, delta: number): boolean {
+    const rest = target && this.scene.anims.exists(restAnimationKey(this.currentLook, target.pose, target.direction)) ? target : null;
+    if (this.reducedMotion.matches || !this.scene.textures.exists(REST_MOVEMENT_TEXTURE)) {
+      this.restMovement = null;
+      if (!rest) return false;
+      this.showRestPose(sprite, rest);
+      return true;
+    }
+
+    if (!this.restMovement && rest) {
+      const from = { x: this.container.x, y: this.container.y };
+      const standing = restStandingPoint(rest);
+      const distance = Phaser.Math.Distance.Between(from.x, from.y, standing.x, standing.y);
+      const walkMs = distance < 1 ? 0 : distance / ALIGNMENT_SPEED * 1000;
+      const duration = walkMs + REST_MOVEMENT_FRAME_COUNTS[rest.pose] * POSTURE_FRAME_MS;
+      const elapsed = this.rest && isSameRest(this.rest, rest) ? duration : 0;
+      this.restMovement = { rest, from, standing, walkMs, duration, elapsed };
+    }
+
+    const movement = this.restMovement;
+    if (!movement) return false;
+    const entering = isSameRest(movement.rest, rest);
+    // Reverse the same sequence on departure, including a movement interrupt halfway through entry.
+    movement.elapsed = Phaser.Math.Clamp(movement.elapsed + (entering ? delta : -delta), 0, movement.duration);
+    if (!entering && movement.elapsed === 0) {
+      this.restMovement = null;
+      return false;
+    }
+    if (movement.elapsed === movement.duration) {
+      this.showRestPose(sprite, movement.rest);
+    } else {
+      this.rest = null;
+      this.showRestMovement(sprite, movement, entering);
+    }
+    return true;
+  }
+
+  private showRestMovement(sprite: Phaser.GameObjects.Sprite, movement: RestMovement, entering: boolean) {
+    const { elapsed, walkMs, from, standing, rest } = movement;
+    if (elapsed < walkMs) {
+      const dx = entering ? standing.x - from.x : from.x - standing.x;
+      const dy = entering ? standing.y - from.y : from.y - standing.y;
+      const direction = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'west' : 'east') : (dy < 0 ? 'north' : 'south');
+      this.updateWalkAnimation(sprite, true, direction);
+      sprite.setPosition(
+        Phaser.Math.Linear(from.x, standing.x, elapsed / walkMs) - this.container.x,
+        Phaser.Math.Linear(from.y, standing.y, elapsed / walkMs) - this.container.y,
+      );
+      return;
+    }
+
+    const step = Math.min(REST_MOVEMENT_FRAME_COUNTS[rest.pose] - 1, Math.floor((elapsed - walkMs) / POSTURE_FRAME_MS));
+    const frame = restMovementFrame(this.currentLook, rest.pose, rest.direction, step);
+    if (sprite.frame !== this.scene.textures.getFrame(REST_MOVEMENT_TEXTURE, frame)) {
+      sprite.stop().setTexture(REST_MOVEMENT_TEXTURE, frame).setOrigin(0.5).setScale(REST_SCALE);
+    }
+    sprite.setPosition(rest.x - this.container.x, rest.y - this.container.y);
+  }
+
+  private showRestPose(sprite: Phaser.GameObjects.Sprite, rest: AvatarRest) {
+    this.rest = rest;
+    const key = restAnimationKey(this.currentLook, rest.pose, rest.direction);
+    sprite.setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
+    if (this.reducedMotion.matches) {
+      const firstFrame = this.scene.anims.get(key)?.frames[0]?.textureFrame;
+      if (firstFrame !== undefined && (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame)) {
+        sprite.stop().setTexture(REST_TEXTURE, firstFrame);
+      }
+    } else if (!sprite.anims.isPlaying || sprite.anims.currentAnim?.key !== key) {
+      sprite.play(key);
+    }
+    sprite.setPosition(rest.x - this.container.x, rest.y - this.container.y);
+  }
+
+  private updateWalkAnimation(sprite: Phaser.GameObjects.Sprite, isMoving: boolean, facing = this.facing) {
+    const walkKey = `${this.currentLook}-walk-${facing}`;
+    const idleKey = `${this.currentLook}-idle-${facing}`;
     const hasWalk = this.scene.anims.exists(walkKey);
     const inGrace = this.scene.time.now - this.lastMoveTime < 140; // finish the step smoothly
 
@@ -125,7 +211,7 @@ export class AvatarRenderer {
         sprite.anims.isPlaying && sprite.anims.currentAnim?.key === walkKey;
       if (!alreadyPlaying) {
         sprite.setOrigin(0.5, 1).play(walkKey, true);
-        this.applySize(`${this.currentLook}-walk-${this.facing}-0`);
+        this.applySize(`${this.currentLook}-walk-${facing}-0`);
       }
     } else if (sprite.anims.isPlaying || sprite.texture.key !== idleKey) {
       sprite.stop().setTexture(idleKey).setFrame(0).setOrigin(0.5, 1);
@@ -194,6 +280,14 @@ export class AvatarRenderer {
   }
 
   getLabelAnchor(): Position {
+    const sprite = this.sprite;
+    const movement = sprite && getRestMovementBounds(sprite.frame);
+    if (movement && sprite) {
+      return {
+        x: this.container.x + sprite.x + (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SCALE,
+        y: this.container.y + sprite.y + (movement.y - sprite.displayOriginY) * REST_SCALE,
+      };
+    }
     const top = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
     return {
       x: this.container.x + (this.sprite?.x ?? 0),
@@ -202,6 +296,11 @@ export class AvatarRenderer {
   }
 
   getVisualBounds(bounds: Phaser.Geom.Rectangle) {
+    const movement = this.sprite && getRestMovementBounds(this.sprite.frame);
+    if (movement) {
+      const anchor = this.getLabelAnchor();
+      return bounds.setTo(anchor.x - movement.w * REST_SCALE / 2, anchor.y, movement.w * REST_SCALE, movement.h * REST_SCALE);
+    }
     if (!this.rest) return this.container.getBounds(bounds);
     const { width, top, bottom } = restBounds(this.rest);
     const anchor = this.getLabelAnchor();

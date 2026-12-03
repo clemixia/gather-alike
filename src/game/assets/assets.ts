@@ -18,19 +18,37 @@ export const INPUT_TO_COMPASS: Record<'up' | 'down' | 'left' | 'right', CompassD
 
 const FRAME_COUNT = 8;
 export const REST_TEXTURE = 'character-rest-poses';
+export const REST_MOVEMENT_TEXTURE = 'character-rest-movements';
 const REST_FRAME_SIZE = 64;
+const REST_MOVEMENT_FRAME_SIZE = 80;
 const REST_POSES = ['sit', 'lie'] as const;
 const REST_FRAMES_PER_POSE = 2;
+export const REST_MOVEMENT_FRAME_COUNTS = { sit: 3, lie: 5 };
 export const REST_ORIGIN_Y = 39 / REST_FRAME_SIZE;
+const restMovementBounds = new WeakMap<Phaser.Textures.Frame, Box>();
 
 export function restAnimationKey(look: string, pose: RestPose, direction: CompassDirection) {
   return `${look}-${pose}-${direction}`;
+}
+
+export function restMovementFrame(look: string, pose: RestPose, direction: CompassDirection, step: number) {
+  const row = CHARACTER_LOOKS.indexOf(look) * REST_POSES.length + REST_POSES.indexOf(pose);
+  const directionIndex = DIRECTIONS.indexOf(direction);
+  return (row * DIRECTIONS.length + directionIndex) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
+}
+
+export function getRestMovementBounds(frame: Phaser.Textures.Frame) {
+  return restMovementBounds.get(frame);
 }
 
 export function preloadCharacterAssets(scene: Phaser.Scene): void {
   scene.load.spritesheet(REST_TEXTURE, '/assets/characters/rest-poses.png', {
     frameWidth: REST_FRAME_SIZE,
     frameHeight: REST_FRAME_SIZE,
+  });
+  scene.load.spritesheet(REST_MOVEMENT_TEXTURE, '/assets/characters/rest-movements.png', {
+    frameWidth: REST_MOVEMENT_FRAME_SIZE,
+    frameHeight: REST_MOVEMENT_FRAME_SIZE,
   });
   for (const look of CHARACTER_LOOKS) {
     for (const dir of DIRECTIONS) {
@@ -62,11 +80,11 @@ function readPixels(texture: Phaser.Textures.Texture) {
   return { source, data: ctx.getImageData(0, 0, w, h).data, w, h };
 }
 
-function measureAlpha(data: Uint8ClampedArray, w: number, h: number): Box | null {
-  let minX = w, minY = h, maxX = -1, maxY = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] > 10) {
+function measureAlpha(data: Uint8ClampedArray, w: number, h: number, area: Box = { x: 0, y: 0, w, h }): Box | null {
+  let minX = area.w, minY = area.h, maxX = -1, maxY = -1;
+  for (let y = 0; y < area.h; y++) {
+    for (let x = 0; x < area.w; x++) {
+      if (data[((area.y + y) * w + area.x + x) * 4 + 3] > 10) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -156,6 +174,20 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
         frameRate: 12,
         repeat: -1,
       });
+    }
+  }
+
+  if (scene.textures.exists(REST_MOVEMENT_TEXTURE)) {
+    const texture = scene.textures.get(REST_MOVEMENT_TEXTURE);
+    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    const px = readPixels(texture);
+    if (px) {
+      for (const key of texture.getFrameNames()) {
+        const frame = texture.get(key);
+        const { cutX: x, cutY: y, cutWidth: w, cutHeight: h } = frame;
+        const bounds = measureAlpha(px.data, px.w, px.h, { x, y, w, h });
+        if (bounds) restMovementBounds.set(frame, bounds);
+      }
     }
   }
 
