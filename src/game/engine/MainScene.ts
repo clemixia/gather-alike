@@ -1232,6 +1232,11 @@ export default class MainScene extends Phaser.Scene {
         shadowBases.push({ x: 0, y: h / 2, w: w * 0.8 });
       }
     }
+    const floorOffsetY = Math.max(...shadowBases.map(({ y }) => y));
+    const floorDepth = sideways ? type?.floorDepth?.side : type?.floorDepth?.front;
+    const rearFloorOffsetY = footprint?.length
+      ? Math.min(...footprint.map(({ y, h }) => (y - h / 2) * scale))
+      : floorOffsetY - (floorDepth ?? 0) * scale;
     return {
       w,
       h,
@@ -1241,15 +1246,16 @@ export default class MainScene extends Phaser.Scene {
       footprint,
       scale,
       shadowBases,
-      floorOffsetY: Math.max(...shadowBases.map(({ y }) => y)),
+      floorOffsetY,
+      rearFloorOffsetY,
     };
   }
 
   public getFurniturePlacement(typeId: string, x: number, y: number): Position {
     const layout = this.currentLayout;
     if (!layout) return { x, y };
-    const { w, h, type, floorOffsetY } = this.getFurnitureVisual(typeId, 0);
-    return findFreeSpot(layout, x, y, w, h, type?.mat ? null : floorOffsetY);
+    const { w, h, type, rearFloorOffsetY } = this.getFurnitureVisual(typeId, 0);
+    return findFreeSpot(layout, x, y, w, h, type?.mat ? null : rearFloorOffsetY);
   }
 
   private updateFurnitureDrag(pointer: Phaser.Input.Pointer) {
@@ -1262,8 +1268,8 @@ export default class MainScene extends Phaser.Scene {
     if (!drag.moved && Math.hypot(x - drag.origin.x, y - drag.origin.y) * this.cameras.main.zoom < 3) return;
     const w = sprite.getData('width') as number;
     const h = sprite.getData('height') as number;
-    const floorOffsetY = sprite.getData('floorMat') ? null : sprite.getData('floorOffsetY') as number;
-    const spot = findFreeSpot(this.currentLayout, x, y, w, h, floorOffsetY);
+    const rearFloorOffsetY = sprite.getData('floorMat') ? null : sprite.getData('rearFloorOffsetY') as number;
+    const spot = findFreeSpot(this.currentLayout, x, y, w, h, rearFloorOffsetY);
     if (spot.x === sprite.x && spot.y === sprite.y) return;
     drag.moved = true;
     this.positionFurnitureSprite(sprite, spot);
@@ -1299,7 +1305,7 @@ export default class MainScene extends Phaser.Scene {
     // A new orientation can change the floor contact or height at a saved position.
     const visibleY = sprite.getData('floorMat') ? y : Math.max(y, furnitureBackWallLimit(
       sprite.getData('height') as number,
-      sprite.getData('floorOffsetY') as number,
+      sprite.getData('rearFloorOffsetY') as number,
     ));
     sprite.setPosition(visibleX, visibleY);
   }
@@ -1343,7 +1349,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, texture, frameName, footprint, scale, shadowBases, floorOffsetY } =
+    const { w, h, type, texture, frameName, footprint, scale, shadowBases, floorOffsetY, rearFloorOffsetY } =
       this.getFurnitureVisual(item.type, item.rotation);
 
     container.setData('type', item.type);
@@ -1358,6 +1364,7 @@ export default class MainScene extends Phaser.Scene {
 
     // Furniture layers follow the frontmost contact with the floor.
     container.setData('floorOffsetY', floorOffsetY);
+    container.setData('rearFloorOffsetY', rearFloorOffsetY);
     if (!type?.mat) {
       const shadow = this.add.graphics().setName('furniture-contact-shadow');
       for (const { x, y, w } of shadowBases) {

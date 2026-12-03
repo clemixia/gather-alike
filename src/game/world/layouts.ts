@@ -352,9 +352,9 @@ export function clampFurnitureX(layout: HouseLayout, x: number, width: number): 
   return minX <= maxX ? Math.min(Math.max(x, minX), maxX) : layout.left + layout.width / 2;
 }
 
-export function furnitureBackWallLimit(height: number, floorOffsetY: number): number {
-  // Keep the artwork inside the house and the floor contact at or below the back wall base.
-  return Math.max(height / 2, WALL_HEIGHT - floorOffsetY);
+export function furnitureBackWallLimit(height: number, rearFloorOffsetY: number): number {
+  // Keep the artwork inside the house and the rear feet at or below the back wall base.
+  return Math.max(height / 2, WALL_HEIGHT - rearFloorOffsetY);
 }
 
 export function findFreeSpot(
@@ -363,10 +363,10 @@ export function findFreeSpot(
   y: number,
   w: number,
   h: number,
-  floorOffsetY: number | null,
+  rearFloorOffsetY: number | null,
 ): { x: number; y: number } {
   const margin = 48;
-  const minY = floorOffsetY === null ? margin + h / 2 : furnitureBackWallLimit(h, floorOffsetY);
+  const minY = rearFloorOffsetY === null ? margin + h / 2 : furnitureBackWallLimit(h, rearFloorOffsetY);
   const maxY = layout.height - margin - h / 2;
   return {
     x: clampFurnitureX(layout, x, w),
