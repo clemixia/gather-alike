@@ -20,7 +20,17 @@ Rooms start with their lights on until someone saves a shared setting. Both devi
 
 The sidebar and page footers show the release version alongside the installed build code. The build code changes on each deployment, even when the release version stays the same. Each deployment also publishes the full build ID in an uncached `/version.json`. GitHub Actions builds and Git-backed Vercel builds also include their commit SHA when the platform provides it. Visible pages check for a new build once a minute and when you return to the page or reconnect. Select **Update** to reload the page with the latest build.
 
-## Call relay on Vercel
+## Test nearby calls with Tooly Huddle
+
+1. Apply the [Tooly call rooms migration](supabase/migrations/20261203000000_tooly_call_rooms.sql) to the Supabase project wired up to the preview deployment. The app gives each pair of home members a shared, randomly generated Huddle room code.
+2. Open the same preview build on two devices and sign in as the two members of one home. Walk near each other in the same room.
+3. Both call panels open with the same Huddle room. Scroll inside Huddle to **Start call** if needed. Grant browser permissions to use your mic and camera, then test audio and video from both devices, change call views, and step away to leave.
+
+Huddle uses its own call infrastructure, so this branch needs no additional Vercel environment variables for calls. Huddle room links grant access to anyone who has them. Keep them between the two people in the home.
+
+During testing, Huddle returned STUN servers only. Both browsers could join the same room, while media could not connect in the Cloud browser. Test with devices on separate networks before deploying this provider to production.
+
+## Call relay on Vercel for the built-in WebRTC provider
 
 Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
 

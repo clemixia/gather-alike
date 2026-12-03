@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Nearby calls open a shared Tooly Huddle room inside the call panel. Both partners can join without a separate Huddle account.
+
 ## [1.2.0] - 2026-12-03
 
 Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.

@@ -1843,3 +1843,52 @@
     grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr);
   }
 }
+
+.call-panel--tooly .call-panel__body {
+  display: flex;
+  overflow: hidden;
+  padding: 0;
+}
+
+.call-panel--tooly .call-panel__footer {
+  padding-top: 8px;
+}
+
+.call-panel--tooly.call-panel--default {
+  width: min(28rem, calc(100vw - var(--hud-left) - var(--hud-right)));
+  height: 35rem;
+}
+
+.call-panel--tooly.call-panel--theater {
+  height: 62dvh;
+}
+
+.call-panel__embed {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  background: #fff;
+}
+
+.call-panel__embed-message {
+  align-self: center;
+  margin: auto;
+  padding: 1rem;
+  text-align: center;
+}
+
+.call-panel__embed-message .call-panel__error {
+  margin-bottom: 0.6rem;
+}
+
+@media (max-width: 680px) {
+  .call-panel--tooly.call-panel--default {
+    top: var(--hud-top);
+    right: var(--hud-right);
+    bottom: auto;
+    left: auto;
+    max-height: min(63dvh, calc(100dvh - var(--hud-top) - var(--hud-popup-bottom)));
+  }
+}

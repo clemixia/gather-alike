@@ -170,7 +170,7 @@ export default class MainScene extends Phaser.Scene {
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
-  private callPartnerPosition: Position | null = null;
+  private callPartnerPosition: PlayerPosition | null = null;
   private partnerInCallRange = false;
 
   // Broadcast throttling
@@ -1205,13 +1205,14 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  public setCallPartnerPosition(position: Position | null) {
+  public setCallPartnerPosition(position: PlayerPosition | null) {
     this.callPartnerPosition = position;
     this.updateCallRange();
   }
 
   private updateCallRange() {
     const inRange = this.callPartnerPosition !== null &&
+      this.callPartnerPosition.room === (this.currentRoom?.id ?? null) &&
       isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
     if (inRange === this.partnerInCallRange) return false;
 
