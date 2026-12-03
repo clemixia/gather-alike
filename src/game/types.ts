@@ -1,4 +1,5 @@
 export type MovementDirection = 'up' | 'down' | 'left' | 'right';
+export type RestPose = 'sit' | 'lie';
 
 export interface AvatarConfig {
   name: string;

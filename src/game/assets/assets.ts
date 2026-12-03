@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
 import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_KEY } from './furnitureExpansion';
+import type { RestPose } from '../types';
 
 export { FURNITURE_DIRECTIONS };
 
@@ -16,8 +17,21 @@ export const INPUT_TO_COMPASS: Record<'up' | 'down' | 'left' | 'right', CompassD
 };
 
 const FRAME_COUNT = 8;
+export const REST_TEXTURE = 'character-rest-poses';
+const REST_FRAME_SIZE = 64;
+const REST_POSES = ['sit', 'lie'] as const;
+const REST_FRAMES_PER_POSE = 2;
+export const REST_ORIGIN_Y = 39 / REST_FRAME_SIZE;
+
+export function restAnimationKey(look: string, pose: RestPose, direction: CompassDirection) {
+  return `${look}-${pose}-${direction}`;
+}
 
 export function preloadCharacterAssets(scene: Phaser.Scene): void {
+  scene.load.spritesheet(REST_TEXTURE, '/assets/characters/rest-poses.png', {
+    frameWidth: REST_FRAME_SIZE,
+    frameHeight: REST_FRAME_SIZE,
+  });
   for (const look of CHARACTER_LOOKS) {
     for (const dir of DIRECTIONS) {
       scene.load.image(`${look}-idle-${dir}`, `/assets/characters/${look}/Idle/rotations/${dir}.png`);
@@ -144,6 +158,26 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
       });
     }
   }
+
+  if (!scene.textures.exists(REST_TEXTURE)) return;
+  scene.textures.get(REST_TEXTURE).setFilter(Phaser.Textures.FilterMode.NEAREST);
+  // The sheet has one row per look and pose, with a pair of frames for each direction.
+  CHARACTER_LOOKS.forEach((look, lookIndex) => {
+    REST_POSES.forEach((pose, poseIndex) => {
+      const row = lookIndex * REST_POSES.length + poseIndex;
+      DIRECTIONS.forEach((direction, directionIndex) => {
+        const firstFrame = (row * DIRECTIONS.length + directionIndex) * REST_FRAMES_PER_POSE;
+        const key = restAnimationKey(look, pose, direction);
+        if (scene.anims.exists(key)) return;
+        scene.anims.create({
+          key,
+          frames: [firstFrame, firstFrame + 1].map((frame) => ({ key: REST_TEXTURE, frame })),
+          frameRate: pose === 'lie' ? 1.5 : 2,
+          repeat: -1,
+        });
+      });
+    });
+  });
 }
 
 export const HOUSE_TEXTURES = {

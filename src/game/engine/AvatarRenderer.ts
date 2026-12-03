@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import type { AvatarConfig } from '../types';
-import type { CompassDirection } from '../assets/assets';
+import type { AvatarConfig, RestPose } from '../types';
+import { REST_ORIGIN_Y, REST_TEXTURE, restAnimationKey, type CompassDirection } from '../assets/assets';
+import type { Position } from '../world/callRange';
 import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
 import { LIGHT_GLOW_DEPTH } from './WorldLighting';
 
@@ -8,7 +9,21 @@ import { LIGHT_GLOW_DEPTH } from './WorldLighting';
 // Exported because the sprite is drawn from its feet up, so anything aiming at
 // the middle of the character (the camera) has to lift by half of this.
 export const AVATAR_HEIGHT = 48;
-const REACTION_OFFSET = AVATAR_HEIGHT + 33;
+const REACTION_OFFSET = 33;
+const REST_SCALE = AVATAR_HEIGHT / 44;
+const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
+const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
+const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
+
+export interface AvatarRest extends Position {
+  pose: RestPose;
+  direction: CompassDirection;
+}
+
+function restBounds({ pose, direction }: AvatarRest) {
+  if (pose === 'sit') return SIT_BOUNDS;
+  return direction === 'east' || direction === 'west' ? LYING_SIDE_BOUNDS : LYING_VERTICAL_BOUNDS;
+}
 
 export class AvatarRenderer {
   private scene: Phaser.Scene;
@@ -24,6 +39,8 @@ export class AvatarRenderer {
   private currentLook: string;
   private facing: CompassDirection = 'south';
   private lastMoveTime = 0;
+  private rest: AvatarRest | null = null;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(scene: Phaser.Scene, x: number, y: number, config: AvatarConfig) {
     this.scene = scene;
@@ -34,6 +51,7 @@ export class AvatarRenderer {
 
   private build() {
     this.container.removeAll(true);
+    this.rest = null;
     this.sprite = null;
     this.fallbackRect = null;
 
@@ -58,11 +76,45 @@ export class AvatarRenderer {
     }
   }
 
-  updateState(direction: CompassDirection | 'idle', isMoving: boolean) {
+  updateState(direction: CompassDirection | 'idle', isMoving: boolean, delta: number, rest: AvatarRest | null) {
     if (direction !== 'idle') this.facing = direction;
     if (isMoving) this.lastMoveTime = this.scene.time.now;
-    if (!this.sprite) return;
+    const sprite = this.sprite;
+    if (!sprite) return;
 
+    const previousTop = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
+    const restAnimation = rest && this.scene.anims.get(restAnimationKey(this.currentLook, rest.pose, rest.direction));
+    this.rest = restAnimation ? rest : null;
+    if (restAnimation) {
+      sprite.setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
+      if (this.reducedMotion.matches) {
+        const firstFrame = restAnimation.frames[0].textureFrame;
+        if (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame) {
+          sprite.stop().setTexture(REST_TEXTURE, firstFrame);
+        }
+      } else if (!sprite.anims.isPlaying || sprite.anims.currentAnim?.key !== restAnimation.key) {
+        sprite.play(restAnimation.key);
+      }
+    } else {
+      this.updateWalkAnimation(sprite, isMoving);
+    }
+
+    const top = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
+    const targetX = this.rest ? this.rest.x - this.container.x : 0;
+    const targetY = this.rest ? this.rest.y - this.container.y : 0;
+    const ease = this.reducedMotion.matches ? 1 : Math.min(1, delta / 80);
+    // Keep the head at its current height as the pose changes, then ease into place.
+    sprite.setPosition(
+      Phaser.Math.Linear(sprite.x, targetX, ease),
+      Phaser.Math.Linear(sprite.y + top - previousTop, targetY, ease),
+    );
+    if (this.reaction) {
+      const label = this.getLabelAnchor();
+      this.reaction.anchor.setPosition(label.x, label.y - REACTION_OFFSET);
+    }
+  }
+
+  private updateWalkAnimation(sprite: Phaser.GameObjects.Sprite, isMoving: boolean) {
     const walkKey = `${this.currentLook}-walk-${this.facing}`;
     const idleKey = `${this.currentLook}-idle-${this.facing}`;
     const hasWalk = this.scene.anims.exists(walkKey);
@@ -70,17 +122,13 @@ export class AvatarRenderer {
 
     if (hasWalk && (isMoving || inGrace)) {
       const alreadyPlaying =
-        this.sprite.anims.isPlaying && this.sprite.anims.currentAnim?.key === walkKey;
+        sprite.anims.isPlaying && sprite.anims.currentAnim?.key === walkKey;
       if (!alreadyPlaying) {
-        this.sprite.play(walkKey, true);
-        this.sprite.setY(0); // same ground line as idle
+        sprite.setOrigin(0.5, 1).play(walkKey, true);
         this.applySize(`${this.currentLook}-walk-${this.facing}-0`);
       }
-    } else if (this.sprite.anims.isPlaying || this.sprite.texture.key !== idleKey) {
-      this.sprite.stop();
-      this.sprite.setTexture(idleKey);
-      this.sprite.setFrame(0);
-      this.sprite.setY(0);
+    } else if (sprite.anims.isPlaying || sprite.texture.key !== idleKey) {
+      sprite.stop().setTexture(idleKey).setFrame(0).setOrigin(0.5, 1);
       this.applySize(idleKey);
     }
   }
@@ -94,7 +142,7 @@ export class AvatarRenderer {
 
   playReaction(emoji: string, waving = false) {
     this.clearReaction();
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = this.reducedMotion.matches;
     const outline = waving ? 0xffd38e : 0xffb5cf;
     const bubble = this.scene.add.graphics();
     bubble.fillStyle(0x130c17, 0.35).fillRoundedRect(-17, -12, 34, 30, 13);
@@ -112,7 +160,7 @@ export class AvatarRenderer {
       ? this.scene.add.image(0, 0, REACTION_EMOJI_KEY, frame).setDisplaySize(24, 24)
       : this.scene.add.text(0, 0, emoji.slice(0, 40), { fontSize: '19px', resolution: 2 }).setOrigin(0.5);
     const badge = this.scene.add.container(0, reduced ? 0 : 5, [bubble, art]).setScale(reduced ? 1 : 0.65).setAlpha(reduced ? 1 : 0);
-    const { x, y } = this.container;
+    const { x, y } = this.getLabelAnchor();
     const anchor = this.scene.add.container(x, y - REACTION_OFFSET, [badge]).setDepth(LIGHT_GLOW_DEPTH + 2);
     const wave = waving && !reduced ? this.scene.tweens.add({
       targets: art, angle: { from: -22, to: 21 }, duration: 125, ease: 'Sine.inOut', yoyo: true, repeat: 3,
@@ -142,8 +190,24 @@ export class AvatarRenderer {
 
   setPosition(x: number, y: number) {
     this.container.setPosition(x, y);
-    this.reaction?.anchor.setPosition(x, y - REACTION_OFFSET);
+    if (!this.sprite) this.reaction?.anchor.setPosition(x, y - AVATAR_HEIGHT - REACTION_OFFSET);
   }
+
+  getLabelAnchor(): Position {
+    const top = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
+    return {
+      x: this.container.x + (this.sprite?.x ?? 0),
+      y: this.container.y + (this.sprite?.y ?? 0) - top,
+    };
+  }
+
+  getVisualBounds(bounds: Phaser.Geom.Rectangle) {
+    if (!this.rest) return this.container.getBounds(bounds);
+    const { width, top, bottom } = restBounds(this.rest);
+    const anchor = this.getLabelAnchor();
+    return bounds.setTo(anchor.x - width / 2, anchor.y, width, top + bottom);
+  }
+
   setDepth(depth: number) {
     if (this.container.depth !== depth) this.container.setDepth(depth);
   }
