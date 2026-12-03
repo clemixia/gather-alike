@@ -1,4 +1,5 @@
 import type { WallRect } from '../world/layouts';
+import type { RestPose } from '../types';
 import { getExpansionFrame } from '../assets/furnitureExpansion';
 
 export const FURNITURE_DIRECTIONS = ['south', 'west', 'north', 'east'] as const;
@@ -15,6 +16,10 @@ export interface FurnitureType {
   expansionArt?: true;
   mat?: { shape: FurnitureMatShape; size: FurnitureMatSize };
   tabletop?: true;
+  occludesAvatar?: true;
+  rest?: { pose: RestPose; spots?: 2 };
+  // Screen-space distance between the front and rear ground contacts in the unscaled sprite.
+  floorDepth?: { front: number; side: number };
   footprints?: Record<FurnitureDirection, readonly WallRect[]>;
 }
 
@@ -57,7 +62,7 @@ const MAT_STYLES = [
   { id: 'forest-leaves', name: 'Forest Leaves', color: 0x627f66 },
 ];
 
-function expansionItem(item: Pick<FurnitureType, 'id' | 'name' | 'emoji' | 'color' | 'category' | 'tabletop' | 'mat'>): FurnitureType {
+function expansionItem(item: Omit<FurnitureType, 'width' | 'height' | 'expansionArt'>): FurnitureType {
   const frame = getExpansionFrame(item.id);
   return { ...item, expansionArt: true, width: frame?.w ?? 32, height: frame?.h ?? 32 };
 }
@@ -69,8 +74,8 @@ const FLOOR_MATS = FURNITURE_MAT_SHAPES.flatMap(({ id: shape }) =>
 );
 
 const GAMING_FURNITURE = [
-  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming' }),
-  expansionItem({ id: 'gaming-table', name: 'Gaming Table', emoji: '🪵', color: 0xc8946e, category: 'gaming' }),
+  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming', floorDepth: { front: 10, side: 10 }, rest: { pose: 'sit' } }),
+  expansionItem({ id: 'gaming-table', name: 'Gaming Table', emoji: '🪵', color: 0xc8946e, category: 'gaming', floorDepth: { front: 22, side: 25 }, occludesAvatar: true }),
   ...['Solo Monitor', 'Dual Monitors', 'Triple Monitors', 'Quad Monitors'].map((name, index) => expansionItem({
     id: `monitor-${index + 1}`, name, emoji: '🖥️', color: 0x626071, category: 'gaming', tabletop: true,
   })),
@@ -81,23 +86,23 @@ const GAMING_FURNITURE = [
 
 export const FURNITURE_CATALOG: FurnitureType[] = [
   // Sleeping
-  { id: 'bed', name: 'Bed', emoji: '🛏️', width: 64, height: 96, color: 0xffb3c1, category: 'sleeping' },
-  { id: 'sharebed', name: 'Shared Bed', emoji: '🛏️', width: 80, height: 96, color: 0xffb3c1, category: 'sleeping' },
+  { id: 'bed', name: 'Bed', emoji: '🛏️', width: 64, height: 96, color: 0xffb3c1, category: 'sleeping', floorDepth: { front: 36, side: 16 }, rest: { pose: 'lie' } },
+  { id: 'sharebed', name: 'Shared Bed', emoji: '🛏️', width: 80, height: 96, color: 0xffb3c1, category: 'sleeping', floorDepth: { front: 36, side: 16 }, rest: { pose: 'lie', spots: 2 } },
 
   // Seating
-  { id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating' },
-  { id: 'chair', name: 'Chair', emoji: '🪑', width: 32, height: 32, color: 0xc9a96e, category: 'seating' },
+  { id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating', floorDepth: { front: 10, side: 16 }, rest: { pose: 'sit', spots: 2 } },
+  { id: 'chair', name: 'Chair', emoji: '🪑', width: 32, height: 32, color: 0xc9a96e, category: 'seating', floorDepth: { front: 8, side: 8 }, rest: { pose: 'sit' } },
 
   // Storage & tables
-  { id: 'table', name: 'Table', emoji: '🪵', width: 64, height: 48, color: 0xa0785a, category: 'storage' },
-  { id: 'bookshelf', name: 'Bookshelf', emoji: '📚', width: 48, height: 24, color: 0x6b4423, category: 'storage' },
-  { id: 'cabinet', name: 'Cabinet', emoji: '🗄️', width: 48, height: 24, color: 0x8b6f47, category: 'storage' },
-  { id: 'computer', name: 'Computer', emoji: '💻', width: 32, height: 24, color: 0x9c7c54, category: 'storage' },
+  { id: 'table', name: 'Table', emoji: '🪵', width: 64, height: 48, color: 0xa0785a, category: 'storage', floorDepth: { front: 10, side: 18 }, occludesAvatar: true },
+  { id: 'bookshelf', name: 'Bookshelf', emoji: '📚', width: 48, height: 24, color: 0x6b4423, category: 'storage', floorDepth: { front: 4, side: 8 } },
+  { id: 'cabinet', name: 'Cabinet', emoji: '🗄️', width: 48, height: 24, color: 0x8b6f47, category: 'storage', floorDepth: { front: 8, side: 9 } },
+  { id: 'computer', name: 'Computer', emoji: '💻', width: 32, height: 24, color: 0x9c7c54, category: 'storage', floorDepth: { front: 8, side: 8 }, occludesAvatar: true },
   // Kitchen
-  { id: 'refrigerator', name: 'Refrigerator', emoji: '❄️', width: 36, height: 72, color: 0xa4c3b3, category: 'kitchen' },
-  { id: 'sink', name: 'Sink', emoji: '🚰', width: 54, height: 57, color: 0x98abae, category: 'kitchen' },
-  { id: 'dining-table', name: 'Dining Table for Four', emoji: '🍽️', width: 64, height: 52, color: 0xd3a174, category: 'kitchen' },
-  { id: 'dining-chair', name: 'Dining Chair', emoji: '🪑', width: 24, height: 50, color: 0xaeb58a, category: 'kitchen' },
+  { id: 'refrigerator', name: 'Refrigerator', emoji: '❄️', width: 36, height: 72, color: 0xa4c3b3, category: 'kitchen', floorDepth: { front: 10, side: 12 } },
+  { id: 'sink', name: 'Sink', emoji: '🚰', width: 54, height: 57, color: 0x98abae, category: 'kitchen', floorDepth: { front: 17, side: 17 } },
+  { id: 'dining-table', name: 'Dining Table for Four', emoji: '🍽️', width: 64, height: 52, color: 0xd3a174, category: 'kitchen', floorDepth: { front: 27, side: 39 }, occludesAvatar: true },
+  { id: 'dining-chair', name: 'Dining Chair', emoji: '🪑', width: 24, height: 50, color: 0xaeb58a, category: 'kitchen', floorDepth: { front: 8, side: 8 }, rest: { pose: 'sit' } },
   {
     id: 'corner-counter', name: 'L-shaped Cabinet Counter', emoji: '🗄️', width: 80, height: 65,
     color: 0xe4c8a2, category: 'kitchen',
@@ -114,7 +119,7 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
   expansionItem({ id: 'daisy-pot', name: 'Daisy Pot', emoji: '🌼', color: 0xb8bf9c, category: 'decor' }),
   expansionItem({ id: 'tulip-pot', name: 'Tulip Pot', emoji: '🌷', color: 0xdeaa89, category: 'decor' }),
   expansionItem({ id: 'television', name: 'TV', emoji: '📺', color: 0x626071, category: 'decor', tabletop: true }),
-  expansionItem({ id: 'tv-table', name: 'TV Table', emoji: '🪵', color: 0xa87557, category: 'decor' }),
+  expansionItem({ id: 'tv-table', name: 'TV Table', emoji: '🪵', color: 0xa87557, category: 'decor', floorDepth: { front: 13, side: 16 }, occludesAvatar: true }),
 ];
 
 export function getFurnitureType(id: string): FurnitureType | undefined {

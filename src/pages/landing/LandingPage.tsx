@@ -9,6 +9,7 @@ import MarchingCouple from '../../ui/MarchingCouple';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
+import DownloadAppButton from './DownloadAppButton';
 import SiteHeader from './SiteHeader';
 
 interface Feature {
@@ -336,10 +337,11 @@ export default function LandingPage() {
 
               <div className="hero-actions">
                 {primaryCta}
+                <DownloadAppButton />
                 {!session && (
-                  <Link className="button secondary large" to="/login">
-                    I already have a home
-                  </Link>
+                  <div className="hero-actions__login">
+                    <Link to="/login">I already have a home</Link>
+                  </div>
                 )}
               </div>
 
@@ -351,10 +353,6 @@ export default function LandingPage() {
                 <span className="pill">
                   <Icon name="phone" size={16} />
                   Proximity voice &amp; video
-                </span>
-                <span className="pill">
-                  <Icon name="smartphone" size={16} />
-                  Installs like an app
                 </span>
               </div>
             </div>

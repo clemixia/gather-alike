@@ -2,11 +2,28 @@
 
 ## [Unreleased]
 
-- Support Metered as a hosted TURN relay, including credentials created with a username and password.
-- Support a self-hosted coturn relay for calls across networks.
-- Improve call setup on separate networks with automatic TURN discovery and clearer connection errors.
-- Add a public release history with searchable notes and a “What’s new” link on the landing page.
-- Show the installed build beside the release version so deployments with the same version are easy to tell apart.
+## [1.2.0] - 2026-12-03
+
+Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.
+
+### Added
+
+- The Download app button opens your browser’s install prompt when available and shows manual steps for iPhone, iPad, Android, and desktop.
+- Stop on a chair, sofa, or bed to sit or lie down. Move again to stand up and walk away.
+- Open “See what’s new” on the landing page to browse and search the release history.
+- Deployments can use Metered or self-hosted coturn to relay calls between devices that can’t connect directly.
+
+### Changed
+
+- Both characters have sharper pixel art when standing, walking, sitting, and lying down. The status icons beside their nicknames are smaller.
+- Characters climb into bed from the side they approach and face the requested direction as they get up. Stay beside the bed to lie down again after a short pause.
+- The version label shows the installed build code so you can tell deployments apart. Release notes keep their layout steady when switching versions.
+
+### Fixed
+
+- Calls that stall during setup retry automatically, and connection errors explain when a relay is unavailable.
+- Closed gaps where the hallway walls meet the back wall and let furniture sit against the back wall in both top rooms.
+- Open doors stay visible over furniture, and tables cover characters standing, walking, or sitting behind them.
 
 ## [1.1.0]
 
