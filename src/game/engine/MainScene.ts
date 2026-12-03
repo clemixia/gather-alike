@@ -147,6 +147,7 @@ export default class MainScene extends Phaser.Scene {
   private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
   private pendingFurniture: FurnitureInstance[] = [];
+  private readonly avatarBounds = new Phaser.Geom.Rectangle();
   private editMode = false;
   private draggingFurniture: FurnitureDrag | null = null;
   private selectedFurnitureId: string | null = null;
@@ -449,7 +450,7 @@ export default class MainScene extends Phaser.Scene {
       const zone = this.addStaticBox(
         this.doorBodies, x, y, axis === 'x' ? span : 8, axis === 'y' ? span : 8
       );
-      return new RoomDoor(this, doorway, zone.body as Phaser.Physics.Arcade.StaticBody);
+      return new RoomDoor(this, doorway, zone.body as Phaser.Physics.Arcade.StaticBody, this.furnitureDepthInBounds);
     });
 
     const { floor: floorKey, horizontalWall, verticalWall } = HOUSE_TEXTURES;
@@ -1311,6 +1312,7 @@ export default class MainScene extends Phaser.Scene {
       }
       if (piece.depth !== depth) piece.setDepth(depth);
     }
+    this.roomDoors.forEach((door) => door.draw());
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
@@ -1452,25 +1454,31 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private avatarDepth({ x, y }: Position): number {
-    let depth = y;
-    // Draw an avatar on its seat or bed while keeping the furniture in floor order.
+  private readonly furnitureDepthInBounds = (left: number, top: number, right: number, bottom: number): number => {
+    let depth = -Infinity;
     for (const sprite of this.furnitureSprites.values()) {
-      if (y < sprite.y || y > this.furnitureFloorDepth(sprite) || sprite.depth <= depth) continue;
-      if (!REST_FURNITURE.has(sprite.getData('type') as string)) continue;
-      const w = sprite.getData('width') as number;
-      if (Math.abs(x - sprite.x) <= w / 2) depth = sprite.depth;
+      if (sprite.depth <= depth) continue;
+      const halfWidth = (sprite.getData('width') as number) / 2;
+      const halfHeight = (sprite.getData('height') as number) / 2;
+      if (left < sprite.x + halfWidth && right > sprite.x - halfWidth &&
+          top < sprite.y + halfHeight && bottom > sprite.y - halfHeight) depth = sprite.depth;
     }
-    return depth + 0.1;
+    return depth;
+  };
+
+  private avatarDepth(avatar: AvatarRenderer): number {
+    const container = avatar.getContainer();
+    const { left, top, right, bottom } = container.getBounds(this.avatarBounds);
+    return Math.max(container.y, this.furnitureDepthInBounds(left, top, right, bottom)) + 0.1;
   }
 
   private applyWorldObjectDepths() {
-    if (this.localAvatar && this.localPhysicsBody) {
-      this.localAvatar.setDepth(this.avatarDepth(this.localPhysicsBody));
+    if (this.localAvatar) {
+      this.localAvatar.setDepth(this.avatarDepth(this.localAvatar));
     }
 
     this.remotePlayers.forEach((rp) => {
-      rp.avatar.setDepth(this.avatarDepth(rp.avatar.getContainer()));
+      rp.avatar.setDepth(this.avatarDepth(rp.avatar));
     });
   }
 
