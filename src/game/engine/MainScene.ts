@@ -83,7 +83,7 @@ const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
   north: 'south', south: 'north', east: 'west', west: 'east',
 };
 const PLAYER_NAME_GAP = 6;
-const STATUS_ICON_SIZE = 11;
+const STATUS_ICON_SIZE = 7.15;
 const STATUS_ICON_GAP = 3;
 
 // 🎥 Camera
