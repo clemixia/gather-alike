@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import Icon from '../../../ui/Icon';
 import { GOOGLE_MEET_ORIGIN, parseMeetCode } from '../googleMeet';
 import { useGoogleMeet } from '../hooks/useGoogleMeet';
-import { CallPanelFrame, CameraPreview } from './CallPanel';
+import { CallPanelFrame, CallParticipant } from './CallPanel';
 
 interface Props {
   coupleId: string;
@@ -15,7 +15,6 @@ interface Props {
 export default function GoogleMeetCallPanel({ coupleId, partnerName, localName, nearby, onDismiss }: Props) {
   const { code, ready, loadFailed, refresh, save } = useGoogleMeet(coupleId);
   const [editing, setEditing] = useState(false);
-  const [openedCode, setOpenedCode] = useState<string | null>(null);
   const showSetup = ready && (editing || !code);
   const statusText = loadFailed ? 'Link unavailable'
     : !ready ? 'Loading link…'
@@ -30,7 +29,7 @@ export default function GoogleMeetCallPanel({ coupleId, partnerName, localName, 
       className="call-panel--meet"
       primaryAction={nearby && code && !showSetup && !loadFailed && (
         <a className="call-panel__meet-join" href={`${GOOGLE_MEET_ORIGIN}/${code}`}
-          target="_blank" rel="noopener noreferrer" onClick={() => setOpenedCode(code)}>
+          target="_blank" rel="noopener noreferrer">
           <Icon name="video" size={17} />
           Join Google Meet
         </a>
@@ -51,19 +50,17 @@ export default function GoogleMeetCallPanel({ coupleId, partnerName, localName, 
         </div>
       ) : showSetup ? (
         <MeetLinkForm key={code ?? 'new'} code={code} onSave={save}
-          onSaved={() => { setEditing(false); setOpenedCode(null); }}
+          onSaved={() => setEditing(false)}
           onCancel={code ? () => setEditing(false) : undefined} />
       ) : code && (
         <>
           {nearby && <div className="call-panel__previews">
-            <CameraPreview label={partnerName} name={partnerName} showCameraStatus={false} />
-            <CameraPreview label="You" name={localName} local showCameraStatus={false} />
+            <CallParticipant label={partnerName} name={partnerName} />
+            <CallParticipant label="You" name={localName} local />
           </div>}
           <div className="call-panel__meet-details">
             <p>{nearby
-              ? openedCode === code
-                ? 'Return to Google Meet to join or leave the call.'
-                : 'Google Meet opens in a new tab or app and handles your microphone and camera.'
+              ? 'Camera, microphone, and screen sharing are in the Google Meet tab or app.'
               : 'This link is shared with your partner and appears when you come within call range.'}</p>
             <button className="call-panel__action" type="button" onClick={() => setEditing(true)}>Change link</button>
           </div>

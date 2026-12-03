@@ -23,72 +23,11 @@ The sidebar and page footers show the release version alongside the installed bu
 ## Test nearby calls with Google Meet
 
 1. In the Supabase project used by the test deployment, run the [Google Meet link migration](supabase/migrations/20261203000000_google_meet_link.sql). It adds the meeting code to the existing couples table, where only the couple’s members have access.
-2. Deploy `feature/auto-call-google` with the project’s existing Supabase environment variables. Meet handles the media, so this flow uses no new Vercel environment variables, TURN credentials, or Google Cloud project.
+2. Deploy `feature/auto-call-google` with the project’s existing Supabase environment variables. Google Meet handles the call media.
 3. Open **Google Meet settings** from the video icon in the home’s bottom toolbar. In [Google Meet](https://meet.google.com/), choose **New meeting → Create a meeting for later**, then paste and save that link in the home. Either partner can change it if the link expires.
 4. On both devices, sign in to the same home and walk near each other in the same room. The call panel should open automatically with **Join Google Meet** for both partners. Each partner chooses **Join** in Meet, and the host may need to admit their partner depending on the meeting’s access settings.
 
-Meet handles joining, microphone and camera permissions, screen sharing, and ending the call in its own tab or app. Walking out of range closes the nearby panel in Our Tiny Home. Leave the call from Google Meet.
-
-## WebRTC relay for earlier builds
-
-Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
-
-### Metered Open Relay
-
-1. In [Metered](https://dashboard.metered.ca/), open **TURN Server → Credentials** and create or select a TURN credential. Check the billing and usage limits on your account.
-2. Copy its **Username**, **Password**, and the `turn:` and `turns:` URLs shown in the **RTCConfiguration snippet**. Include the TCP/TLS 443 URL when Metered lists one.
-3. In **Vercel → Project → Settings → Environment Variables**, set these server-only values for the environment you plan to deploy.
-
-   | Variable | Value |
-   | --- | --- |
-   | `CALL_TURN_METERED_URLS` | The comma-separated TURN URLs copied from the snippet |
-   | `CALL_TURN_METERED_USERNAME` | The Username of the TURN credential |
-   | `CALL_TURN_METERED_PASSWORD` | The Password of the same TURN credential |
-
-4. Deploy this branch to the configured environment. The Vercel function sends the TURN credentials only after verifying the user's Supabase session. New Metered credentials can take up to two minutes to propagate.
-
-For a Metered credential with a credentials API URL, you can instead set `CALL_TURN_METERED_DOMAIN` to the app hostname and `CALL_TURN_METERED_API_KEY` to the `apiKey` in that URL. The three username/password variables take precedence over API mode. Selecting Metered keeps the other TURN providers disabled, including if a Metered setting is incomplete.
-
-### Self-host coturn
-
-[coturn](https://github.com/coturn/coturn) is free software and works with an existing Linux machine that can accept connections from the internet. Keep the machine awake while you use the relay. A home connection behind carrier-grade NAT needs a reachable host elsewhere. Vercel serves the credential endpoint. The coturn machine relays the call traffic.
-
-1. Install coturn on the host. On Debian or Ubuntu, run `sudo apt install coturn`. Generate a shared secret with `openssl rand -hex 32`.
-2. Edit `/etc/turnserver.conf` and set the following values. Replace `REPLACE_WITH_GENERATED_SECRET` with the generated value.
-
-   ```ini
-   listening-port=3478
-   min-port=49160
-   max-port=49220
-   realm=our-tiny-home
-   use-auth-secret
-   static-auth-secret=REPLACE_WITH_GENERATED_SECRET
-   no-cli
-   no-multicast-peers
-   denied-peer-ip=10.0.0.0-10.255.255.255
-   denied-peer-ip=172.16.0.0-172.31.255.255
-   denied-peer-ip=192.168.0.0-192.168.255.255
-   denied-peer-ip=169.254.0.0-169.254.255.255
-   ```
-
-3. Allow TCP and UDP port `3478` and UDP ports `49160–49220` in the host firewall. If the host is behind your router, forward the same ports to it and set `listening-ip=LAN_IP`, `relay-ip=LAN_IP`, and `external-ip=PUBLIC_IP/LAN_IP` in coturn. Run `sudo systemctl enable coturn` and `sudo systemctl restart coturn`.
-4. In **Vercel → Project → Settings → Environment Variables**, add both server-only variables for **Production** or for the **Preview** deployment you plan to test.
-
-   | Variable | Example |
-   | --- | --- |
-   | `CALL_TURN_URLS` | `turn:YOUR_PUBLIC_HOST:3478?transport=udp,turn:YOUR_PUBLIC_HOST:3478?transport=tcp` |
-   | `CALL_TURN_SHARED_SECRET` | The exact value of `static-auth-secret` |
-
-   For restrictive networks, coturn can also serve TURN over TLS on TCP `443`. Configure `tls-listening-port=443`, set `cert` and `pkey` to a trusted certificate and private key for the public hostname, and allow the TCP port. Include `turns:YOUR_PUBLIC_HOST:443?transport=tcp` in `CALL_TURN_URLS`.
-5. Deploy the updated app. The endpoint issues one-hour coturn credentials to signed-in users. Setting either self-hosted variable selects coturn, so an incomplete coturn configuration returns `relay_not_configured` until both values are valid.
-
-### Managed Cloudflare TURN
-
-For deployments that use [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/), set `CALL_TURN_KEY_ID` and `CALL_TURN_KEY_API_TOKEN` for the deployment environment and leave the Metered and self-hosted settings empty. The function requests one-hour credentials from Cloudflare.
-
-### Verify the deployment
-
-Open `/api/call-ice-servers` directly on the deployed app. A JSON `401` confirms the function recognizes the relay settings and requires a signed-in request. A JSON `503` with `relay_not_configured` means the settings are incomplete. A `404` or the app page means the function is missing. Then load the same deployed build on both devices and test an automatic call from two networks.
+Meet handles joining, microphone and camera permissions, screen sharing, and ending the call in its own tab or app. Walking out of range closes the nearby panel in Our Tiny Home. Leave the call from Google Meet. Google discontinued the Meet Media API for accessing live streams. [Google’s notice](https://github.com/googleworkspace/meet-media-api-samples/blob/ea2301131ac41e0c51d23da8ff24f99225063304/README.md#deprecation-notice)
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
