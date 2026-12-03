@@ -186,7 +186,7 @@ function hallPosts(x: number): WallRect[] {
     x, y: (top + bottom) / 2, w: HOUSE_SIDE_WALL_WIDTH, h: bottom - top,
   });
   return [
-    post(WALL_HEIGHT, UPPER_DOOR_Y - UPPER_DOOR_SPAN / 2),
+    post(0, UPPER_DOOR_Y - UPPER_DOOR_SPAN / 2),
     post(UPPER_DOOR_Y + UPPER_DOOR_SPAN / 2, MIDDLE_DOOR_Y - MIDDLE_DOOR_SPAN / 2),
     post(MIDDLE_DOOR_Y + MIDDLE_DOOR_SPAN / 2, LIVING_ROOM_TOP),
   ];
