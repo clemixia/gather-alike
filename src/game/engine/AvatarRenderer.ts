@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { AvatarConfig, RestPose } from '../types';
 import {
   getRestMovementBounds, REST_MOVEMENT_FRAME_COUNTS, REST_MOVEMENT_TEXTURE, REST_ORIGIN_Y,
-  REST_TEXTURE, restAnimationKey, restMovementFrame, type CompassDirection,
+  REST_TEXTURE, REST_TEXTURE_DENSITY, restAnimationKey, restMovementFrame, type CompassDirection,
 } from '../assets/assets';
 import type { Position } from '../world/callRange';
 import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
@@ -14,6 +14,7 @@ import { LIGHT_GLOW_DEPTH } from './WorldLighting';
 export const AVATAR_HEIGHT = 48;
 const REACTION_OFFSET = 33;
 const REST_SCALE = AVATAR_HEIGHT / 44;
+const REST_SPRITE_SCALE = REST_SCALE / REST_TEXTURE_DENSITY;
 const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
 const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
@@ -246,7 +247,7 @@ export class AvatarRenderer {
 
     const frame = restMovementFrame(this.currentLook, rest.pose, rest.direction, step, bedside?.direction === 'north');
     if (sprite.frame !== this.scene.textures.getFrame(REST_MOVEMENT_TEXTURE, frame)) {
-      sprite.stop().setTexture(REST_MOVEMENT_TEXTURE, frame).setOrigin(0.5).setScale(REST_SCALE);
+      sprite.stop().setTexture(REST_MOVEMENT_TEXTURE, frame).setOrigin(0.5).setScale(REST_SPRITE_SCALE);
     }
     sprite.setFlipX(bedside?.direction === 'west');
     const firstFoot = firstPostureFootPosition(rest, bedside);
@@ -260,7 +261,7 @@ export class AvatarRenderer {
   private showRestPose(sprite: Phaser.GameObjects.Sprite, rest: AvatarRest) {
     this.rest = rest;
     const key = restAnimationKey(this.currentLook, rest.pose, rest.direction);
-    sprite.setFlipX(false).setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
+    sprite.setFlipX(false).setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SPRITE_SCALE);
     if (this.reducedMotion.matches) {
       const firstFrame = this.scene.anims.get(key)?.frames[0]?.textureFrame;
       if (firstFrame !== undefined && (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame)) {
@@ -363,10 +364,10 @@ export class AvatarRenderer {
     const sprite = this.sprite;
     const movement = sprite && getRestMovementBounds(sprite.frame);
     if (movement && sprite) {
-      const center = (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SCALE;
+      const center = (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SPRITE_SCALE;
       return {
         x: this.container.x + sprite.x + (sprite.flipX ? -center : center),
-        y: this.container.y + sprite.y + (movement.y - sprite.displayOriginY) * REST_SCALE,
+        y: this.container.y + sprite.y + (movement.y - sprite.displayOriginY) * REST_SPRITE_SCALE,
       };
     }
     const top = this.rest ? restBounds(this.rest).top : AVATAR_HEIGHT;
@@ -380,7 +381,8 @@ export class AvatarRenderer {
     const movement = this.sprite && getRestMovementBounds(this.sprite.frame);
     if (movement) {
       const anchor = this.getLabelAnchor();
-      return bounds.setTo(anchor.x - movement.w * REST_SCALE / 2, anchor.y, movement.w * REST_SCALE, movement.h * REST_SCALE);
+      const width = movement.w * REST_SPRITE_SCALE;
+      return bounds.setTo(anchor.x - width / 2, anchor.y, width, movement.h * REST_SPRITE_SCALE);
     }
     if (!this.rest) return this.container.getBounds(bounds);
     const { width, top, bottom } = restBounds(this.rest);
