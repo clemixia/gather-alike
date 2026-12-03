@@ -11,6 +11,7 @@ import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type
 import {
   clampFurnitureX,
   findFreeSpot,
+  furnitureBackWallLimit,
   getHouseLayout,
   getStreetLayout,
   getWalkableBounds,
@@ -1211,24 +1212,44 @@ export default class MainScene extends Phaser.Scene {
     const sideways = direction === 'east' || direction === 'west';
     const baseWidth = type?.width ?? 32;
     const baseHeight = type?.height ?? 32;
-    const w = (frame?.width ?? (sideways ? baseHeight : baseWidth)) * scale;
-    const h = (frame?.height ?? (sideways ? baseWidth : baseHeight)) * scale;
+    const w = Math.round((frame?.width ?? (sideways ? baseHeight : baseWidth)) * scale);
+    const h = Math.round((frame?.height ?? (sideways ? baseWidth : baseHeight)) * scale);
+    const footprint = frame ? type?.footprints?.[direction] : undefined;
+    const shadowBases = footprint?.map(({ x, y, w, h }) => ({
+      x: x * scale, y: (y + h / 2) * scale, w: w * scale,
+    })) ?? [];
+    if (!shadowBases.length) {
+      const contacts = frame && texture ? getFurnitureContacts(texture, frameName) : undefined;
+      if (contacts?.length) {
+        const left = Math.min(...contacts.map(({ x, w }) => x - w / 2));
+        const right = Math.max(...contacts.map(({ x, w }) => x + w / 2));
+        shadowBases.push({
+          x: (left + right) * scale / 2,
+          y: Math.max(...contacts.map(({ y }) => y)) * scale,
+          w: Math.max((right - left) * scale, w * 0.4),
+        });
+      } else {
+        shadowBases.push({ x: 0, y: h / 2, w: w * 0.8 });
+      }
+    }
     return {
-      w: Math.round(w),
-      h: Math.round(h),
+      w,
+      h,
       type,
       texture: frame ? texture : undefined,
       frameName,
-      footprint: frame ? type?.footprints?.[direction] : undefined,
+      footprint,
       scale,
+      shadowBases,
+      floorOffsetY: Math.max(...shadowBases.map(({ y }) => y)),
     };
   }
 
   public getFurniturePlacement(typeId: string, x: number, y: number): Position {
     const layout = this.currentLayout;
     if (!layout) return { x, y };
-    const { w, h } = this.getFurnitureVisual(typeId, 0);
-    return findFreeSpot(layout, x, y, w, h);
+    const { w, h, type, floorOffsetY } = this.getFurnitureVisual(typeId, 0);
+    return findFreeSpot(layout, x, y, w, h, type?.mat ? null : floorOffsetY);
   }
 
   private updateFurnitureDrag(pointer: Phaser.Input.Pointer) {
@@ -1241,7 +1262,8 @@ export default class MainScene extends Phaser.Scene {
     if (!drag.moved && Math.hypot(x - drag.origin.x, y - drag.origin.y) * this.cameras.main.zoom < 3) return;
     const w = sprite.getData('width') as number;
     const h = sprite.getData('height') as number;
-    const spot = findFreeSpot(this.currentLayout, x, y, w, h);
+    const floorOffsetY = sprite.getData('floorMat') ? null : sprite.getData('floorOffsetY') as number;
+    const spot = findFreeSpot(this.currentLayout, x, y, w, h, floorOffsetY);
     if (spot.x === sprite.x && spot.y === sprite.y) return;
     drag.moved = true;
     this.positionFurnitureSprite(sprite, spot);
@@ -1274,7 +1296,12 @@ export default class MainScene extends Phaser.Scene {
     const width = sprite.getData('width') as number;
     // Keep old furniture available at the nearest side of the smaller house.
     const visibleX = this.currentLayout ? clampFurnitureX(this.currentLayout, x, width) : x;
-    sprite.setPosition(visibleX, y);
+    // A new orientation can change the floor contact or height at a saved position.
+    const visibleY = sprite.getData('floorMat') ? y : Math.max(y, furnitureBackWallLimit(
+      sprite.getData('height') as number,
+      sprite.getData('floorOffsetY') as number,
+    ));
+    sprite.setPosition(visibleX, visibleY);
   }
 
   private furnitureFloorDepth(sprite: Phaser.GameObjects.Container): number {
@@ -1316,7 +1343,8 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, texture, frameName, footprint, scale } = this.getFurnitureVisual(item.type, item.rotation);
+    const { w, h, type, texture, frameName, footprint, scale, shadowBases, floorOffsetY } =
+      this.getFurnitureVisual(item.type, item.rotation);
 
     container.setData('type', item.type);
     container.setData('width', w);
@@ -1328,25 +1356,8 @@ export default class MainScene extends Phaser.Scene {
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
     container.removeAll(true);
 
-    const shadowBases = footprint?.map(({ x, y, w, h }) => ({
-      x: x * scale, y: (y + h / 2) * scale, w: w * scale,
-    })) ?? [];
-    if (!shadowBases.length) {
-      const contacts = texture ? getFurnitureContacts(texture, frameName) : undefined;
-      if (contacts?.length) {
-        const left = Math.min(...contacts.map(({ x, w }) => x - w / 2));
-        const right = Math.max(...contacts.map(({ x, w }) => x + w / 2));
-        shadowBases.push({
-          x: (left + right) * scale / 2,
-          y: Math.max(...contacts.map(({ y }) => y)) * scale,
-          w: Math.max((right - left) * scale, w * 0.4),
-        });
-      } else {
-        shadowBases.push({ x: 0, y: h / 2, w: w * 0.8 });
-      }
-    }
     // Furniture layers follow the frontmost contact with the floor.
-    container.setData('floorOffsetY', Math.max(...shadowBases.map(({ y }) => y)));
+    container.setData('floorOffsetY', floorOffsetY);
     if (!type?.mat) {
       const shadow = this.add.graphics().setName('furniture-contact-shadow');
       for (const { x, y, w } of shadowBases) {
