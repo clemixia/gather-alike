@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Align furniture’s rear feet with the base of the back wall in the top rooms.
+- Keep door panels and both characters visible over overlapping furniture.
+- Extend both hallway walls to the top edge of the back wall.
 - Support Metered as a hosted TURN relay, including credentials created with a username and password.
 - Support a self-hosted coturn relay for calls across networks.
 - Improve call setup on separate networks with automatic TURN discovery and clearer connection errors.

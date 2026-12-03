@@ -186,7 +186,7 @@ function hallPosts(x: number): WallRect[] {
     x, y: (top + bottom) / 2, w: HOUSE_SIDE_WALL_WIDTH, h: bottom - top,
   });
   return [
-    post(WALL_HEIGHT, UPPER_DOOR_Y - UPPER_DOOR_SPAN / 2),
+    post(0, UPPER_DOOR_Y - UPPER_DOOR_SPAN / 2),
     post(UPPER_DOOR_Y + UPPER_DOOR_SPAN / 2, MIDDLE_DOOR_Y - MIDDLE_DOOR_SPAN / 2),
     post(MIDDLE_DOOR_Y + MIDDLE_DOOR_SPAN / 2, LIVING_ROOM_TOP),
   ];
@@ -352,16 +352,21 @@ export function clampFurnitureX(layout: HouseLayout, x: number, width: number): 
   return minX <= maxX ? Math.min(Math.max(x, minX), maxX) : layout.left + layout.width / 2;
 }
 
+export function furnitureBackWallLimit(height: number, rearFloorOffsetY: number): number {
+  // Keep the artwork inside the house and the rear feet at or below the back wall base.
+  return Math.max(height / 2, WALL_HEIGHT - rearFloorOffsetY);
+}
+
 export function findFreeSpot(
   layout: HouseLayout,
   x: number,
   y: number,
   w: number,
-  h: number
+  h: number,
+  rearFloorOffsetY: number | null,
 ): { x: number; y: number } {
-  // Clamp the dropped furniture inside the outer walls
   const margin = 48;
-  const minY = margin + h / 2;
+  const minY = rearFloorOffsetY === null ? margin + h / 2 : furnitureBackWallLimit(h, rearFloorOffsetY);
   const maxY = layout.height - margin - h / 2;
   return {
     x: clampFurnitureX(layout, x, w),

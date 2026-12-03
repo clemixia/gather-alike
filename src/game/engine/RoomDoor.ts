@@ -8,6 +8,7 @@ const APPROACH_LEAD_MS = TRAVEL_MS / 2;
 const ENTRY_SWING_ANGLE = Math.PI / 3;
 const ENTRY_FACE_HEIGHT = 46;
 const DOOR_OUTLINE_WIDTH = 2;
+const DOOR_SHADOW_PADDING = 4;
 const ROOM_DOOR_CENTER_CLEARANCE = 5;
 
 const OUTLINE = 0x59402f;
@@ -21,21 +22,26 @@ const GATE_HIGHLIGHT = 0x696b69;
 const GATE_TIMBER = 0xb47c4e;
 const GATE_GRAIN = 0x8c5739;
 
+type FurnitureDepthInBounds = (left: number, top: number, right: number, bottom: number) => number;
+
 export class RoomDoor {
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly leaves: Phaser.GameObjects.Graphics[];
   private readonly doorway: Doorway;
   private readonly body: Phaser.Physics.Arcade.StaticBody;
+  private readonly furnitureDepthInBounds: FurnitureDepthInBounds;
   private progress = 0;
   private swingDirection: -1 | 1;
 
   constructor(
     scene: Phaser.Scene,
     doorway: Doorway,
-    body: Phaser.Physics.Arcade.StaticBody
+    body: Phaser.Physics.Arcade.StaticBody,
+    furnitureDepthInBounds: FurnitureDepthInBounds,
   ) {
     this.doorway = doorway;
     this.body = body;
+    this.furnitureDepthInBounds = furnitureDepthInBounds;
     const { roomId, x, y, axis, span } = doorway;
     this.swingDirection = doorway.swing === 'right' ? 1 : -1;
     this.graphics = scene.add.graphics()
@@ -100,7 +106,7 @@ export class RoomDoor {
     this.leaves.forEach((leaf) => leaf.destroy());
   }
 
-  private draw() {
+  public draw() {
     const { span, axis, roomId } = this.doorway;
     const half = span / 2;
     const eased = this.progress ** 2 * (3 - 2 * this.progress);
@@ -121,6 +127,8 @@ export class RoomDoor {
         g.fillStyle(TRIM).fillRect(x + 1, -48, 3, 49);
       }
       this.drawEntryLeaves(half, eased);
+      // Keep the lintel above the leaves when furniture raises their depth.
+      g.setDepth(Math.max(this.doorway.y, ...this.leaves.map((leaf) => leaf.depth + 0.05)));
     } else {
       g.fillStyle(OUTLINE, 0.16 * (1 - eased)).fillRect(-4, -half, 8, span);
       this.drawRoomLeaves(half, eased);
@@ -175,9 +183,11 @@ export class RoomDoor {
       const side = index === 0 ? -1 : 1;
       const hingeX = side * half;
       const tipX = hingeX - side * width;
-      leaf.clear().setDepth(this.doorway.y + Math.min(0, tipY) - 0.1);
-      this.drawWoodFace(leaf, { x: hingeX, y: -ENTRY_FACE_HEIGHT },
-        { x: tipX, y: tipY - ENTRY_FACE_HEIGHT }, ENTRY_FACE_HEIGHT);
+      const start = { x: hingeX, y: -ENTRY_FACE_HEIGHT };
+      const tip = { x: tipX, y: tipY - ENTRY_FACE_HEIGHT };
+      const depth = this.doorway.y + Math.min(0, tipY) - 0.1;
+      leaf.clear().setDepth(this.leafDepth(depth, start, tip, ENTRY_FACE_HEIGHT));
+      this.drawWoodFace(leaf, start, tip, ENTRY_FACE_HEIGHT);
 
       const handleX = Math.round(hingeX - side * width * 0.85);
       const handleY = Math.round(tipY * 0.85 - ENTRY_FACE_HEIGHT / 2);
@@ -196,33 +206,49 @@ export class RoomDoor {
     this.leaves.forEach((leaf, index) => {
       const side = index === 0 ? -1 : 1;
       const hingeY = side * half;
-      const tip = { x: roomSide * reach, y: hingeY - side * along };
-      leaf.clear().setDepth(this.doorway.y + Math.min(hingeY, tip.y) - 0.1);
+      const tipX = roomSide * reach;
+      const tipY = hingeY - side * along;
+      const depth = this.doorway.y + Math.min(hingeY, tipY) - 0.1;
+      leaf.clear();
 
       let handleOffset = 0;
       if (height >= 3) {
         // Align the outer edge of the outline with the wall centerline.
         const topOffset = side < 0 ? 0 : -height;
         const topY = hingeY + topOffset;
-        this.drawWoodFace(leaf, { x: roomSide * DOOR_OUTLINE_WIDTH / 2, y: topY },
-          { x: tip.x, y: tip.y + topOffset }, height);
+        const start = { x: roomSide * DOOR_OUTLINE_WIDTH / 2, y: topY };
+        const tip = { x: tipX, y: tipY + topOffset };
+        leaf.setDepth(this.leafDepth(depth, start, tip, height));
+        this.drawWoodFace(leaf, start, tip, height);
         HINGE_TRIM_COLORS.forEach((color, column) => {
           leaf.fillStyle(color).fillRect(column - HINGE_TRIM_COLORS.length / 2, topY, 1, height);
         });
         handleOffset = -side * height / 2;
       } else {
-        leaf.lineStyle(6, OUTLINE).lineBetween(0, hingeY, tip.x, tip.y);
-        leaf.lineStyle(3, WOOD).lineBetween(0, hingeY, tip.x, tip.y);
+        leaf.setDepth(this.leafDepth(depth, { x: 0, y: hingeY }, { x: tipX, y: tipY }, 0));
+        leaf.lineStyle(6, OUTLINE).lineBetween(0, hingeY, tipX, tipY);
+        leaf.lineStyle(3, WOOD).lineBetween(0, hingeY, tipX, tipY);
       }
 
-      const handleX = Math.round(tip.x * 0.85);
-      const handleY = Math.round(hingeY + (tip.y - hingeY) * 0.85 + handleOffset);
+      const handleX = Math.round(tipX * 0.85);
+      const handleY = Math.round(hingeY + (tipY - hingeY) * 0.85 + handleOffset);
       leaf.fillStyle(BRASS).fillRect(handleX - 1, handleY - 1, 3, 3);
 
       const jambY = side * half - (side < 0 ? 3 : 2);
       leaf.fillStyle(OUTLINE).fillRect(-7, jambY, 14, 5);
       leaf.fillStyle(TRIM).fillRect(-6, jambY + 1, 12, 3);
     });
+  }
+
+  private leafDepth(depth: number, start: Position, tip: Position, height: number): number {
+    const { x, y } = this.doorway;
+    const furnitureDepth = this.furnitureDepthInBounds(
+      x + Math.min(start.x, tip.x) - DOOR_SHADOW_PADDING,
+      y + Math.min(start.y, tip.y) - DOOR_SHADOW_PADDING,
+      x + Math.max(start.x, tip.x) + DOOR_SHADOW_PADDING,
+      y + Math.max(start.y, tip.y) + height + DOOR_SHADOW_PADDING,
+    );
+    return Math.max(depth, furnitureDepth + 0.05);
   }
 
   private drawWoodFace(leaf: Phaser.GameObjects.Graphics, start: Position, tip: Position, height: number) {
