@@ -151,6 +151,12 @@ export class AvatarRenderer {
     return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
   }
 
+  getSeatedGroundY(): number | null {
+    const movement = this.restMovement;
+    const rest = this.rest ?? (movement && movement.elapsed >= movement.walkMs ? movement.rest : null);
+    return rest?.pose === 'sit' ? rest.y + SIT_BOUNDS.bottom : null;
+  }
+
   private updateRest(
     sprite: Phaser.GameObjects.Sprite, target: AvatarRest | null, delta: number,
     direction: CompassDirection | 'idle', canStandAt?: CanStandAt,

@@ -1485,6 +1485,7 @@ export default class MainScene extends Phaser.Scene {
     container.setData('footprint', footprint ?? null);
     container.setData('floorMat', !!type?.mat);
     container.setData('rest', type?.rest ?? null);
+    container.setData('coversSeatedAvatar', !!type?.coversSeatedAvatar);
     container.setData('direction', direction);
     container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
@@ -1601,22 +1602,37 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private readonly furnitureDepthInBounds = (left: number, top: number, right: number, bottom: number): number => {
-    let depth = -Infinity;
+  private *furnitureOverlapping(left: number, top: number, right: number, bottom: number) {
     for (const sprite of this.furnitureSprites.values()) {
-      if (sprite.depth <= depth) continue;
       const halfWidth = (sprite.getData('width') as number) / 2;
       const halfHeight = (sprite.getData('height') as number) / 2;
       if (left < sprite.x + halfWidth && right > sprite.x - halfWidth &&
-          top < sprite.y + halfHeight && bottom > sprite.y - halfHeight) depth = sprite.depth;
+          top < sprite.y + halfHeight && bottom > sprite.y - halfHeight) yield sprite;
+    }
+  }
+
+  private readonly furnitureDepthInBounds = (left: number, top: number, right: number, bottom: number): number => {
+    let depth = -Infinity;
+    for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
+      depth = Math.max(depth, sprite.depth);
     }
     return depth;
   };
 
   private avatarDepth(avatar: AvatarRenderer): number {
-    const container = avatar.getContainer();
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
-    return Math.max(container.y, this.furnitureDepthInBounds(left, top, right, bottom)) + 0.1;
+    const seatedGroundY = avatar.getSeatedGroundY();
+    let depth = avatar.getContainer().y;
+    let frontTableDepth = Infinity;
+    for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
+      depth = Math.max(depth, sprite.depth);
+      if (seatedGroundY !== null && sprite.getData('coversSeatedAvatar') &&
+          this.furnitureFloorDepth(sprite) > seatedGroundY) {
+        frontTableDepth = Math.min(frontTableDepth, sprite.depth);
+      }
+    }
+    // Preserve the table's existing depth and draw the seated avatar just behind it.
+    return Math.min(depth + 0.1, frontTableDepth - 0.0001);
   }
 
   private applyWorldObjectDepths() {

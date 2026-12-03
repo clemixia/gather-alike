@@ -5,6 +5,7 @@
 - Stop on a chair, sofa, or bed to play the entry animation. Move again to stand up before walking away.
 - Approach the edge before climbing into bed. After getting up, the lying animation replays after a short pause if you stay on the mattress.
 - Bed entry follows the approach direction, and avatars turn toward the requested direction as they stand up.
+- Tables cover the lower part of seated characters when the table is in front of them.
 - Align furniture’s rear feet with the base of the back wall in the top rooms.
 - Keep door panels and both characters visible over overlapping furniture.
 - Extend both hallway walls to the top edge of the back wall.
