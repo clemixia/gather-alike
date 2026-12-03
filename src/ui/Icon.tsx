@@ -14,6 +14,7 @@ export type IconName =
   | 'screenShare'
   | 'stopScreenShare'
   | 'smartphone'
+  | 'download'
   | 'message'
   | 'sofa'
   | 'sparkles'
@@ -110,6 +111,7 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M10.9 18.4h2.2" />
     </>
   ),
+  download: <path d="M12 3.5v11m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />,
   message: (
     <>
       <path d="M20 12.4a3.1 3.1 0 0 1-3.1 3.1h-5.6L7 18.8v-3.3a3.1 3.1 0 0 1-3-3.1V8a3.1 3.1 0 0 1 3.1-3.1h9.8A3.1 3.1 0 0 1 20 8Z" />
