@@ -151,10 +151,12 @@ export class AvatarRenderer {
     return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
   }
 
-  getSeatedGroundY(): number | null {
+  getGroundContactY(): number | null {
     const movement = this.restMovement;
     const rest = this.rest ?? (movement && movement.elapsed >= movement.walkMs ? movement.rest : null);
-    return rest?.pose === 'sit' ? rest.y + SIT_BOUNDS.bottom : null;
+    if (rest?.pose === 'lie') return null;
+    if (rest?.pose === 'sit') return rest.y + SIT_BOUNDS.bottom;
+    return this.container.y + (this.sprite?.y ?? 0);
   }
 
   private updateRest(

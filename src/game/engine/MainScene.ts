@@ -1485,7 +1485,7 @@ export default class MainScene extends Phaser.Scene {
     container.setData('footprint', footprint ?? null);
     container.setData('floorMat', !!type?.mat);
     container.setData('rest', type?.rest ?? null);
-    container.setData('coversSeatedAvatar', !!type?.coversSeatedAvatar);
+    container.setData('occludesAvatar', !!type?.occludesAvatar);
     container.setData('direction', direction);
     container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
@@ -1621,17 +1621,16 @@ export default class MainScene extends Phaser.Scene {
 
   private avatarDepth(avatar: AvatarRenderer): number {
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
-    const seatedGroundY = avatar.getSeatedGroundY();
+    const groundY = avatar.getGroundContactY();
     let depth = avatar.getContainer().y;
     let frontTableDepth = Infinity;
     for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
       depth = Math.max(depth, sprite.depth);
-      if (seatedGroundY !== null && sprite.getData('coversSeatedAvatar') &&
-          this.furnitureFloorDepth(sprite) > seatedGroundY) {
+      if (groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY) {
         frontTableDepth = Math.min(frontTableDepth, sprite.depth);
       }
     }
-    // Preserve the table's existing depth and draw the seated avatar just behind it.
+    // Draw the avatar behind any overlapping table whose feet are farther forward.
     return Math.min(depth + 0.1, frontTableDepth - 0.0001);
   }
 
