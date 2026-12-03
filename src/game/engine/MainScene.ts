@@ -77,6 +77,7 @@ interface FurnitureDrag {
 }
 
 const FLOOR_MAT_DEPTH = -9;
+const BED_REENTRY_DELAY_MS = 650;
 const PLAYER_NAME_GAP = 6;
 const STATUS_ICON_SIZE = 11;
 const STATUS_ICON_GAP = 3;
@@ -105,7 +106,7 @@ export default class MainScene extends Phaser.Scene {
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
   private localResting = false;
-  private stoodUpAt: Position | null = null;
+  private stoodUpAt: (Position & { pose: AvatarRest['pose']; retryAt?: number }) | null = null;
   private speed = 80;
   /** Last axis the player committed to, so two keys never produce a diagonal. */
   private moveAxis: 'x' | 'y' = 'x';
@@ -833,10 +834,11 @@ export default class MainScene extends Phaser.Scene {
 
     const hasMoveInput = vx !== 0 || vy !== 0;
     const wantsToMove = hasMoveInput || this.walkAway !== null;
-    if (wantsToMove && this.localAvatar.hasRestMovement() && !this.stoodUpAt) {
-      this.stoodUpAt = { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y };
+    const restPose = this.localAvatar.getRestMovementPose();
+    if (wantsToMove && restPose && !this.stoodUpAt) {
+      this.stoodUpAt = { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y, pose: restPose };
     }
-    const leavingRest = this.stoodUpAt !== null && this.localAvatar.hasRestMovement();
+    const leavingRest = this.stoodUpAt !== null && restPose !== null;
 
     const ease = Math.min(1, (delta / 1000) * 14);
     if (leavingRest) {
@@ -871,9 +873,15 @@ export default class MainScene extends Phaser.Scene {
       this.currentDirection = 'idle';
     }
 
-    if (this.stoodUpAt && Phaser.Math.Distance.Between(
-      this.stoodUpAt.x, this.stoodUpAt.y, this.localPhysicsBody.x, this.localPhysicsBody.y,
-    ) > 1) this.stoodUpAt = null;
+    if (this.stoodUpAt && !leavingRest) {
+      const { x, y } = this.localPhysicsBody;
+      if (Phaser.Math.Distance.Between(this.stoodUpAt.x, this.stoodUpAt.y, x, y) > 1) {
+        this.stoodUpAt = null;
+      } else if (this.stoodUpAt.pose === 'lie') {
+        this.stoodUpAt.retryAt ??= _time + BED_REENTRY_DELAY_MS;
+        if (_time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
+      }
+    }
 
     const rest = !wantsToMove && !this.stoodUpAt && speed < 2 ? this.getRestPlacement(this.localPhysicsBody) : null;
     const restChanged = (rest !== null) !== this.localResting;
@@ -1052,10 +1060,17 @@ export default class MainScene extends Phaser.Scene {
       // Line the head up with the pillows in each view.
       const verticalOffset = direction === 'north' ? -0.11 : -0.04;
       const pillowOffset = sideways ? -0.10 + spotSide * 0.13 : verticalOffset;
+      const leftEdge = !sideways && position.x < x;
+      // Stop at the near edge of the mattress before sitting and swinging the legs up.
+      const bedside = sideways
+        ? { x: x - side * width * 0.10, y: y + height * 0.47 }
+        : { x: x + (leftEdge ? -1 : 1) * width * 0.47, y: y + height * 0.10 };
       return {
         pose, direction,
         x: x + (sideways ? side * width * 0.20 : spotSide * width * 0.20),
         y: y + height * pillowOffset,
+        bedside,
+        leftEdge,
       };
     }
     return {

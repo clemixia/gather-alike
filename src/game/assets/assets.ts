@@ -23,7 +23,7 @@ const REST_FRAME_SIZE = 64;
 const REST_MOVEMENT_FRAME_SIZE = 80;
 const REST_POSES = ['sit', 'lie'] as const;
 const REST_FRAMES_PER_POSE = 2;
-export const REST_MOVEMENT_FRAME_COUNTS = { sit: 3, lie: 5 };
+export const REST_MOVEMENT_FRAME_COUNTS = { sit: 3, lie: 7 };
 export const REST_ORIGIN_Y = 39 / REST_FRAME_SIZE;
 const restMovementBounds = new WeakMap<Phaser.Textures.Frame, Box>();
 

@@ -19,10 +19,13 @@ const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
 const POSTURE_FRAME_MS = 76;
 const ALIGNMENT_SPEED = 132;
+const MATTRESS_ENTRY_OFFSETS = [1, 1, 0.88, 0.63, 0.36, 0.15, 0] as const;
 
 export interface AvatarRest extends Position {
   pose: RestPose;
   direction: CompassDirection;
+  bedside?: Position;
+  leftEdge?: boolean;
 }
 
 interface RestMovement {
@@ -35,14 +38,15 @@ interface RestMovement {
 }
 
 function isSameRest(a: AvatarRest, b: AvatarRest | null) {
-  return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y;
+  return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y &&
+    a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y;
 }
 
-function restStandingPoint(rest: AvatarRest): Position {
+function firstPostureFootPosition(rest: AvatarRest): Position {
   const sideways = rest.direction === 'east' || rest.direction === 'west';
   const side = rest.direction === 'west' ? -1 : 1;
   // These offsets match the first frame's feet in the movement sprite sheet.
-  const x = rest.pose === 'sit' ? (sideways ? side * 7 : 0) : (sideways ? -side * 8 : 11);
+  const x = rest.pose === 'sit' ? (sideways ? side * 7 : 0) : (sideways ? -side * 8 : rest.leftEdge ? -11 : 11);
   const y = rest.pose === 'sit' ? 7 : (sideways ? 14 : 11);
   return { x: rest.x + x * REST_SCALE, y: rest.y + y * REST_SCALE };
 }
@@ -123,7 +127,11 @@ export class AvatarRenderer {
   }
 
   hasRestMovement() {
-    return this.restMovement !== null && !this.reducedMotion.matches;
+    return this.getRestMovementPose() !== null;
+  }
+
+  getRestMovementPose(): RestPose | null {
+    return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
   }
 
   private updateRest(sprite: Phaser.GameObjects.Sprite, target: AvatarRest | null, delta: number): boolean {
@@ -137,7 +145,7 @@ export class AvatarRenderer {
 
     if (!this.restMovement && rest) {
       const from = { x: this.container.x, y: this.container.y };
-      const standing = restStandingPoint(rest);
+      const standing = rest.bedside ?? firstPostureFootPosition(rest);
       const distance = Phaser.Math.Distance.Between(from.x, from.y, standing.x, standing.y);
       const walkMs = distance < 1 ? 0 : distance / ALIGNMENT_SPEED * 1000;
       const duration = walkMs + REST_MOVEMENT_FRAME_COUNTS[rest.pose] * POSTURE_FRAME_MS;
@@ -182,13 +190,19 @@ export class AvatarRenderer {
     if (sprite.frame !== this.scene.textures.getFrame(REST_MOVEMENT_TEXTURE, frame)) {
       sprite.stop().setTexture(REST_MOVEMENT_TEXTURE, frame).setOrigin(0.5).setScale(REST_SCALE);
     }
-    sprite.setPosition(rest.x - this.container.x, rest.y - this.container.y);
+    sprite.setFlipX(rest.leftEdge === true);
+    const firstFoot = firstPostureFootPosition(rest);
+    const edgeOffset = rest.bedside ? MATTRESS_ENTRY_OFFSETS[step] ?? 0 : 0;
+    sprite.setPosition(
+      rest.x - this.container.x + (standing.x - firstFoot.x) * edgeOffset,
+      rest.y - this.container.y + (standing.y - firstFoot.y) * edgeOffset,
+    );
   }
 
   private showRestPose(sprite: Phaser.GameObjects.Sprite, rest: AvatarRest) {
     this.rest = rest;
     const key = restAnimationKey(this.currentLook, rest.pose, rest.direction);
-    sprite.setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
+    sprite.setFlipX(false).setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SCALE);
     if (this.reducedMotion.matches) {
       const firstFrame = this.scene.anims.get(key)?.frames[0]?.textureFrame;
       if (firstFrame !== undefined && (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame)) {
@@ -201,6 +215,7 @@ export class AvatarRenderer {
   }
 
   private updateWalkAnimation(sprite: Phaser.GameObjects.Sprite, isMoving: boolean, facing = this.facing) {
+    sprite.setFlipX(false);
     const walkKey = `${this.currentLook}-walk-${facing}`;
     const idleKey = `${this.currentLook}-idle-${facing}`;
     const hasWalk = this.scene.anims.exists(walkKey);
@@ -283,8 +298,9 @@ export class AvatarRenderer {
     const sprite = this.sprite;
     const movement = sprite && getRestMovementBounds(sprite.frame);
     if (movement && sprite) {
+      const center = (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SCALE;
       return {
-        x: this.container.x + sprite.x + (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SCALE,
+        x: this.container.x + sprite.x + (sprite.flipX ? -center : center),
         y: this.container.y + sprite.y + (movement.y - sprite.displayOriginY) * REST_SCALE,
       };
     }
