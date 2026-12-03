@@ -280,6 +280,75 @@
   margin: 28px 0 22px;
 }
 
+.hero-actions__login {
+  flex-basis: 100%;
+}
+
+.hero-actions__login a,
+.download-app.button.secondary {
+  color: #843c57;
+  font-weight: 800;
+}
+
+.landing .download-app:hover .icon {
+  transform: translateY(2px);
+}
+
+.download-app:focus-visible,
+.install-guide button:focus-visible,
+.hero-actions__login a:focus-visible {
+  outline: 2px solid #843c57;
+  outline-offset: 3px;
+}
+
+.install-guide {
+  width: min(460px, 100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: clamp(18px, 4vw, 28px);
+  background: #fffafb;
+  color: var(--text);
+}
+
+.install-guide::backdrop {
+  background: rgb(58 35 47 / 53%);
+}
+
+.install-guide h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+}
+
+.install-guide__steps {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0 16px;
+  padding-block: 16px;
+  border-block: 1px solid var(--border);
+}
+
+.install-guide dt {
+  color: #843c57;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.install-guide dd,
+.install-guide p {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.install-guide form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.install-guide button.secondary {
+  color: #843c57;
+}
+
 .button.large {
   padding: 15px 26px;
   border-radius: 16px;
