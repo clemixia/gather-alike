@@ -31,8 +31,14 @@ export function restAnimationKey(look: string, pose: RestPose, direction: Compas
   return `${look}-${pose}-${direction}`;
 }
 
-export function restMovementFrame(look: string, pose: RestPose, direction: CompassDirection, step: number) {
-  const row = CHARACTER_LOOKS.indexOf(look) * REST_POSES.length + REST_POSES.indexOf(pose);
+export function restMovementFrame(look: string, pose: RestPose, direction: CompassDirection, step: number, farSide = false) {
+  const lookIndex = CHARACTER_LOOKS.indexOf(look);
+  if (pose === 'lie' && farSide && (direction === 'east' || direction === 'west')) {
+    // North-side clips for sideways beds follow the ordinary clips in the sheet.
+    const firstFarSide = CHARACTER_LOOKS.length * REST_POSES.length * DIRECTIONS.length;
+    return (firstFarSide + lookIndex * 2 + (direction === 'west' ? 1 : 0)) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
+  }
+  const row = lookIndex * REST_POSES.length + REST_POSES.indexOf(pose);
   const directionIndex = DIRECTIONS.indexOf(direction);
   return (row * DIRECTIONS.length + directionIndex) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
 }
