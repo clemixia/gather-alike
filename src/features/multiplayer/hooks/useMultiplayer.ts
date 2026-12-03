@@ -9,6 +9,7 @@ export interface PlayerPosition {
   y: number;
   room: string | null;
   direction: MovementDirection | 'idle';
+  resting?: boolean;
   avatar?: AvatarConfig;
 }
 
@@ -58,6 +59,7 @@ export function useMultiplayer(
             meta.direction === 'right'
               ? meta.direction
               : 'idle',
+          resting: typeof meta.resting === 'boolean' ? meta.resting : undefined,
           avatar: meta.avatar as AvatarConfig | undefined,
         });
       });

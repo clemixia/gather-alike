@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { FURNITURE_CATALOG, FURNITURE_DIRECTIONS } from '../entities/furniture';
 import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, FURNITURE_EXPANSION_KEY } from './furnitureExpansion';
+import type { RestPose } from '../types';
 
 export { FURNITURE_DIRECTIONS };
 
@@ -16,8 +17,47 @@ export const INPUT_TO_COMPASS: Record<'up' | 'down' | 'left' | 'right', CompassD
 };
 
 const FRAME_COUNT = 8;
+export const REST_TEXTURE = 'character-rest-poses';
+export const REST_MOVEMENT_TEXTURE = 'character-rest-movements';
+export const REST_TEXTURE_DENSITY = 2;
+const REST_FRAME_SIZE = 64;
+const REST_MOVEMENT_FRAME_SIZE = 80;
+const REST_POSES = ['sit', 'lie'] as const;
+const REST_FRAMES_PER_POSE = 2;
+export const REST_MOVEMENT_FRAME_COUNTS = { sit: 3, lie: 7 };
+export const REST_ORIGIN_Y = 39 / REST_FRAME_SIZE;
+const restMovementBounds = new WeakMap<Phaser.Textures.Frame, Box>();
+
+export function restAnimationKey(look: string, pose: RestPose, direction: CompassDirection) {
+  return `${look}-${pose}-${direction}`;
+}
+
+export function restMovementFrame(look: string, pose: RestPose, direction: CompassDirection, step: number, farSide = false) {
+  const lookIndex = CHARACTER_LOOKS.indexOf(look);
+  if (pose === 'lie' && farSide && (direction === 'east' || direction === 'west')) {
+    // North-side clips for sideways beds follow the ordinary clips in the sheet.
+    const firstFarSide = CHARACTER_LOOKS.length * REST_POSES.length * DIRECTIONS.length;
+    return (firstFarSide + lookIndex * 2 + (direction === 'west' ? 1 : 0)) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
+  }
+  const row = lookIndex * REST_POSES.length + REST_POSES.indexOf(pose);
+  const directionIndex = DIRECTIONS.indexOf(direction);
+  return (row * DIRECTIONS.length + directionIndex) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
+}
+
+export function getRestMovementBounds(frame: Phaser.Textures.Frame) {
+  return restMovementBounds.get(frame);
+}
 
 export function preloadCharacterAssets(scene: Phaser.Scene): void {
+  scene.load.spritesheet(REST_TEXTURE, '/assets/characters/rest-poses-hd.png', {
+    frameWidth: REST_FRAME_SIZE * REST_TEXTURE_DENSITY,
+    frameHeight: REST_FRAME_SIZE * REST_TEXTURE_DENSITY,
+  });
+  scene.load.spritesheet(REST_MOVEMENT_TEXTURE, '/assets/characters/rest-movements-hd.png', {
+    frameWidth: REST_MOVEMENT_FRAME_SIZE * REST_TEXTURE_DENSITY,
+    frameHeight: REST_MOVEMENT_FRAME_SIZE * REST_TEXTURE_DENSITY,
+    endFrame: 139, // The last four cells are padding in the 12-column sheet.
+  });
   for (const look of CHARACTER_LOOKS) {
     for (const dir of DIRECTIONS) {
       scene.load.image(`${look}-idle-${dir}`, `/assets/characters/${look}/Idle/rotations/${dir}.png`);
@@ -48,11 +88,11 @@ function readPixels(texture: Phaser.Textures.Texture) {
   return { source, data: ctx.getImageData(0, 0, w, h).data, w, h };
 }
 
-function measureAlpha(data: Uint8ClampedArray, w: number, h: number): Box | null {
-  let minX = w, minY = h, maxX = -1, maxY = -1;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] > 10) {
+function measureAlpha(data: Uint8ClampedArray, w: number, h: number, area: Box = { x: 0, y: 0, w, h }): Box | null {
+  let minX = area.w, minY = area.h, maxX = -1, maxY = -1;
+  for (let y = 0; y < area.h; y++) {
+    for (let x = 0; x < area.w; x++) {
+      if (data[((area.y + y) * w + area.x + x) * 4 + 3] > 10) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -84,7 +124,7 @@ function trimTextures(scene: Phaser.Scene, look: string, dir: CompassDirection):
     if (px && box) {
       const canvas = crop(px.source, box);
       textures.remove(idleKey);
-      textures.addCanvas(idleKey, canvas);
+      textures.addCanvas(idleKey, canvas)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
       console.log(`[assets] ${look}/${dir} idle ${px.w}x${px.h} -> ${box.w}x${box.h}`);
     }
   }
@@ -118,7 +158,7 @@ function trimTextures(scene: Phaser.Scene, look: string, dir: CompassDirection):
   const canvases = pixels.map((p) => crop((p as NonNullable<typeof p>).source, box));
   frameKeys.forEach((k, i) => {
     textures.remove(k);
-    textures.addCanvas(k, canvases[i]);
+    textures.addCanvas(k, canvases[i])?.setFilter(Phaser.Textures.FilterMode.LINEAR);
   });
   const first = pixels[0];
   if (first) console.log(`[assets] ${look}/${dir} walk ${first.w}x${first.h} -> ${box.w}x${box.h}`);
@@ -144,6 +184,40 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
       });
     }
   }
+
+  if (scene.textures.exists(REST_MOVEMENT_TEXTURE)) {
+    const texture = scene.textures.get(REST_MOVEMENT_TEXTURE);
+    texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    const px = readPixels(texture);
+    if (px) {
+      for (const key of texture.getFrameNames()) {
+        const frame = texture.get(key);
+        const { cutX: x, cutY: y, cutWidth: w, cutHeight: h } = frame;
+        const bounds = measureAlpha(px.data, px.w, px.h, { x, y, w, h });
+        if (bounds) restMovementBounds.set(frame, bounds);
+      }
+    }
+  }
+
+  if (!scene.textures.exists(REST_TEXTURE)) return;
+  scene.textures.get(REST_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
+  // The sheet has one row per look and pose, with a pair of frames for each direction.
+  CHARACTER_LOOKS.forEach((look, lookIndex) => {
+    REST_POSES.forEach((pose, poseIndex) => {
+      const row = lookIndex * REST_POSES.length + poseIndex;
+      DIRECTIONS.forEach((direction, directionIndex) => {
+        const firstFrame = (row * DIRECTIONS.length + directionIndex) * REST_FRAMES_PER_POSE;
+        const key = restAnimationKey(look, pose, direction);
+        if (scene.anims.exists(key)) return;
+        scene.anims.create({
+          key,
+          frames: [firstFrame, firstFrame + 1].map((frame) => ({ key: REST_TEXTURE, frame })),
+          frameRate: pose === 'lie' ? 1.5 : 2,
+          repeat: -1,
+        });
+      });
+    });
+  });
 }
 
 export const HOUSE_TEXTURES = {

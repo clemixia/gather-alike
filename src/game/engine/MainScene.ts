@@ -4,10 +4,10 @@ import { findWalkAwayPath } from '../world/findWalkAwayPath';
 import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig, MovementDirection } from '../types';
-import { AvatarRenderer, AVATAR_HEIGHT } from './AvatarRenderer';
+import { AvatarRenderer, AVATAR_HEIGHT, type AvatarRest } from './AvatarRenderer';
 import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
-import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type FurnitureInstance } from '../entities/furniture';
+import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type FurnitureInstance, type FurnitureType } from '../entities/furniture';
 import {
   clampFurnitureX,
   findFreeSpot,
@@ -61,6 +61,8 @@ interface RemotePlayer {
   statusIcon: Phaser.GameObjects.Image;
   targetX: number;
   targetY: number;
+  resting?: boolean;
+  restDirection: CompassDirection | 'idle';
   currentAvatar: AvatarConfig;
   compass: CompassDirection;
 }
@@ -75,11 +77,13 @@ interface FurnitureDrag {
   selectBehindOnClick: boolean;
 }
 
-// 🛋️ Furniture the character can walk ONTO (sit / lie illusion)
-const REST_FURNITURE = new Set(['chair', 'dining-chair', 'gaming-chair', 'sofa', 'bed', 'sharebed']);
 const FLOOR_MAT_DEPTH = -9;
-const PLAYER_NAME_OFFSET = AVATAR_HEIGHT + 6;
-const STATUS_ICON_SIZE = 11;
+const BED_REENTRY_DELAY_MS = 650;
+const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
+  north: 'south', south: 'north', east: 'west', west: 'east',
+};
+const PLAYER_NAME_GAP = 6;
+const STATUS_ICON_SIZE = 7.15;
 const STATUS_ICON_GAP = 3;
 
 // 🎥 Camera
@@ -105,6 +109,9 @@ export default class MainScene extends Phaser.Scene {
   private localPhysicsBody!: Phaser.GameObjects.Zone;
   private localAvatarConfig: AvatarConfig = DEFAULT_AVATAR;
   private currentDirection: PlayerPosition['direction'] = 'idle';
+  private approachDirection: MovementDirection | null = null;
+  private localResting = false;
+  private stoodUpAt: (Position & { pose: AvatarRest['pose']; direction: MovementDirection | 'idle'; retryAt?: number }) | null = null;
   private speed = 80;
   /** Last axis the player committed to, so two keys never produce a diagonal. */
   private moveAxis: 'x' | 'y' = 'x';
@@ -264,9 +271,9 @@ export default class MainScene extends Phaser.Scene {
 
     this.localAvatar = new AvatarRenderer(this, spawnX, spawnY, this.localAvatarConfig);
     this.localAvatar.setDepth(6);
-    this.localNameText = this.addPlayerName(spawnX, spawnY, this.localAvatarConfig.name);
+    this.localNameText = this.addPlayerName(this.localAvatarConfig.name);
     this.localStatusIcon = this.addPlayerStatusIcon(this.playerStatus);
-    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, spawnX, spawnY);
+    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localAvatar.getLabelAnchor());
 
     // Physics body sits on the feet. Arcade defaults to 64×64 unless the Game
     // Object has displayWidth (Shapes don't), which reads as an invisible wall.
@@ -384,6 +391,9 @@ export default class MainScene extends Phaser.Scene {
 
   private resetSceneState() {
     this.isReady = false;
+    this.localResting = false;
+    this.approachDirection = null;
+    this.stoodUpAt = null;
     this.panOffset = { x: 0, y: 0 };
     this.panning = false;
     this.playerIsMoving = false;
@@ -829,9 +839,22 @@ export default class MainScene extends Phaser.Scene {
     }
 
     const hasMoveInput = vx !== 0 || vy !== 0;
+    const wantsToMove = hasMoveInput || this.walkAway !== null;
+    const restPose = this.localAvatar.getRestMovementPose();
+    if (wantsToMove && restPose && !this.stoodUpAt) {
+      this.stoodUpAt = {
+        x: this.localPhysicsBody.x, y: this.localPhysicsBody.y, pose: restPose, direction: this.currentDirection,
+      };
+    }
+    const leavingRest = this.stoodUpAt !== null && restPose !== null;
+    const departureChanged = leavingRest && this.stoodUpAt && hasMoveInput &&
+      this.stoodUpAt.direction !== this.currentDirection;
+    if (departureChanged && this.stoodUpAt) this.stoodUpAt.direction = this.currentDirection;
 
     const ease = Math.min(1, (delta / 1000) * 14);
-    if (this.walkAway) {
+    if (leavingRest) {
+      body.setVelocity(0, 0);
+    } else if (this.walkAway) {
       this.followWalkAway(body, this.walkAway);
     } else if (movementBlocked) {
       body.setVelocity(0, 0);
@@ -860,16 +883,36 @@ export default class MainScene extends Phaser.Scene {
     } else if (speed < 2) {
       this.currentDirection = 'idle';
     }
+    if (this.currentDirection !== 'idle' && !leavingRest) this.approachDirection = this.currentDirection;
 
-    // 🎬 Trigger local animations
-    this.localAvatar.updateState(
-      this.currentDirection === 'idle' ? 'idle' : INPUT_TO_COMPASS[this.currentDirection],
-      speed > 8
-    );
+    if (this.stoodUpAt && !leavingRest) {
+      const { x, y } = this.localPhysicsBody;
+      if (Phaser.Math.Distance.Between(this.stoodUpAt.x, this.stoodUpAt.y, x, y) > 1) {
+        this.stoodUpAt = null;
+      } else if (this.stoodUpAt.pose === 'lie') {
+        this.stoodUpAt.retryAt ??= _time + BED_REENTRY_DELAY_MS;
+        if (_time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
+      }
+    }
 
-    // Sync avatar position with physics body
+    const approach = this.approachDirection && INPUT_TO_COMPASS[this.approachDirection];
+    const rest = !wantsToMove && !this.stoodUpAt && speed < 2 ? this.getRestPlacement(this.localPhysicsBody, approach) : null;
+    const restChanged = (rest !== null) !== this.localResting;
+    this.localResting = rest !== null;
+    const facing = leavingRest ? this.stoodUpAt?.direction ?? 'idle' : this.currentDirection;
     this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
-    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localPhysicsBody.x, this.localPhysicsBody.y);
+    const bedside = this.localAvatar.updateState(
+      facing === 'idle' ? 'idle' : INPUT_TO_COMPASS[facing],
+      speed > 8,
+      delta,
+      rest,
+      this.canStandAtBedside,
+    );
+    if (bedside) {
+      body.reset(bedside.x, bedside.y);
+      if (this.stoodUpAt) Object.assign(this.stoodUpAt, bedside);
+    }
+    this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localAvatar.getLabelAnchor());
 
     // Throttled broadcast
     const now = _time;
@@ -878,7 +921,7 @@ export default class MainScene extends Phaser.Scene {
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     const roomChanged = this.updateRoom();
     const callRangeChanged = this.updateCallRange();
-    if (roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
+    if (bedside || restChanged || departureChanged || roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
         (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
       this.broadcastPosition();
     }
@@ -893,12 +936,23 @@ export default class MainScene extends Phaser.Scene {
     // Interpolate remote players
     this.remotePlayers.forEach((rp) => {
       const lerpFactor = Math.min(1, (delta / 100) * 0.6);
-      const newX = rp.avatar.getContainer().x + (rp.targetX - rp.avatar.getContainer().x) * lerpFactor;
-      const newY = rp.avatar.getContainer().y + (rp.targetY - rp.avatar.getContainer().y) * lerpFactor;
-      rp.avatar.setPosition(newX, newY);
-      this.positionPlayerLabel(rp.nameText, rp.statusIcon, newX, newY);
+      const { x, y } = rp.avatar.getContainer();
+      const newX = x + (rp.targetX - x) * lerpFactor;
+      const newY = y + (rp.targetY - y) * lerpFactor;
       const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
-      rp.avatar.updateState(arrived ? 'idle' : rp.compass, !arrived);
+      const approach = rp.restDirection === 'idle' ? null : rp.restDirection;
+      const rest = arrived && rp.resting !== false ? this.getRestPlacement({ x: rp.targetX, y: rp.targetY }, approach) : null;
+      // Keep the person at their seat while their stand-up sequence finishes.
+      const leavingRest = !rest && rp.avatar.hasRestMovement();
+      if (!leavingRest) rp.avatar.setPosition(newX, newY);
+      const direction = leavingRest ? rp.restDirection : arrived ? 'idle' : rp.compass;
+      const bedside = rp.avatar.updateState(direction, !arrived && !leavingRest, delta, rest, this.canStandAtBedside);
+      if (bedside && arrived) {
+        // The partner's final position packet may arrive just after their stand-up finishes.
+        rp.targetX = bedside.x;
+        rp.targetY = bedside.y;
+      }
+      this.positionPlayerLabel(rp.nameText, rp.statusIcon, rp.avatar.getLabelAnchor());
     });
 
     // Speaking indicator above partner avatar
@@ -910,8 +964,9 @@ export default class MainScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setDepth(1000);
       }
-      const indicatorX = firstRemote.avatar.getContainer().x + 18;
-      const indicatorY = firstRemote.avatar.getContainer().y - 34;
+      const label = firstRemote.avatar.getLabelAnchor();
+      const indicatorX = label.x + 18;
+      const indicatorY = label.y + 14;
       const pulse = 1 + Math.sin(_time / 120) * 0.18;
       this.speakingIndicator.setPosition(indicatorX, indicatorY);
       this.speakingIndicator.setScale(pulse);
@@ -938,7 +993,8 @@ export default class MainScene extends Phaser.Scene {
       x: this.localPhysicsBody.x,
       y: this.localPhysicsBody.y,
       room: this.currentRoom?.id ?? null,
-      direction: this.currentDirection,
+      direction: this.localResting ? this.approachDirection ?? 'idle' : this.stoodUpAt?.direction ?? this.currentDirection,
+      resting: this.localResting,
       avatar: this.localAvatarConfig,
     };
     this.callbacksRef.onPositionUpdate?.(payload);
@@ -959,8 +1015,8 @@ export default class MainScene extends Phaser.Scene {
     return roomChanged;
   }
 
-  private addPlayerName(x: number, y: number, name: string) {
-    return this.add.text(x, y - PLAYER_NAME_OFFSET, name, {
+  private addPlayerName(name: string) {
+    return this.add.text(0, 0, name, {
       fontSize: '12px',
       fontStyle: 'bold',
       color: '#ffffff',
@@ -975,8 +1031,8 @@ export default class MainScene extends Phaser.Scene {
       .setDisplaySize(STATUS_ICON_SIZE, STATUS_ICON_SIZE).setDepth(LIGHT_GLOW_DEPTH + 1);
   }
 
-  private positionPlayerLabel(name: Phaser.GameObjects.Text, icon: Phaser.GameObjects.Image, x: number, y: number) {
-    const labelY = y - PLAYER_NAME_OFFSET;
+  private positionPlayerLabel(name: Phaser.GameObjects.Text, icon: Phaser.GameObjects.Image, { x, y }: Position) {
+    const labelY = y - PLAYER_NAME_GAP;
     name.setPosition(x - (STATUS_ICON_GAP + STATUS_ICON_SIZE) / 2, labelY);
     icon.setPosition(x + (name.width + STATUS_ICON_GAP) / 2, labelY);
   }
@@ -1001,13 +1057,79 @@ export default class MainScene extends Phaser.Scene {
   }
 
   public canSleepHere() {
-    const { x, y } = this.localPhysicsBody;
+    return this.findRestFurniture(this.localPhysicsBody) !== undefined;
+  }
+
+  private findRestFurniture({ x, y }: Position) {
+    let furniture: Phaser.GameObjects.Container | undefined;
     for (const sprite of this.furnitureSprites.values()) {
-      if (!REST_FURNITURE.has(sprite.getData('type'))) continue;
+      if (!sprite.getData('rest') || sprite.getData('furnitureId') === this.draggingFurniture?.id) continue;
       if (Math.abs(x - sprite.x) <= sprite.getData('width') / 2 &&
-        Math.abs(y - sprite.y) <= sprite.getData('height') / 2) return true;
+          Math.abs(y - sprite.y) <= sprite.getData('height') / 2 &&
+          (!furniture || sprite.depth > furniture.depth)) furniture = sprite;
     }
-    return false;
+    return furniture;
+  }
+
+  private readonly canStandAtBedside = (from: Position, to: Position): boolean => {
+    const { halfWidth, halfHeight } = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
+    const left = Math.min(from.x, to.x) - halfWidth;
+    const right = Math.max(from.x, to.x) + halfWidth;
+    const top = Math.min(from.y, to.y) - halfHeight;
+    const bottom = Math.max(from.y, to.y) + halfHeight;
+    const bounds = this.physics.world.bounds;
+    if (!bounds.contains(left, top) || !bounds.contains(right, bottom)) return false;
+    return ![this.walls, this.doorBodies, this.furnitureBodies].some((group) =>
+      group?.getChildren().some((child) => {
+        const body = (child as Phaser.GameObjects.Zone).body as Phaser.Physics.Arcade.StaticBody;
+        return body.enable && left < body.right && right > body.left && top < body.bottom && bottom > body.top;
+      }),
+    );
+  };
+
+  private getRestPlacement(position: Position, approach: CompassDirection | null = null): AvatarRest | null {
+    const furniture = this.findRestFurniture(position);
+    if (!furniture) return null;
+    const { pose, spots } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
+    const direction = furniture.getData('direction') as CompassDirection;
+    const width = furniture.getData('width') as number;
+    const height = furniture.getData('height') as number;
+    const { x, y } = furniture;
+    const sideways = direction === 'east' || direction === 'west';
+    // A sofa or shared bed uses the spot nearest to where the player stopped.
+    const spotSide = spots === 2 ? ((sideways ? position.y < y : position.x < x) ? -1 : 1) : 0;
+    const side = direction === 'west' || direction === 'north' ? -1 : 1;
+    if (pose === 'lie') {
+      // Line the head up with the pillows in each view.
+      const verticalOffset = direction === 'north' ? -0.11 : -0.04;
+      const pillowOffset = sideways ? -0.10 + spotSide * 0.13 : verticalOffset;
+      // Approach the side the player came from. Along the bed's length, use the closest side.
+      const incoming = approach && OPPOSITE_DIRECTION[approach];
+      const negativeSide = sideways ? 'north' : 'west';
+      const positiveSide = sideways ? 'south' : 'east';
+      const fromNegative = incoming === negativeSide ||
+        (incoming !== positiveSide && (sideways ? position.y < y : position.x < x));
+      const bedside = (negative: boolean): NonNullable<AvatarRest['bedside']> => {
+        const edge = negative ? -1 : 1;
+        return {
+          direction: negative ? negativeSide : positiveSide,
+          x: sideways ? x - side * width * 0.10 : x + edge * width * 0.47,
+          y: sideways ? y + edge * height * (negative ? 0.34 : 0.47) : y + height * 0.10,
+        };
+      };
+      return {
+        pose, direction,
+        x: x + (sideways ? side * width * 0.20 : spotSide * width * 0.20),
+        y: y + height * pillowOffset,
+        bedside: bedside(fromNegative),
+        oppositeBedside: bedside(!fromNegative),
+      };
+    }
+    return {
+      pose, direction,
+      x: x + (sideways ? side * width * 0.12 : spotSide * width * 0.20),
+      y: y + height * (0.15 + (sideways ? spotSide * 0.17 : 0)),
+    };
   }
 
   // ─── Remote Players ───
@@ -1016,15 +1138,17 @@ export default class MainScene extends Phaser.Scene {
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
       avatar.setDepth(6);
-      const nameText = this.addPlayerName(pos.x, pos.y, pos.avatar?.name ?? '💕');
+      const nameText = this.addPlayerName(pos.avatar?.name ?? '💕');
       const statusIcon = this.addPlayerStatusIcon(status);
-      this.positionPlayerLabel(nameText, statusIcon, pos.x, pos.y);
+      this.positionPlayerLabel(nameText, statusIcon, avatar.getLabelAnchor());
       rp = {
         avatar,
         nameText,
         statusIcon,
         targetX: pos.x,
         targetY: pos.y,
+        resting: pos.resting,
+        restDirection: pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction],
         currentAvatar: pos.avatar ?? DEFAULT_AVATAR,
         compass: pos.direction === 'idle' ? 'south' : INPUT_TO_COMPASS[pos.direction],
       };
@@ -1034,6 +1158,8 @@ export default class MainScene extends Phaser.Scene {
       if (rp.statusIcon.texture.key !== texture) rp.statusIcon.setTexture(texture);
       rp.targetX = pos.x;
       rp.targetY = pos.y;
+      rp.resting = pos.resting;
+      rp.restDirection = pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction];
       if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];
       if (pos.avatar && !avatarsEqual(pos.avatar, rp.currentAvatar)) {
         rp.avatar.update(pos.avatar);
@@ -1241,6 +1367,7 @@ export default class MainScene extends Phaser.Scene {
       w,
       h,
       type,
+      direction,
       texture: frame ? texture : undefined,
       frameName,
       footprint,
@@ -1349,7 +1476,7 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
-    const { w, h, type, texture, frameName, footprint, scale, shadowBases, floorOffsetY, rearFloorOffsetY } =
+    const { w, h, type, direction, texture, frameName, footprint, scale, shadowBases, floorOffsetY, rearFloorOffsetY } =
       this.getFurnitureVisual(item.type, item.rotation);
 
     container.setData('type', item.type);
@@ -1357,7 +1484,10 @@ export default class MainScene extends Phaser.Scene {
     container.setData('height', h);
     container.setData('footprint', footprint ?? null);
     container.setData('floorMat', !!type?.mat);
-    container.setData('walkThrough', !!type?.mat || !!type?.tabletop || REST_FURNITURE.has(item.type));
+    container.setData('rest', type?.rest ?? null);
+    container.setData('occludesAvatar', !!type?.occludesAvatar);
+    container.setData('direction', direction);
+    container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
     container.removeAll(true);
@@ -1472,22 +1602,36 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  private readonly furnitureDepthInBounds = (left: number, top: number, right: number, bottom: number): number => {
-    let depth = -Infinity;
+  private *furnitureOverlapping(left: number, top: number, right: number, bottom: number) {
     for (const sprite of this.furnitureSprites.values()) {
-      if (sprite.depth <= depth) continue;
       const halfWidth = (sprite.getData('width') as number) / 2;
       const halfHeight = (sprite.getData('height') as number) / 2;
       if (left < sprite.x + halfWidth && right > sprite.x - halfWidth &&
-          top < sprite.y + halfHeight && bottom > sprite.y - halfHeight) depth = sprite.depth;
+          top < sprite.y + halfHeight && bottom > sprite.y - halfHeight) yield sprite;
+    }
+  }
+
+  private readonly furnitureDepthInBounds = (left: number, top: number, right: number, bottom: number): number => {
+    let depth = -Infinity;
+    for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
+      depth = Math.max(depth, sprite.depth);
     }
     return depth;
   };
 
   private avatarDepth(avatar: AvatarRenderer): number {
-    const container = avatar.getContainer();
-    const { left, top, right, bottom } = container.getBounds(this.avatarBounds);
-    return Math.max(container.y, this.furnitureDepthInBounds(left, top, right, bottom)) + 0.1;
+    const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
+    const groundY = avatar.getGroundContactY();
+    let depth = avatar.getContainer().y;
+    let frontTableDepth = Infinity;
+    for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
+      depth = Math.max(depth, sprite.depth);
+      if (groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY) {
+        frontTableDepth = Math.min(frontTableDepth, sprite.depth);
+      }
+    }
+    // Draw the avatar behind any overlapping table whose feet are farther forward.
+    return Math.min(depth + 0.1, frontTableDepth - 0.0001);
   }
 
   private applyWorldObjectDepths() {
