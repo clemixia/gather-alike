@@ -20,7 +20,16 @@ Rooms start with their lights on until someone saves a shared setting. Both devi
 
 The sidebar and page footers show the release version alongside the installed build code. The build code changes on each deployment, even when the release version stays the same. Each deployment also publishes the full build ID in an uncached `/version.json`. GitHub Actions builds and Git-backed Vercel builds also include their commit SHA when the platform provides it. Visible pages check for a new build once a minute and when you return to the page or reconnect. Select **Update** to reload the page with the latest build.
 
-## Call relay on Vercel
+## Test nearby calls with Google Meet
+
+1. In the Supabase project used by the test deployment, run the [Google Meet link migration](supabase/migrations/20261203000000_google_meet_link.sql). It adds the meeting code to the existing couples table, where only the couple’s members have access.
+2. Deploy `feature/auto-call-google` with the project’s existing Supabase environment variables. Meet handles the media, so this flow uses no new Vercel environment variables, TURN credentials, or Google Cloud project.
+3. Open **Google Meet settings** from the video icon in the home’s bottom toolbar. In [Google Meet](https://meet.google.com/), choose **New meeting → Create a meeting for later**, then paste and save that link in the home. Either partner can change it if the link expires.
+4. On both devices, sign in to the same home and walk near each other in the same room. The call panel should open automatically with **Join Google Meet** for both partners. Each partner chooses **Join** in Meet, and the host may need to admit their partner depending on the meeting’s access settings.
+
+Meet handles joining, microphone and camera permissions, screen sharing, and ending the call in its own tab or app. Walking out of range closes the nearby panel in Our Tiny Home. Leave the call from Google Meet.
+
+## WebRTC relay for earlier builds
 
 Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
 

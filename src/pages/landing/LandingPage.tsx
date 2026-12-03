@@ -28,14 +28,14 @@ const FEATURES: Feature[] = [
     id: 'proximity',
     icon: 'video',
     tab: 'Talk by walking closer',
-    hint: 'Calls open on their own',
-    title: 'Your call starts when you stand close',
+    hint: 'Join Google Meet from your home',
+    title: 'Your call panel opens when you stand close',
     body:
-      'No links, no ringing, no "can you hear me?". Walk into the same room and step near each other, and the video call opens after about a second. Wander off and it closes just as quietly.',
+      'Walk into the same room and step near each other. The call panel appears automatically, and you can both join your home’s shared Google Meet from there.',
     points: [
-      'Connects automatically inside the same room',
-      'Mute your mic or hide your camera whenever you like',
-      'A little speaker icon shows who is talking',
+      'Set up one Google Meet link for your home',
+      'Join with video or keep your camera off in Meet',
+      'Control your microphone and screen sharing in Meet',
     ],
     art: (
       <>
@@ -162,7 +162,7 @@ const FAQ = [
   },
   {
     q: 'How do the voice and video calls start?',
-    a: 'Stand in the same room, close to each other, and the call connects after about a second. Step away and it ends on its own. Your browser will ask for microphone and camera permission the first time, and calls need a secure (https) connection.',
+    a: 'Stand close to each other in the same room, then select Join Google Meet in the call panel. Set up a shared Meet link the first time. Meet handles microphone and camera permissions and lets you leave the call when you’re done.',
   },
   {
     q: 'Can we use it on our phones?',
@@ -332,7 +332,7 @@ export default function LandingPage() {
 
               <p className="lede">
                 Wander around a cozy little house together. Rearrange the furniture, leave notes on
-                the counter, and when you stand close, your voices find each other on their own.
+                the counter, and step close to open a Google Meet call together.
               </p>
 
               <div className="hero-actions">
@@ -412,7 +412,7 @@ export default function LandingPage() {
                 <MarchingCouple />
 
                 <span className="hero-room__call">
-                  <i aria-hidden="true" /> Call connected
+                  <i aria-hidden="true" /> Ready to join
                 </span>
               </div>
             </Reveal>

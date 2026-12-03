@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { CallState } from '../webrtc/types';
 import Icon from '../../../ui/Icon';
 import '../../../styles/hud.css';
@@ -31,6 +31,57 @@ const CALL_VIEWS = [
   { id: 'fullscreen', label: 'Fullscreen', icon: 'fullscreen' },
   { id: 'default', label: 'Default Screen', icon: 'defaultScreen' },
 ] as const;
+
+interface CallPanelFrameProps {
+  partnerName: string;
+  statusText: string;
+  tone: 'error' | 'pending' | 'connected';
+  sharing?: boolean;
+  className?: string;
+  children: ReactNode;
+  actions: ReactNode;
+  primaryAction?: ReactNode;
+}
+
+export function CallPanelFrame({
+  partnerName, statusText, tone, sharing = false, className = '', children, actions, primaryAction,
+}: CallPanelFrameProps) {
+  const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
+
+  useEffect(() => {
+    if (view === 'default') return;
+    const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setView('default'); };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [view]);
+
+  const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
+
+  return (
+    <section className={`call-panel call-panel--active ${viewClass}${sharing ? ' call-panel--sharing' : ''} ${className}`.trim()} aria-label="Call">
+      <header className="call-panel__header">
+        <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
+        <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
+        <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
+      </header>
+
+      <div className={`call-panel__body${sharing ? ' has-share' : ''}`}>{children}</div>
+
+      <footer className="call-panel__footer">
+        {primaryAction}
+        <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
+          {CALL_VIEWS.map(({ id, label, icon }) => (
+            <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}
+              aria-pressed={view === id} onClick={() => setView(id)}>
+              <Icon name={icon} size={17} />
+            </button>
+          ))}
+        </div>
+        {actions}
+      </footer>
+    </section>
+  );
+}
 
 function SpeakingBars({ active }: { active: boolean }) {
   if (!active) return null;
@@ -100,20 +151,22 @@ function CallAudio({ stream, label }: { stream: MediaStream; label: string }) {
   );
 }
 
-function CameraPreview({
+export function CameraPreview({
   label,
   name,
-  stream,
-  active,
+  stream = null,
+  active = false,
   local,
-  speaking,
+  speaking = false,
+  showCameraStatus = true,
 }: {
   label: string;
   name: string;
-  stream: MediaStream | null;
-  active: boolean;
+  stream?: MediaStream | null;
+  active?: boolean;
   local?: boolean;
-  speaking: boolean;
+  speaking?: boolean;
+  showCameraStatus?: boolean;
 }) {
   const video = active ? stream : null;
   const initials = name.trim().split(/\s+/, 2)
@@ -124,9 +177,9 @@ function CameraPreview({
         <VideoView stream={video} mirrored={local} />
       ) : (
         <>
-          <span className="call-preview__camera" role="img" aria-label="Camera off" title="Camera off">
+          {showCameraStatus && <span className="call-preview__camera" role="img" aria-label="Camera off" title="Camera off">
             <Icon name="videoOff" size={15} />
-          </span>
+          </span>}
           <span className={`call-preview__avatar${local ? ' is-local' : ''}`} aria-hidden="true">
             {initials || <Icon name="person" size={19} />}
           </span>
@@ -193,16 +246,8 @@ export default function CallPanel({
   onStopShare,
   onEndCall,
 }: CallPanelProps) {
-  const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
   const remoteVideoActive = useTrackLive(remoteStream?.getVideoTracks()[0]);
   const localVideoActive = useTrackLive(localStream?.getVideoTracks()[0]);
-
-  useEffect(() => {
-    if (view === 'default') return;
-    const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setView('default'); };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [view]);
 
   const tone = !supported || callState === 'error' ? 'error' : callState === 'connected' ? 'connected' : 'pending';
   const statusText = callState === 'reconnecting' ? 'Reconnecting…' :
@@ -214,64 +259,9 @@ export default function CallPanel({
   const shareLabel = localScreenStream ? 'Stop sharing screen' : 'Share screen';
   const shareTitle = !screenShareSupported ? 'Screen sharing is unavailable in this browser'
     : screenSharePending ? 'Choose what to share' : shareLabel;
-  const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
-
   return (
-    <section className={`call-panel call-panel--active ${viewClass}${hasShare ? ' call-panel--sharing' : ''}`} aria-label="Call">
-      <header className="call-panel__header">
-        <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
-        <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
-        <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
-      </header>
-
-      <div className={`call-panel__body${hasShare ? ' has-share' : ''}`}>
-        {hasShare && (
-          <div className="call-panel__shares">
-            {remoteScreenStream && <SharedScreen stream={remoteScreenStream} label={`${partnerName}’s screen`} />}
-            {localScreenStream && <SharedScreen stream={localScreenStream} label="Your screen" />}
-          </div>
-        )}
-        <div className={`call-panel__previews${showRemoteVideo || showLocalPreview ? ' call-panel__previews--video' : ''}`}>
-          <CameraPreview
-            label={partnerName}
-            name={partnerName}
-            stream={remoteStream}
-            active={showRemoteVideo}
-            speaking={partnerSpeaking}
-          />
-          <CameraPreview
-            label="You"
-            name={localName}
-            stream={localStream}
-            active={showLocalPreview}
-            local
-            speaking={localSpeaking}
-          />
-        </div>
-
-        {notice && (
-          <p className="call-panel__error" role="alert">
-            <Icon name="alert" size={15} />
-            {notice}
-          </p>
-        )}
-        {deviceNotice && <p className="call-panel__error" role="status"><Icon name="alert" size={15} />{deviceNotice}</p>}
-        {callState === 'error' && onRetry && <button className="call-panel__action" type="button"
-          onClick={() => void onRetry()}>Retry call</button>}
-        {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
-        {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
-        {screenShareError && <p className="call-panel__error" role="alert"><Icon name="alert" size={15} />{screenShareError}</p>}
-      </div>
-
-      <footer className="call-panel__footer">
-        <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
-          {CALL_VIEWS.map(({ id, label, icon }) => (
-            <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}
-              aria-pressed={view === id} onClick={() => setView(id)}>
-              <Icon name={icon} size={17} />
-            </button>
-          ))}
-        </div>
+    <CallPanelFrame partnerName={partnerName} statusText={statusText} tone={tone} sharing={hasShare} actions={(
+      <>
         <button className="call-panel__control call-panel__share" type="button" aria-label={shareLabel} title={shareTitle}
           aria-pressed={Boolean(localScreenStream)} aria-busy={screenSharePending}
           disabled={!localScreenStream && (!screenShareSupported || callState !== 'connected' || screenSharePending)}
@@ -282,7 +272,44 @@ export default function CallPanel({
           <Icon name="phoneEnd" size={16} />
           End call
         </button>
-      </footer>
-    </section>
+      </>
+    )}>
+      {hasShare && (
+        <div className="call-panel__shares">
+          {remoteScreenStream && <SharedScreen stream={remoteScreenStream} label={`${partnerName}’s screen`} />}
+          {localScreenStream && <SharedScreen stream={localScreenStream} label="Your screen" />}
+        </div>
+      )}
+      <div className={`call-panel__previews${showRemoteVideo || showLocalPreview ? ' call-panel__previews--video' : ''}`}>
+        <CameraPreview
+          label={partnerName}
+          name={partnerName}
+          stream={remoteStream}
+          active={showRemoteVideo}
+          speaking={partnerSpeaking}
+        />
+        <CameraPreview
+          label="You"
+          name={localName}
+          stream={localStream}
+          active={showLocalPreview}
+          local
+          speaking={localSpeaking}
+        />
+      </div>
+
+      {notice && (
+        <p className="call-panel__error" role="alert">
+          <Icon name="alert" size={15} />
+          {notice}
+        </p>
+      )}
+      {deviceNotice && <p className="call-panel__error" role="status"><Icon name="alert" size={15} />{deviceNotice}</p>}
+      {callState === 'error' && onRetry && <button className="call-panel__action" type="button"
+        onClick={() => void onRetry()}>Retry call</button>}
+      {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
+      {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
+      {screenShareError && <p className="call-panel__error" role="alert"><Icon name="alert" size={15} />{screenShareError}</p>}
+    </CallPanelFrame>
   );
 }

@@ -1652,6 +1652,102 @@
   margin-top: 0;
 }
 
+.call-panel--meet.call-panel--default .call-panel__body {
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
+}
+
+.call-panel--meet.call-panel--default .call-preview {
+  min-height: clamp(70px, 10dvh, 110px);
+  aspect-ratio: auto;
+}
+
+.call-panel--meet .call-panel__footer {
+  flex-wrap: wrap;
+}
+
+.call-panel--meet .call-panel__end,
+.call-panel__meet-join {
+  grid-column: 1 / -1;
+}
+
+.call-panel__meet-join {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 191, 210, 0.38);
+  border-radius: 10px;
+  background: #83415b;
+  color: #fff5f9;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.call-panel__meet-join:hover {
+  background: #9a4e6a;
+  text-decoration: none;
+}
+
+.call-panel__meet-details {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin-top: 6px;
+  color: #eed8e3;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.call-panel__meet-details p {
+  margin: 0;
+}
+
+.call-panel__meet-details a {
+  color: #ffc0d3;
+  text-decoration: underline;
+}
+
+.call-panel__meet-details label {
+  font-weight: 700;
+}
+
+.call-panel__meet-details input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 213, 225, 0.23);
+  border-radius: 8px;
+  background: #241923;
+  color: #fff1f7;
+  font-size: 1rem;
+}
+
+.call-panel__meet-details input::placeholder {
+  color: #d0aabc;
+}
+
+.call-panel__meet-form-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.call-panel__meet-details button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.call-panel__meet-join:focus-visible,
+.call-panel__meet-details :is(input, a):focus-visible {
+  outline: 2px solid #ffc0d0;
+  outline-offset: -2px;
+}
+
 @media (min-width: 681px) and (min-height: 560px) {
   .call-panel--default {
     /* Leave space for the map board, its header and legend, and the gap between panels. */

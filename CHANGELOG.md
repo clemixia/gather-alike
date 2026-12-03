@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The nearby call panel opens automatically and lets both partners join their home’s shared Google Meet for voice or video.
+
 ## [1.2.0] - 2026-12-03
 
 Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.
