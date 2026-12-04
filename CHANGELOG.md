@@ -4,11 +4,12 @@
 
 ### Added
 
-- Zoom in, zoom out, or fit the entire world using the controls below the map.
+- Zoom in, zoom out, or jump to the overview using the controls below the map.
 
 ### Fixed
 
 - The highway and traffic stop at the edges of the greenfield.
+- Maximum zoom-out keeps the terrain filling the game window across browser zoom levels.
 - Outdoor lighting stays consistent across the full map, and the backdrop follows the time of day.
 
 ## [1.2.0] - 2026-12-03

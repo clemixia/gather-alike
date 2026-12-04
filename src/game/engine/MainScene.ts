@@ -167,7 +167,7 @@ export default class MainScene extends Phaser.Scene {
   private panOffset = { x: 0, y: 0 };
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
-  private cameraFittedToWorld = false;
+  private cameraAtMinZoom = false;
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
   private callPartnerPosition: Position | null = null;
@@ -366,7 +366,7 @@ export default class MainScene extends Phaser.Scene {
       if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
-      if (this.draggingFurniture || this.cameraFittedToWorld) return;
+      if (this.draggingFurniture) return;
       this.panning = true;
       this.panStart = {
         pointerX: pointer.x,
@@ -402,7 +402,7 @@ export default class MainScene extends Phaser.Scene {
     this.stoodUpAt = null;
     this.panOffset = { x: 0, y: 0 };
     this.panning = false;
-    this.cameraFittedToWorld = false;
+    this.cameraAtMinZoom = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
     this.touchDirection = null;
@@ -666,55 +666,36 @@ export default class MainScene extends Phaser.Scene {
     // Phaser aims at (target - followOffset), hence the positive lift.
     cam.startFollow(this.localPhysicsBody, false, 1, 1, 0, FOCUS_LIFT);
 
-    const fitZoom = this.getWorldFitZoom();
-    cam.setZoom(Math.max(ZOOM_ENTRY, fitZoom));
-    cam.zoomTo(Math.max(ZOOM_DEFAULT, fitZoom), ZOOM_ENTRY_MS, 'Sine.easeInOut');
-    this.updateCameraViewport();
+    const minZoom = this.getMinCameraZoom();
+    cam.setZoom(Math.max(ZOOM_ENTRY, minZoom));
+    cam.zoomTo(Math.max(ZOOM_DEFAULT, minZoom), ZOOM_ENTRY_MS, 'Sine.easeInOut');
     cam.fadeIn(320);
     this.input.setDefaultCursor('grab');
   }
 
-  private getWorldFitZoom() {
+  private getMinCameraZoom() {
     const lawn = this.worldLawn;
     if (!lawn) return ZOOM_ENTRY;
     const { width, height } = this.scale.baseSize;
-    return Math.min(Math.max(1, width) / lawn.width, Math.max(1, height) / lawn.height);
+    // The world must cover both viewport axes at the widest zoom.
+    return Math.max(Math.max(1, width) / lawn.width, Math.max(1, height) / lawn.height);
   }
 
-  public zoomCamera(direction: 'in' | 'out' | 'fit') {
+  public zoomCamera(direction: 'in' | 'out' | 'overview') {
     if (this.isPlayerPaused() || !this.worldLawn) return;
     const cam = this.cameras.main;
-    const fitZoom = this.getWorldFitZoom();
-    const zoom = direction === 'fit' ? fitZoom : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+    const minZoom = this.getMinCameraZoom();
+    const zoom = direction === 'overview' ? minZoom : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+    const atMinZoom = zoom <= minZoom;
 
     cam.zoomEffect.reset();
-    this.cameraFittedToWorld = zoom <= fitZoom;
-    if (this.cameraFittedToWorld) {
+    if (atMinZoom && (!this.cameraAtMinZoom || direction === 'overview')) {
       this.endPan();
       this.panOffset.x = 0;
       this.panOffset.y = 0;
     }
-    cam.setZoom(Phaser.Math.Clamp(zoom, fitZoom, Math.max(ZOOM_MAX, fitZoom)));
-    this.updateCameraViewport();
-  }
-
-  private updateCameraViewport() {
-    const lawn = this.worldLawn;
-    if (!lawn) return;
-    const cam = this.cameras.main;
-    const { width, height } = this.scale.baseSize;
-    const fitZoom = this.getWorldFitZoom();
-    const zoom = this.cameraFittedToWorld ? fitZoom : Math.max(cam.zoom, fitZoom);
-    if (cam.zoom !== zoom) cam.setZoom(zoom);
-
-    // Clip scenery and traffic at the lawn when a canvas axis is wider than the map.
-    const viewWidth = Math.min(width, Math.floor(lawn.width * zoom + 1e-6));
-    const viewHeight = Math.min(height, Math.floor(lawn.height * zoom + 1e-6));
-    const x = Math.floor((width - viewWidth) / 2);
-    const y = Math.floor((height - viewHeight) / 2);
-    if (cam.width !== viewWidth || cam.height !== viewHeight || cam.x !== x || cam.y !== y) {
-      cam.setViewport(x, y, viewWidth, viewHeight);
-    }
+    this.cameraAtMinZoom = atMinZoom;
+    cam.setZoom(Phaser.Math.Clamp(zoom, minZoom, Math.max(ZOOM_MAX, minZoom)));
   }
 
   private endPan() {
@@ -745,13 +726,16 @@ export default class MainScene extends Phaser.Scene {
       you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
       others,
       view: { x: view.x, y: view.y, width: view.width, height: view.height },
-      zoom: { canZoomIn: canZoom && cam.zoom < ZOOM_MAX, canZoomOut: canZoom && cam.zoom > this.getWorldFitZoom() },
+      zoom: {
+        canZoomIn: canZoom && cam.zoom < ZOOM_MAX,
+        canZoomOut: canZoom && !this.cameraAtMinZoom && cam.zoom > this.getMinCameraZoom(),
+      },
     };
   }
 
   /** Shift the follow so the camera looks at a world point (mini-map click). */
   public lookAt(worldX: number, worldY: number) {
-    if (!this.localPhysicsBody || this.cameraFittedToWorld) return;
+    if (!this.localPhysicsBody) return;
     this.panOffset.x = worldX - this.localPhysicsBody.x;
     this.panOffset.y = worldY - this.localPhysicsBody.y;
     this.clampPanOffset();
@@ -818,7 +802,9 @@ export default class MainScene extends Phaser.Scene {
 
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
-    this.updateCameraViewport();
+    const minZoom = this.getMinCameraZoom();
+    const zoom = this.cameraAtMinZoom ? minZoom : Math.max(cam.zoom, minZoom);
+    if (cam.zoom !== zoom) cam.setZoom(zoom);
     const dt = delta / 1000;
 
     if (this.panning) {

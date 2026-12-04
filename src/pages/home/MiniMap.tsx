@@ -176,8 +176,8 @@ export default function MiniMap({ getScene, clock }: Props) {
           onClick={() => getScene()?.zoomCamera('out')}>
           <span aria-hidden="true">−</span>
         </button>
-        <button type="button" aria-label="Fit world" title="Fit world" disabled={!shot?.zoom.canZoomOut}
-          onClick={() => getScene()?.zoomCamera('fit')}>
+        <button type="button" aria-label="Zoom to overview" title="Zoom to overview" disabled={!shot?.zoom.canZoomOut}
+          onClick={() => getScene()?.zoomCamera('overview')}>
           <Icon name="fullscreen" size={16} />
         </button>
         <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!shot?.zoom.canZoomIn}
