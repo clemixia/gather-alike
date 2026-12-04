@@ -36,7 +36,7 @@ export default function ToolyCallPanel({ coupleId, partnerName, onEndCall }: Too
   }, [attempt, coupleId]);
 
   return (
-    <CallPanelFrame className="call-panel--tooly" partnerName={partnerName} onEndCall={onEndCall}
+    <CallPanelFrame partnerName={partnerName} onEndCall={onEndCall}
       tone={failed ? 'error' : 'pending'} statusText={failed ? 'Unavailable' : room ? 'Huddle' : 'Opening room…'}>
       <div className="call-panel__body">
         {room ? (

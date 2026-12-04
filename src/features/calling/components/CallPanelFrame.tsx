@@ -5,10 +5,7 @@ import '../../../styles/hud.css';
 interface CallPanelFrameProps {
   partnerName: string;
   statusText: string;
-  tone: 'pending' | 'connected' | 'error';
-  className?: string;
-  sharing?: boolean;
-  actions?: ReactNode;
+  tone: 'pending' | 'error';
   children: ReactNode;
   onEndCall: () => void;
 }
@@ -23,9 +20,6 @@ export default function CallPanelFrame({
   partnerName,
   statusText,
   tone,
-  className,
-  sharing,
-  actions,
   children,
   onEndCall,
 }: CallPanelFrameProps) {
@@ -39,11 +33,8 @@ export default function CallPanelFrame({
   }, [view]);
 
   const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
-  const panelClass = ['call-panel', 'call-panel--active', viewClass, sharing && 'call-panel--sharing', className]
-    .filter(Boolean).join(' ');
-
   return (
-    <section className={panelClass} aria-label="Call">
+    <section className={`call-panel call-panel--active call-panel--tooly ${viewClass}`} aria-label="Call">
       <header className="call-panel__header">
         <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
         <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
@@ -61,7 +52,6 @@ export default function CallPanelFrame({
             </button>
           ))}
         </div>
-        {actions}
         <button className="call-panel__end" type="button" onClick={onEndCall}>
           <Icon name="phoneEnd" size={16} />
           End call

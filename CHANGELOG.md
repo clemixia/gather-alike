@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Nearby calls open a shared Tooly Huddle room inside the call panel. Both partners can join without a separate Huddle account.
+- Nearby calls use a shared Tooly Huddle room inside the call panel. Both partners can join without a separate Huddle account, and the app no longer uses the Metered relay.
 
 ## [1.2.0] - 2026-12-03
 
