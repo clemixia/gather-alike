@@ -24,7 +24,7 @@ The sidebar and page footers show the release version alongside the installed bu
 
 1. Apply the [VDO.Ninja call rooms migration](supabase/migrations/20261204000100_vdo_call_rooms.sql) to the Supabase project used by the test deployment. Supabase gives each paired home a random room code and password.
 2. Open the same preview build on two devices and sign in as the two members of one home. Walk near each other in the same room.
-3. Both call panels automatically join the same VDO.Ninja room using the players’ avatar nicknames. Allow microphone and camera access when your browser asks. Both devices start muted, so turn them on in the call panel when you’re ready. [VDO.Ninja auto-start](https://docs.vdo.ninja/advanced-settings/setup-parameters/and-autostart)
+3. Both call panels automatically join the same VDO.Ninja room using the players’ avatar nicknames. Allow microphone and camera access when your browser asks. Both devices start muted. Use the mic and camera buttons next to **End call** to turn them on or off. [VDO.Ninja auto-start](https://docs.vdo.ninja/advanced-settings/setup-parameters/and-autostart)
 4. Check audio and video on both devices, try screen sharing in a supported browser, and switch between Default, Theater, and Fullscreen. Choose **End call** or step away to leave.
 
 The test branch uses the public `vdo.ninja` service with the app’s existing Supabase settings. VDO.Ninja controls device permissions, media connections, and any relay traffic it uses. Keep the room link between the two people in the home.

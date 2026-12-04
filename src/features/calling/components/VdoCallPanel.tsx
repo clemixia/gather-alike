@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import Icon from '../../../ui/Icon';
 import CallPanelFrame from './CallPanelFrame';
 
-const VDO_ORIGIN = 'https://vdo.ninja/';
+const VDO_ORIGIN = 'https://vdo.ninja';
+const VDO_BACKUP_ORIGIN = 'https://cdn-backup.vdo.ninja';
+const MEDIA_ORIGINS = `${VDO_ORIGIN} ${VDO_BACKUP_ORIGIN}`;
 const ROOM_VALUE = /^[a-f0-9]{32}$/;
+
+interface VdoLocalStream {
+  localStream?: boolean;
+  audioTrack?: boolean;
+  videoTrack?: boolean;
+  muted?: boolean;
+  videoMuted?: boolean;
+}
 
 interface VdoCallPanelProps {
   coupleId: string;
@@ -29,6 +40,9 @@ function meetingUrl(roomCode: string, password: string, displayName: string) {
     chatbutton: '0',
     showlabels: '',
     style: '6',
+    iframetarget: window.location.origin,
+    nomicbutton: '',
+    novideobutton: '',
     mute: '',
     videomute: '',
   }).toString();
@@ -40,6 +54,34 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
   const [roomUrl, setRoomUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [mediaOrigin, setMediaOrigin] = useState<string | null>(null);
+  const [micEnabled, setMicEnabled] = useState<boolean | null>(null);
+  const [cameraEnabled, setCameraEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    function handleMediaMessage(event: MessageEvent) {
+      const frame = frameRef.current?.contentWindow;
+      if (!frame || event.source !== frame ||
+        (event.origin !== VDO_ORIGIN && event.origin !== VDO_BACKUP_ORIGIN) ||
+        !event.data || typeof event.data !== 'object') return;
+
+      if (event.data.action === 'camera-share' || event.data.action === 'mic-mute-state' ||
+        event.data.action === 'video-mute-state' || event.data.action === 'push-video-track') {
+        frame.postMessage({ getDetailedState: true }, event.origin);
+      }
+      if (event.data.detailedState && typeof event.data.detailedState === 'object') {
+        const local = Object.values<VdoLocalStream>(event.data.detailedState)
+          .find((stream) => stream?.localStream === true && typeof stream.audioTrack === 'boolean');
+        if (!local) return;
+        setMediaOrigin(event.origin);
+        setMicEnabled(local.audioTrack && typeof local.muted === 'boolean' ? !local.muted : null);
+        setCameraEnabled(local.videoTrack && typeof local.videoMuted === 'boolean' ? !local.videoMuted : null);
+      }
+    }
+    window.addEventListener('message', handleMediaMessage);
+    return () => window.removeEventListener('message', handleMediaMessage);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,16 +104,39 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
     return () => controller.abort();
   }, [attempt, coupleId, nickname]);
 
+  function toggleMedia(device: 'mic' | 'camera') {
+    if (mediaOrigin) frameRef.current?.contentWindow?.postMessage({ [device]: 'toggle' }, mediaOrigin);
+  }
+
+  const micLabel = micEnabled ? 'Mute microphone' : 'Unmute microphone';
+  const cameraLabel = cameraEnabled ? 'Turn camera off' : 'Turn camera on';
+  const waitingLabel = 'Allow camera and microphone access to use these controls';
+
   return (
     <CallPanelFrame partnerName={partnerName} onEndCall={onEndCall}
-      tone={failed ? 'error' : 'pending'} statusText={failed ? 'Unavailable' : roomUrl ? 'VDO.Ninja' : 'Opening room…'}>
+      tone={failed ? 'error' : 'pending'} statusText={failed ? 'Unavailable' : roomUrl ? 'VDO.Ninja' : 'Opening room…'}
+      mediaControls={(
+        <div className="call-panel__media-controls" role="group" aria-label="Camera and microphone">
+          <button className="call-panel__control" type="button" aria-label={micLabel}
+            title={micEnabled === null ? waitingLabel : micLabel} aria-pressed={micEnabled ?? false}
+            disabled={micEnabled === null} onClick={() => toggleMedia('mic')}>
+            <Icon name={micEnabled ? 'mic' : 'micOff'} size={17} />
+          </button>
+          <button className="call-panel__control" type="button" aria-label={cameraLabel}
+            title={cameraEnabled === null ? waitingLabel : cameraLabel} aria-pressed={cameraEnabled ?? false}
+            disabled={cameraEnabled === null} onClick={() => toggleMedia('camera')}>
+            <Icon name={cameraEnabled ? 'video' : 'videoOff'} size={17} />
+          </button>
+        </div>
+      )}>
       <div className="call-panel__body">
         {roomUrl ? (
           <iframe
+            ref={frameRef}
             className="call-panel__embed"
             src={roomUrl}
             title="VDO.Ninja video call"
-            allow="clipboard-write; camera; microphone; display-capture; fullscreen; autoplay"
+            allow={`clipboard-write; camera ${MEDIA_ORIGINS}; microphone ${MEDIA_ORIGINS}; display-capture ${MEDIA_ORIGINS}; fullscreen; autoplay`}
             allowFullScreen
             referrerPolicy="no-referrer"
           />

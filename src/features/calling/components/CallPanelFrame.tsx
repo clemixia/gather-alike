@@ -6,6 +6,7 @@ interface CallPanelFrameProps {
   partnerName: string;
   statusText: string;
   tone: 'pending' | 'error';
+  mediaControls: ReactNode;
   children: ReactNode;
   onEndCall: () => void;
 }
@@ -20,6 +21,7 @@ export default function CallPanelFrame({
   partnerName,
   statusText,
   tone,
+  mediaControls,
   children,
   onEndCall,
 }: CallPanelFrameProps) {
@@ -44,6 +46,7 @@ export default function CallPanelFrame({
       {children}
 
       <footer className="call-panel__footer">
+        {mediaControls}
         <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
           {CALL_VIEWS.map(({ id, label, icon }) => (
             <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}

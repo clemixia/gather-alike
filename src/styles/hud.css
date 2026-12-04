@@ -1038,7 +1038,8 @@
   padding: 0 12px 11px;
 }
 
-.call-panel__view-modes {
+.call-panel__view-modes,
+.call-panel__media-controls {
   display: flex;
   gap: 2px;
   padding: 3px;
@@ -1064,6 +1065,16 @@
 .call-panel__control:enabled:hover {
   background: rgba(255, 143, 171, 0.2);
   color: #ffcfdf;
+}
+
+.call-panel__media-controls .call-panel__control[aria-pressed='false']:enabled {
+  background: rgba(214, 69, 93, 0.24);
+  color: #ffd7de;
+}
+
+.call-panel__control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .call-panel__end {
@@ -1134,15 +1145,21 @@
     padding: 0 8px 8px;
   }
 
-  .call-panel__view-modes {
-    grid-column: 1 / -1;
-    justify-content: space-around;
-  }
-
   .call-panel__end {
     gap: 4px;
     padding-inline: 4px;
     font-size: 0.72rem;
+  }
+}
+
+@container (max-width: 300px) {
+  .call-panel__footer {
+    flex-wrap: wrap;
+  }
+
+  .call-panel__end {
+    flex-basis: 100%;
+    grid-column: 1 / -1;
   }
 }
 
