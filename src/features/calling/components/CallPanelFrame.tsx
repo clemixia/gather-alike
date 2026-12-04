@@ -1,11 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import Icon from '../../../ui/Icon';
+import type { CallView } from '../vdoLayout';
 import '../../../styles/hud.css';
 
 interface CallPanelFrameProps {
   partnerName: string;
   statusText: string;
   tone: 'pending' | 'error';
+  view: CallView;
+  onViewChange: (view: CallView) => void;
   mediaControls: ReactNode;
   children: ReactNode;
   onEndCall: () => void;
@@ -21,18 +24,18 @@ export default function CallPanelFrame({
   partnerName,
   statusText,
   tone,
+  view,
+  onViewChange,
   mediaControls,
   children,
   onEndCall,
 }: CallPanelFrameProps) {
-  const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
-
   useEffect(() => {
     if (view === 'default') return;
-    const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setView('default'); };
+    const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onViewChange('default'); };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [view]);
+  }, [view, onViewChange]);
 
   const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
   return (
@@ -50,7 +53,7 @@ export default function CallPanelFrame({
         <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
           {CALL_VIEWS.map(({ id, label, icon }) => (
             <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}
-              aria-pressed={view === id} onClick={() => setView(id)}>
+              aria-pressed={view === id} onClick={() => onViewChange(id)}>
               <Icon name={icon} size={17} />
             </button>
           ))}

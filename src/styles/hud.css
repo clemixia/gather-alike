@@ -1384,8 +1384,8 @@
 }
 
 .call-panel--theater {
-  width: 50vw;
-  height: 62dvh;
+  width: min(62vw, 60rem);
+  height: clamp(17rem, 46dvh, 31rem);
 }
 
 .call-panel--fullscreen {
@@ -1423,8 +1423,8 @@
 }
 
 .call-panel--vdo.call-panel--default {
-  width: min(28rem, calc(100vw - var(--hud-left) - var(--hud-right)));
-  height: 40rem;
+  width: min(25rem, calc(100vw - var(--hud-left) - var(--hud-right)));
+  height: 37.5rem;
 }
 
 .call-panel__embed {
