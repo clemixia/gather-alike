@@ -18,9 +18,9 @@ interface Lane {
   vehicles: Phaser.GameObjects.Image[];
 }
 
-const STREET_PADDING = 4096;
 const TILE_CHUNK_WIDTH = 1024;
 const LAMP_SPACING = 320;
+const FAR_LAMP_OFFSET = 44;
 const VEHICLE_GAP = 18;
 const CROSSWALK_STOP_GAP = 14;
 
@@ -33,12 +33,12 @@ export class Street {
   private readonly vehicleLights = new Map<Phaser.GameObjects.Image, SceneryImage>();
   private lightStrength = 0;
 
-  constructor(scene: Phaser.Scene, layout: StreetLayout) {
+  constructor(scene: Phaser.Scene, layout: StreetLayout, lawn: { x: number; width: number }) {
     this.scene = scene;
     this.layout = layout;
     const { nearSidewalk, road } = layout;
-    const left = road.x - STREET_PADDING;
-    const right = road.x + road.width + STREET_PADDING;
+    const left = lawn.x;
+    const right = lawn.x + lawn.width;
     prepareStreetTextures(scene, nearSidewalk.height, road.height);
 
     this.drawSurface(left, right);
@@ -186,16 +186,17 @@ export class Street {
   private placeLights(left: number, right: number) {
     const { nearSidewalk, farSidewalk, crosswalk } = this.layout;
     const center = crosswalk.x + crosswalk.width / 2;
-    const start = center - LAMP_SPACING / 2 - Math.floor((center - left) / LAMP_SPACING) * LAMP_SPACING;
+    const anchor = center - LAMP_SPACING / 2;
+    const start = anchor + Math.ceil((left - anchor) / LAMP_SPACING) * LAMP_SPACING;
     const nearEdge = nearSidewalk.y - 9;
     const farEdge = farSidewalk.y + farSidewalk.height + 10;
-    for (let x = start; x < right; x += LAMP_SPACING) {
+    for (let x = start; x + FAR_LAMP_OFFSET < right; x += LAMP_SPACING) {
       this.scenery.push(this.scene.add.existing(new SceneryImage(this.scene, x, nearEdge, STREET_LAMP))
         .setOrigin(0.5, 1).setDepth(nearEdge).setName('street-light'));
-      this.scenery.push(this.scene.add.existing(new SceneryImage(this.scene, x + 44, farEdge, STREET_LAMP))
+      this.scenery.push(this.scene.add.existing(new SceneryImage(this.scene, x + FAR_LAMP_OFFSET, farEdge, STREET_LAMP))
         .setOrigin(0.5, 1).setDepth(farEdge).setFlipX(true).setName('street-light'));
       this.lampLights.push(this.addLight(x, nearEdge, STREET_LAMP_GLOW, 'street-lamp-light').setOrigin(0.5, 0.75));
-      this.lampLights.push(this.addLight(x + 44, farEdge, STREET_LAMP_GLOW, 'street-lamp-light')
+      this.lampLights.push(this.addLight(x + FAR_LAMP_OFFSET, farEdge, STREET_LAMP_GLOW, 'street-lamp-light')
         .setOrigin(0.5, 0.75).setFlipX(true));
     }
   }

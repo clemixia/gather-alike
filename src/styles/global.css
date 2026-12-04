@@ -240,6 +240,16 @@ a:hover {
 #game-container {
   width: 100%;
   height: 100%;
+  background-color: #465138;
+  background-image: radial-gradient(ellipse at center, transparent 25%, rgba(16, 20, 25, 0.55));
+}
+
+#game-container[data-time-of-day='sunset'] {
+  background-color: #574839;
+}
+
+#game-container[data-time-of-day='evening'] {
+  background-color: #30384a;
 }
 
 .speaking-indicator {

@@ -5,16 +5,7 @@ import { TIME_OF_DAY_LABELS, type TimeOfDay } from '../../game/world/timeOfDay';
 import Icon from '../../ui/Icon';
 import '../../styles/minimap.css';
 
-interface Marker {
-  x: number;
-  y: number;
-}
-
-interface Snapshot {
-  you: Marker;
-  others: Marker[];
-  view: { x: number; y: number; width: number; height: number };
-}
+type Snapshot = NonNullable<ReturnType<MainScene['getMinimapSnapshot']>>;
 
 interface Props {
   getScene: () => MainScene | null;
@@ -179,6 +170,21 @@ export default function MiniMap({ getScene, clock }: Props) {
         <li><span className="minimap__symbol minimap__symbol--partner" aria-hidden="true" />Partner</li>
         <li><span className="minimap__symbol minimap__symbol--view" aria-hidden="true" />View</li>
       </ul>
+
+      <div className="minimap__zoom" role="group" aria-label="World zoom">
+        <button type="button" aria-label="Zoom out" title="Zoom out" disabled={!shot?.zoom.canZoomOut}
+          onClick={() => getScene()?.zoomCamera('out')}>
+          <span aria-hidden="true">−</span>
+        </button>
+        <button type="button" aria-label="Zoom to overview" title="Zoom to overview" disabled={!shot?.zoom.canZoomOut}
+          onClick={() => getScene()?.zoomCamera('overview')}>
+          <Icon name="fullscreen" size={16} />
+        </button>
+        <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!shot?.zoom.canZoomIn}
+          onClick={() => getScene()?.zoomCamera('in')}>
+          <Icon name="plus" size={16} />
+        </button>
+      </div>
     </aside>
   );
 }
@@ -187,6 +193,8 @@ function sameShot(a: Snapshot | null, b: Snapshot | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return (
+    a.zoom.canZoomIn === b.zoom.canZoomIn &&
+    a.zoom.canZoomOut === b.zoom.canZoomOut &&
     near(a.you.x, b.you.x) &&
     near(a.you.y, b.you.y) &&
     near(a.view.x, b.view.x) &&

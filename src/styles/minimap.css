@@ -85,6 +85,39 @@
   border-radius: 2px;
 }
 
+.minimap__zoom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.minimap__zoom button {
+  display: grid;
+  min-height: var(--hud-map-controls-height);
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 213, 225, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 213, 225, 0.09);
+  color: #fff2f6;
+  font: 600 1.1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.minimap__zoom button:enabled:hover {
+  background: rgba(255, 143, 171, 0.25);
+}
+
+.minimap__zoom button:focus-visible {
+  outline: 2px solid #ffc0d0;
+  outline-offset: 1px;
+}
+
+.minimap__zoom button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .minimap__board {
   display: block;
   width: auto;

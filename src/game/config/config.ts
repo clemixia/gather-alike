@@ -19,5 +19,5 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.RESIZE, // canvas = exact window size, no letterbox
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  backgroundColor: '#fff7f8',
+  transparent: true,
 };
