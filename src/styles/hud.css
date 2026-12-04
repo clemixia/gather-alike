@@ -1367,9 +1367,9 @@
 }
 
 @media (min-width: 681px) and (min-height: 560px) {
-  .call-panel--default {
+  .call-panel--vdo.call-panel--default {
     /* Leave space for the map board, its header and legend, and the gap between panels. */
-    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-map-board-height) - 76px);
+    --call-height-limit: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-map-board-height) - 76px);
   }
 }
 
@@ -1379,25 +1379,17 @@
   right: auto;
   bottom: auto;
   left: 50%;
-  max-height: calc(100dvh - var(--call-stage-top) - var(--hud-popup-bottom));
+  --call-height-limit: calc(100dvh - var(--call-stage-top) - var(--hud-popup-bottom));
   transform: translateX(-50%);
 }
 
 .call-panel--theater {
-  width: min(62vw, 60rem);
-  height: clamp(17rem, 46dvh, 31rem);
+  --call-target-width: min(60vw, 60rem);
 }
 
 .call-panel--fullscreen {
   --call-stage-top: max(var(--hud-top), 3.5dvh);
-  left: 53%;
-  width: 68vw;
-  height: 85dvh;
-}
-
-.call-panel--expanded .call-panel__body {
-  display: flex;
-  flex-direction: column;
+  --call-target-width: min(84vw, 92rem);
 }
 
 .call-panel--expanded .call-panel__end {
@@ -1407,31 +1399,45 @@
 
 @media (max-width: 680px) {
   .call-panel--expanded {
-    left: 50%;
-    width: calc(100vw - var(--hud-left) - var(--hud-right));
+    --call-target-width: 100vw;
   }
 }
 
+.call-panel--vdo {
+  --call-chrome-height: 110px;
+  --call-available-height: var(--call-height-limit, calc(100dvh - var(--hud-top) - var(--hud-bottom)));
+  /* Fit the stage and controls inside both viewport limits. Keep room for the toolbar. */
+  width: min(
+    var(--call-target-width, 25rem),
+    calc(100vw - var(--hud-left) - var(--hud-right)),
+    max(302px, calc((var(--call-available-height) - var(--call-chrome-height)) * var(--call-media-aspect)))
+  );
+  max-height: var(--call-available-height);
+}
+
+.call-panel--vdo .call-panel__header {
+  padding-block: 8px;
+}
+
 .call-panel--vdo .call-panel__body {
+  position: relative;
   display: flex;
+  aspect-ratio: var(--call-media-aspect);
+  min-height: 0;
   overflow: hidden;
   padding: 0;
+  background: #15161a;
 }
 
 .call-panel--vdo .call-panel__footer {
-  padding-top: 8px;
-}
-
-.call-panel--vdo.call-panel--default {
-  width: min(25rem, calc(100vw - var(--hud-left) - var(--hud-right)));
-  height: 37.5rem;
+  padding-block: 6px 8px;
 }
 
 .call-panel__embed {
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  min-width: 0;
   border: 0;
   background: #15161a;
 }
@@ -1449,10 +1455,16 @@
 
 @media (max-width: 680px) {
   .call-panel--vdo.call-panel--default {
+    --call-height-limit: min(68dvh, calc(100dvh - var(--hud-top) - var(--hud-popup-bottom)));
     top: var(--hud-top);
     right: var(--hud-right);
     bottom: auto;
     left: auto;
-    max-height: min(63dvh, calc(100dvh - var(--hud-top) - var(--hud-popup-bottom)));
+  }
+}
+
+@media (max-width: 332px) {
+  .call-panel--vdo {
+    --call-chrome-height: 154px;
   }
 }

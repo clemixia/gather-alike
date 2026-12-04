@@ -6,13 +6,16 @@ export interface VdoCallStream {
   localStream?: boolean;
   audioTrack?: boolean;
   videoTrack?: boolean;
+  videoVisible?: boolean;
   muted?: boolean;
   videoMuted?: boolean;
   screenSharing?: boolean;
 }
 
-function tile(x: number, y: number, w: number, h: number) {
-  return { x, y, w, h, c: false, margin: 4 };
+const VIDEO_ASPECT = 16 / 9;
+
+function tile(x: number, y: number, w: number, h: number, crop: boolean) {
+  return { x, y, w, h, c: crop, margin: 3 };
 }
 
 export function getVdoLayout(view: CallView, compact: boolean, streams: readonly VdoCallStream[]) {
@@ -28,40 +31,55 @@ export function getVdoLayout(view: CallView, compact: boolean, streams: readonly
     } else if (stream.localStream) {
       localScreenPending = Boolean(stream.screenSharing);
       if (stream.audioTrack || stream.videoTrack) cameras.push(id);
-    } else {
+    } else if (stream.videoVisible !== false ||
+      typeof stream.muted === 'boolean' || typeof stream.videoMuted === 'boolean') {
       cameras.unshift(id);
     }
   }
 
   // Let the provider lay out an in-progress local share until it has a stream ID.
-  if (localScreenPending && !shares.length) return false;
+  if (localScreenPending && !shares.length) return { layout: false, aspect: VIDEO_ASPECT };
 
   const ids = [...shares, ...cameras];
-  if (ids.length < 2) return false;
-
-  if (view === 'default' || compact) {
-    const height = 100 / ids.length;
-    return Object.fromEntries(ids.map((id, index) => [id, tile(0, height * index, 100, height)]));
-  }
-
+  if (ids.length < 2) return { layout: false, aspect: VIDEO_ASPECT };
+  const narrow = view === 'default' || compact;
   if (!shares.length || !cameras.length) {
-    const width = 100 / ids.length;
-    return Object.fromEntries(ids.map((id, index) => [id, tile(width * index, 0, width, 100)]));
+    const size = 100 / ids.length;
+    return {
+      layout: Object.fromEntries(ids.map((id, index) => [
+        id,
+        narrow ? tile(0, size * index, 100, size, !shares.length)
+          : tile(size * index, 0, size, 100, !shares.length),
+      ])),
+      aspect: narrow ? VIDEO_ASPECT / ids.length : VIDEO_ASPECT * ids.length,
+    };
   }
 
-  if (view === 'theater' && cameras.length === 2) {
-    const screenHeight = 100 / shares.length;
-    return Object.fromEntries([
-      [cameras[0], tile(0, 0, 22, 100)],
-      ...shares.map((id, index) => [id, tile(22, screenHeight * index, 56, screenHeight)]),
-      [cameras[1], tile(78, 0, 22, 100)],
-    ]);
+  if (narrow) {
+    // One screen at full width takes the same height as a row of that width.
+    // Side-by-side cameras need only a fraction of one row.
+    const rows = shares.length + 1 / cameras.length;
+    const screenHeight = 100 / rows;
+    const cameraWidth = 100 / cameras.length;
+    return {
+      layout: Object.fromEntries([
+        ...shares.map((id, index) => [id, tile(0, index * screenHeight, 100, screenHeight, false)]),
+        ...cameras.map((id, index) => [id, tile(index * cameraWidth, shares.length * screenHeight,
+          cameraWidth, screenHeight / cameras.length, true)]),
+      ]),
+      aspect: VIDEO_ASPECT / rows,
+    };
   }
 
+  // Each column fits the same height at its tiles' aspect ratio.
+  const screenWidth = 100 * cameras.length / ids.length;
   const screenHeight = 100 / shares.length;
   const cameraHeight = 100 / cameras.length;
-  return Object.fromEntries([
-    ...shares.map((id, index) => [id, tile(0, screenHeight * index, 76, screenHeight)]),
-    ...cameras.map((id, index) => [id, tile(76, cameraHeight * index, 24, cameraHeight)]),
-  ]);
+  return {
+    layout: Object.fromEntries([
+      ...shares.map((id, index) => [id, tile(0, screenHeight * index, screenWidth, screenHeight, false)]),
+      ...cameras.map((id, index) => [id, tile(screenWidth, cameraHeight * index, 100 - screenWidth, cameraHeight, true)]),
+    ]),
+    aspect: VIDEO_ASPECT * (1 / shares.length + 1 / cameras.length),
+  };
 }

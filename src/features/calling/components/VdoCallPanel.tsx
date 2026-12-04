@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import Icon from '../../../ui/Icon';
 import { getVdoLayout, type CallView, type VdoCallStream } from '../vdoLayout';
@@ -8,6 +8,7 @@ const VDO_ORIGIN = 'https://vdo.ninja';
 const VDO_BACKUP_ORIGIN = 'https://cdn-backup.vdo.ninja';
 const MEDIA_ORIGINS = `${VDO_ORIGIN} ${VDO_BACKUP_ORIGIN}`;
 const ROOM_VALUE = /^[a-f0-9]{32}$/;
+const COMPACT_CALL = '(max-width: 680px)';
 
 interface VdoCallPanelProps {
   coupleId: string;
@@ -26,6 +27,7 @@ function meetingUrl(roomCode: string, password: string, displayName: string) {
     webcam: '',
     autostart: '',
     screensharebutton: '',
+    overlaycontrols: '',
     hideheader: '',
     nohangupbutton: '',
     nofileshare: '',
@@ -53,9 +55,10 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
   const [micEnabled, setMicEnabled] = useState<boolean | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState<boolean | null>(null);
   const [view, setView] = useState<CallView>('default');
-  const [compact, setCompact] = useState(true);
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_CALL).matches);
   const [streams, setStreams] = useState<VdoCallStream[]>([]);
   const lastLayout = useRef('');
+  const { layout, aspect } = useMemo(() => getVdoLayout(view, compact, streams), [view, compact, streams]);
 
   useEffect(() => {
     function handleMediaMessage(event: MessageEvent) {
@@ -84,12 +87,11 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
   }, []);
 
   useEffect(() => {
-    const frame = frameRef.current;
-    if (!frame || !roomUrl) return;
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 540));
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, [roomUrl]);
+    const query = window.matchMedia(COMPACT_CALL);
+    const onChange = (event: MediaQueryListEvent) => setCompact(event.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const frame = frameRef.current?.contentWindow;
@@ -102,12 +104,11 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
   useEffect(() => {
     const frame = frameRef.current?.contentWindow;
     if (!frame || !mediaOrigin) return;
-    const layout = getVdoLayout(view, compact, streams);
     const key = `${mediaOrigin} ${JSON.stringify(layout)}`;
     if (lastLayout.current === key) return;
     lastLayout.current = key;
     frame.postMessage({ layout }, mediaOrigin);
-  }, [view, compact, streams, mediaOrigin]);
+  }, [layout, mediaOrigin]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -139,7 +140,7 @@ export default function VdoCallPanel({ coupleId, partnerName, displayName, onEnd
   const waitingLabel = 'Allow camera and microphone access to use these controls';
 
   return (
-    <CallPanelFrame partnerName={partnerName} onEndCall={onEndCall} view={view} onViewChange={setView}
+    <CallPanelFrame partnerName={partnerName} onEndCall={onEndCall} view={view} onViewChange={setView} aspect={aspect}
       tone={failed ? 'error' : 'pending'} statusText={failed ? 'Unavailable' : roomUrl ? 'VDO.Ninja' : 'Opening room…'}
       mediaControls={(
         <div className="call-panel__media-controls" role="group" aria-label="Camera and microphone">

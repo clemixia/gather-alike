@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import Icon from '../../../ui/Icon';
 import type { CallView } from '../vdoLayout';
 import '../../../styles/hud.css';
@@ -7,6 +7,7 @@ interface CallPanelFrameProps {
   partnerName: string;
   statusText: string;
   tone: 'pending' | 'error';
+  aspect: number;
   view: CallView;
   onViewChange: (view: CallView) => void;
   mediaControls: ReactNode;
@@ -24,6 +25,7 @@ export default function CallPanelFrame({
   partnerName,
   statusText,
   tone,
+  aspect,
   view,
   onViewChange,
   mediaControls,
@@ -39,7 +41,8 @@ export default function CallPanelFrame({
 
   const viewClass = view === 'default' ? 'call-panel--default' : `call-panel--expanded call-panel--${view}`;
   return (
-    <section className={`call-panel call-panel--active call-panel--vdo ${viewClass}`} aria-label="Call">
+    <section className={`call-panel call-panel--active call-panel--vdo ${viewClass}`} aria-label="Call"
+      style={{ '--call-media-aspect': aspect } as CSSProperties}>
       <header className="call-panel__header">
         <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
         <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>

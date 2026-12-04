@@ -29,7 +29,7 @@ The sidebar and page footers show the release version alongside the installed bu
 
 The test branch uses the public `vdo.ninja` service with the app’s existing Supabase settings. VDO.Ninja controls device permissions, media connections, and any relay traffic it uses. Keep the room link between the two people in the home.
 
-**Default** stacks the shared screen, your partner, and your own preview. **Theater** places the shared screen between the cameras. **Fullscreen** gives the shared screen more space and stacks the cameras beside it. Without a share, the wider views place the cameras side by side. Narrow screens keep the tiles stacked, and switching views keeps the same room open.
+**Default** places a shared screen above the cameras. **Theater** and **Fullscreen** place it beside a stack of camera tiles, with more room in Fullscreen. The panel fits its video layout as feeds arrive or leave. Shared screens stay in frame, and switching views keeps the same room open.
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
