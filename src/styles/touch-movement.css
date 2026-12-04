@@ -1,4 +1,5 @@
 .hud-home.hud-home--tablet {
+  --hud-map-controls-height: 44px;
   --hud-touch-key: clamp(44px, 5.8dvh, 52px);
   --hud-touch-size: calc(var(--hud-touch-key) * 3 + 24px);
   --hud-touch-bottom: calc(var(--hud-bottom) + 36px);

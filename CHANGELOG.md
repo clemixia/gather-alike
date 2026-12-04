@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Zoom in, zoom out, or fit the entire world using the controls below the map.
+
+### Fixed
+
+- The highway and traffic stop at the edges of the greenfield.
+
 ## [1.2.0] - 2026-12-03
 
 Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.

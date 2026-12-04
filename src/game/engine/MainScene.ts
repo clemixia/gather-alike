@@ -87,7 +87,6 @@ const STATUS_ICON_SIZE = 7.15;
 const STATUS_ICON_GAP = 3;
 
 // 🎥 Camera
-const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 3;
 const ZOOM_DEFAULT = 2; // close enough that you feel inside the room
 const ZOOM_ENTRY = 0.95; // the whole house, before the arrival zoom-in
@@ -168,6 +167,7 @@ export default class MainScene extends Phaser.Scene {
   private panOffset = { x: 0, y: 0 };
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
+  private cameraFittedToWorld = false;
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
   private callPartnerPosition: Position | null = null;
@@ -289,7 +289,6 @@ export default class MainScene extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
     });
 
-    // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
     this.setupCamera();
     this.street?.setLightStrength(this.worldLighting.update(this.cameras.main));
@@ -298,16 +297,23 @@ export default class MainScene extends Phaser.Scene {
     this.input.on(
       'wheel',
       (
-        _pointer: Phaser.Input.Pointer,
+        pointer: Phaser.Input.Pointer,
         _objects: unknown[],
         _deltaX: number,
         deltaY: number
       ) => {
-        this.nudgeZoom(deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+        if (deltaY && !pointer.event.ctrlKey && !pointer.event.metaKey) {
+          this.zoomCamera(deltaY < 0 ? 'in' : 'out');
+        }
       }
     );
-    this.input.keyboard?.on('keydown-EQUAL', () => this.nudgeZoom(ZOOM_STEP));
-    this.input.keyboard?.on('keydown-MINUS', () => this.nudgeZoom(1 / ZOOM_STEP));
+    const zoomWithKeyboard = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || this.isMovementBlocked()) return;
+      if (event.key === '+' || event.key === '=') this.zoomCamera('in');
+      else if (event.key === '-') this.zoomCamera('out');
+    };
+    window.addEventListener('keydown', zoomWithKeyboard);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', zoomWithKeyboard));
 
     // Input
     if (this.input.keyboard) {
@@ -360,7 +366,7 @@ export default class MainScene extends Phaser.Scene {
       if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
-      if (this.draggingFurniture) return;
+      if (this.draggingFurniture || this.cameraFittedToWorld) return;
       this.panning = true;
       this.panStart = {
         pointerX: pointer.x,
@@ -396,6 +402,7 @@ export default class MainScene extends Phaser.Scene {
     this.stoodUpAt = null;
     this.panOffset = { x: 0, y: 0 };
     this.panning = false;
+    this.cameraFittedToWorld = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
     this.touchDirection = null;
@@ -486,7 +493,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     const street = getStreetLayout(layout);
-    this.street = new Street(this, street);
+    this.street = new Street(this, street, lawn);
     const { road, crosswalk } = street;
     const crossingRight = crosswalk.x + crosswalk.width;
     const roadRight = road.x + road.width;
@@ -644,6 +651,8 @@ export default class MainScene extends Phaser.Scene {
     if (!layout) return;
     const { x, y, width, height } = getWalkableBounds(layout);
     this.physics.world.setBounds(x, y, width, height);
+    const lawn = this.worldLawn;
+    if (lawn) this.cameras.main.setBounds(lawn.x, lawn.y, lawn.width, lawn.height);
   }
 
   /** Arrival shot: open on the whole house, then settle in on the character. */
@@ -657,16 +666,55 @@ export default class MainScene extends Phaser.Scene {
     // Phaser aims at (target - followOffset), hence the positive lift.
     cam.startFollow(this.localPhysicsBody, false, 1, 1, 0, FOCUS_LIFT);
 
-    cam.setZoom(ZOOM_ENTRY);
-    cam.zoomTo(ZOOM_DEFAULT, ZOOM_ENTRY_MS, 'Sine.easeInOut');
+    const fitZoom = this.getWorldFitZoom();
+    cam.setZoom(Math.max(ZOOM_ENTRY, fitZoom));
+    cam.zoomTo(Math.max(ZOOM_DEFAULT, fitZoom), ZOOM_ENTRY_MS, 'Sine.easeInOut');
+    this.updateCameraViewport();
     cam.fadeIn(320, 255, 247, 248); // same blush as the page background
     this.input.setDefaultCursor('grab');
   }
 
-  private nudgeZoom(factor: number) {
-    if (this.isPlayerPaused()) return;
+  private getWorldFitZoom() {
+    const lawn = this.worldLawn;
+    if (!lawn) return ZOOM_ENTRY;
+    const { width, height } = this.scale.baseSize;
+    return Math.min(Math.max(1, width) / lawn.width, Math.max(1, height) / lawn.height);
+  }
+
+  public zoomCamera(direction: 'in' | 'out' | 'fit') {
+    if (this.isPlayerPaused() || !this.worldLawn) return;
     const cam = this.cameras.main;
-    cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX));
+    const fitZoom = this.getWorldFitZoom();
+    const zoom = direction === 'fit' ? fitZoom : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+
+    cam.zoomEffect.reset();
+    this.cameraFittedToWorld = zoom <= fitZoom;
+    if (this.cameraFittedToWorld) {
+      this.endPan();
+      this.panOffset.x = 0;
+      this.panOffset.y = 0;
+    }
+    cam.setZoom(Phaser.Math.Clamp(zoom, fitZoom, Math.max(ZOOM_MAX, fitZoom)));
+    this.updateCameraViewport();
+  }
+
+  private updateCameraViewport() {
+    const lawn = this.worldLawn;
+    if (!lawn) return;
+    const cam = this.cameras.main;
+    const { width, height } = this.scale.baseSize;
+    const fitZoom = this.getWorldFitZoom();
+    const zoom = this.cameraFittedToWorld ? fitZoom : Math.max(cam.zoom, fitZoom);
+    if (cam.zoom !== zoom) cam.setZoom(zoom);
+
+    // Clip scenery and traffic at the lawn when a canvas axis is wider than the map.
+    const viewWidth = Math.min(width, Math.floor(lawn.width * zoom + 1e-6));
+    const viewHeight = Math.min(height, Math.floor(lawn.height * zoom + 1e-6));
+    const x = Math.floor((width - viewWidth) / 2);
+    const y = Math.floor((height - viewHeight) / 2);
+    if (cam.width !== viewWidth || cam.height !== viewHeight || cam.x !== x || cam.y !== y) {
+      cam.setViewport(x, y, viewWidth, viewHeight);
+    }
   }
 
   private endPan() {
@@ -680,6 +728,7 @@ export default class MainScene extends Phaser.Scene {
     you: { x: number; y: number };
     others: { x: number; y: number }[];
     view: { x: number; y: number; width: number; height: number };
+    zoom: { canZoomIn: boolean; canZoomOut: boolean };
   } | null {
     if (!this.isReady || !this.localPhysicsBody) return null;
 
@@ -689,17 +738,20 @@ export default class MainScene extends Phaser.Scene {
       others.push({ x: container.x, y: container.y });
     });
 
-    const view = this.cameras.main.worldView;
+    const cam = this.cameras.main;
+    const view = cam.worldView;
+    const canZoom = !this.isPlayerPaused();
     return {
       you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
       others,
       view: { x: view.x, y: view.y, width: view.width, height: view.height },
+      zoom: { canZoomIn: canZoom && cam.zoom < ZOOM_MAX, canZoomOut: canZoom && cam.zoom > this.getWorldFitZoom() },
     };
   }
 
   /** Shift the follow so the camera looks at a world point (mini-map click). */
   public lookAt(worldX: number, worldY: number) {
-    if (!this.localPhysicsBody) return;
+    if (!this.localPhysicsBody || this.cameraFittedToWorld) return;
     this.panOffset.x = worldX - this.localPhysicsBody.x;
     this.panOffset.y = worldY - this.localPhysicsBody.y;
     this.clampPanOffset();
@@ -766,6 +818,7 @@ export default class MainScene extends Phaser.Scene {
 
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
+    this.updateCameraViewport();
     const dt = delta / 1000;
 
     if (this.panning) {
@@ -977,7 +1030,6 @@ export default class MainScene extends Phaser.Scene {
 
     this.applyWorldObjectDepths();
 
-    // 🎥 Centred on the character, draggable, no mask
     this.updateCamera(delta);
     if (this.worldLighting) {
       const lightStrength = this.worldLighting.update(this.cameras.main);
