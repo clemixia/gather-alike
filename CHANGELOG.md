@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Nearby calls automatically join a shared VDO.Ninja room inside the call panel using each player’s nickname.
+
 ## [1.2.0] - 2026-12-03
 
 Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.
