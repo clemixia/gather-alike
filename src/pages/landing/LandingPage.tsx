@@ -29,13 +29,13 @@ const FEATURES: Feature[] = [
     icon: 'video',
     tab: 'Talk by walking closer',
     hint: 'Calls open on their own',
-    title: 'Your call starts when you stand close',
+    title: 'Your call opens when you stand close',
     body:
-      'No links, no ringing, no "can you hear me?". Walk into the same room and step near each other, and the video call opens after about a second. Wander off and it closes just as quietly.',
+      'Walk into the same room and step near each other. The call panel opens with your shared Huddle room ready to join. Step away to leave.',
     points: [
-      'Connects automatically inside the same room',
+      'Join inside your home with no new account',
       'Mute your mic or hide your camera whenever you like',
-      'A little speaker icon shows who is talking',
+      'Share your screen on supported devices',
     ],
     art: (
       <>
@@ -162,7 +162,7 @@ const FAQ = [
   },
   {
     q: 'How do the voice and video calls start?',
-    a: 'Stand in the same room, close to each other, and the call connects after about a second. Step away and it ends on its own. Your browser will ask for microphone and camera permission the first time, and calls need a secure (https) connection.',
+    a: 'Stand near each other in the same room and select Start call in the Huddle panel. Your browser asks for microphone and camera permissions when you enable them. Step away or select End call to leave.',
   },
   {
     q: 'Can we use it on our phones?',

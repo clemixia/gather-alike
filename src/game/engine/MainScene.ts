@@ -160,8 +160,6 @@ export default class MainScene extends Phaser.Scene {
   private draggingFurniture: FurnitureDrag | null = null;
   private selectedFurnitureId: string | null = null;
   private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
-  private partnerSpeaking = false;
-  private speakingIndicator: Phaser.GameObjects.Text | null = null;
   public isReady = false;
 
   // Camera — how far the view is dragged away from the character, in world px
@@ -170,7 +168,7 @@ export default class MainScene extends Phaser.Scene {
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
-  private callPartnerPosition: Position | null = null;
+  private callPartnerPosition: PlayerPosition | null = null;
   private partnerInCallRange = false;
 
   // Broadcast throttling
@@ -420,7 +418,6 @@ export default class MainScene extends Phaser.Scene {
     this.draggingFurniture = null;
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
-    this.speakingIndicator = null;
     this.furnitureCollider = null as unknown as Phaser.Physics.Arcade.Collider;
   }
 
@@ -955,26 +952,6 @@ export default class MainScene extends Phaser.Scene {
       this.positionPlayerLabel(rp.nameText, rp.statusIcon, rp.avatar.getLabelAnchor());
     });
 
-    // Speaking indicator above partner avatar
-    const firstRemote = this.remotePlayers.values().next().value;
-    if (this.partnerSpeaking && firstRemote) {
-      if (!this.speakingIndicator) {
-        this.speakingIndicator = this.add
-          .text(0, 0, '🔊', { fontSize: '18px' })
-          .setOrigin(0.5)
-          .setDepth(1000);
-      }
-      const label = firstRemote.avatar.getLabelAnchor();
-      const indicatorX = label.x + 18;
-      const indicatorY = label.y + 14;
-      const pulse = 1 + Math.sin(_time / 120) * 0.18;
-      this.speakingIndicator.setPosition(indicatorX, indicatorY);
-      this.speakingIndicator.setScale(pulse);
-    } else if (this.speakingIndicator) {
-      this.speakingIndicator.destroy();
-      this.speakingIndicator = null;
-    }
-
     this.applyWorldObjectDepths();
 
     // 🎥 Centred on the character, draggable, no mask
@@ -1177,10 +1154,6 @@ export default class MainScene extends Phaser.Scene {
       rp.statusIcon.destroy();
       this.remotePlayers.delete(userId);
     }
-    if (this.remotePlayers.size === 0 && this.speakingIndicator) {
-      this.speakingIndicator.destroy();
-      this.speakingIndicator = null;
-    }
   }
 
   public clearRemotePlayers() {
@@ -1190,10 +1163,6 @@ export default class MainScene extends Phaser.Scene {
       rp.statusIcon.destroy();
     });
     this.remotePlayers.clear();
-    if (this.speakingIndicator) {
-      this.speakingIndicator.destroy();
-      this.speakingIndicator = null;
-    }
   }
 
   // ─── Local Avatar ───
@@ -1205,13 +1174,14 @@ export default class MainScene extends Phaser.Scene {
     }
   }
 
-  public setCallPartnerPosition(position: Position | null) {
+  public setCallPartnerPosition(position: PlayerPosition | null) {
     this.callPartnerPosition = position;
     this.updateCallRange();
   }
 
   private updateCallRange() {
     const inRange = this.callPartnerPosition !== null &&
+      this.callPartnerPosition.room === (this.currentRoom?.id ?? null) &&
       isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
     if (inRange === this.partnerInCallRange) return false;
 
@@ -1592,14 +1562,6 @@ export default class MainScene extends Phaser.Scene {
 
   public clearFurnitureSelection() {
     this.clearSelection();
-  }
-
-  public setPartnerSpeaking(speaking: boolean) {
-    this.partnerSpeaking = speaking;
-    if (!speaking && this.speakingIndicator) {
-      this.speakingIndicator.destroy();
-      this.speakingIndicator = null;
-    }
   }
 
   private *furnitureOverlapping(left: number, top: number, right: number, bottom: number) {
