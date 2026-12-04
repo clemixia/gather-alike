@@ -9,6 +9,7 @@
 ### Fixed
 
 - The highway and traffic stop at the edges of the greenfield.
+- Outdoor lighting stays consistent across the full map, and the backdrop follows the time of day.
 
 ## [1.2.0] - 2026-12-03
 

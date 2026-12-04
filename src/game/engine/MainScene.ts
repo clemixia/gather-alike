@@ -261,7 +261,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.doorBodies = this.physics.add.staticGroup();
-    this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
+    this.worldLighting = new WorldLighting(this, this.timeOfDay);
     this.buildWorld();
 
     const spawn = this.spawnPosition ?? this.currentLayout?.spawn ?? { x: 400, y: 300 };
@@ -291,7 +291,7 @@ export default class MainScene extends Phaser.Scene {
 
     this.applyWorldBounds();
     this.setupCamera();
-    this.street?.setLightStrength(this.worldLighting.update(this.cameras.main));
+    this.street?.setLightStrength(this.worldLighting.update());
 
     // 🔍 Zoom: mouse wheel OR + / - keys
     this.input.on(
@@ -670,7 +670,7 @@ export default class MainScene extends Phaser.Scene {
     cam.setZoom(Math.max(ZOOM_ENTRY, fitZoom));
     cam.zoomTo(Math.max(ZOOM_DEFAULT, fitZoom), ZOOM_ENTRY_MS, 'Sine.easeInOut');
     this.updateCameraViewport();
-    cam.fadeIn(320, 255, 247, 248); // same blush as the page background
+    cam.fadeIn(320);
     this.input.setDefaultCursor('grab');
   }
 
@@ -1032,7 +1032,7 @@ export default class MainScene extends Phaser.Scene {
 
     this.updateCamera(delta);
     if (this.worldLighting) {
-      const lightStrength = this.worldLighting.update(this.cameras.main);
+      const lightStrength = this.worldLighting.update();
       this.street?.setLightStrength(lightStrength);
     }
   }
