@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import Icon from '../../../ui/Icon';
 import { getVdoLayout, type CallView, type VdoCallStream } from '../vdoLayout';
+import embedStyles from '../vdoEmbed.css?raw';
 import CallPanelFrame from './CallPanelFrame';
 
 const VDO_ORIGIN = 'https://vdo.ninja';
 const VDO_BACKUP_ORIGIN = 'https://cdn-backup.vdo.ninja';
 const MEDIA_ORIGINS = `${VDO_ORIGIN} ${VDO_BACKUP_ORIGIN}`;
 const ROOM_VALUE = /^[a-f0-9]{32}$/;
-const COMPACT_CALL = '(max-width: 680px)';
+const COMPACT_CALL = '(max-width: 680px), (max-aspect-ratio: 4/5)';
 
 interface VdoCallPanelProps {
   coupleId: string;
@@ -27,7 +28,9 @@ function meetingUrl(roomCode: string, password: string, displayName: string) {
     webcam: '',
     autostart: '',
     screensharebutton: '',
+    screensharetype: '3',
     overlaycontrols: '',
+    base64css: btoa(encodeURIComponent(embedStyles)),
     hideheader: '',
     nohangupbutton: '',
     nofileshare: '',

@@ -98,12 +98,6 @@
     - var(--hud-room-light-height) - var(--hud-room-gap) - 10px));
 }
 
-@media (max-width: 1024px) {
-  .hud-home--tablet .call-panel--fullscreen {
-    max-height: calc(100dvh - var(--call-stage-top) - var(--hud-room-bottom));
-  }
-}
-
 @media (max-width: 680px) {
   .hud-home.hud-home--tablet {
     --hud-touch-key: 44px;

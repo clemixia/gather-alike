@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import Icon from '../../../ui/Icon';
 import type { CallView } from '../vdoLayout';
 import '../../../styles/hud.css';
@@ -16,9 +16,9 @@ interface CallPanelFrameProps {
 }
 
 const CALL_VIEWS = [
-  { id: 'theater', label: 'Theater Mode', icon: 'theaterMode' },
-  { id: 'fullscreen', label: 'Fullscreen', icon: 'fullscreen' },
-  { id: 'default', label: 'Default Screen', icon: 'defaultScreen' },
+  { id: 'default', label: 'Default Screen', name: 'Default', icon: 'defaultScreen' },
+  { id: 'theater', label: 'Theater Mode', name: 'Theater', icon: 'theaterMode' },
+  { id: 'fullscreen', label: 'Fullscreen', name: 'Fullscreen', icon: 'fullscreen' },
 ] as const;
 
 export default function CallPanelFrame({
@@ -32,6 +32,8 @@ export default function CallPanelFrame({
   children,
   onEndCall,
 }: CallPanelFrameProps) {
+  const defaultViewRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (view === 'default') return;
     const onEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') onViewChange('default'); };
@@ -46,18 +48,32 @@ export default function CallPanelFrame({
       <header className="call-panel__header">
         <span className="call-panel__icon"><Icon name="phone" size={17} /></span>
         <h2 className="call-panel__name" title={partnerName}>{partnerName}</h2>
-        <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
+        <div className="call-panel__header-actions">
+          <span className="call-panel__status" data-tone={tone} role="status">{statusText}</span>
+          {view === 'fullscreen' && (
+            <button className="call-panel__control call-panel__exit-full" type="button"
+              aria-label="Exit full view" title="Exit full view" onClick={() => {
+                onViewChange('default');
+                defaultViewRef.current?.focus();
+              }}>
+              <Icon name="close" size={17} />
+              <span className="call-panel__control-label">Exit full view</span>
+            </button>
+          )}
+        </div>
       </header>
 
       {children}
 
       <footer className="call-panel__footer">
         {mediaControls}
-        <div className="call-panel__view-modes" role="group" aria-label="Call preview size">
-          {CALL_VIEWS.map(({ id, label, icon }) => (
-            <button key={id} className="call-panel__control" type="button" aria-label={label} title={label}
+        <div className="call-panel__view-modes" role="group" aria-label="Call view">
+          {CALL_VIEWS.map(({ id, label, name, icon }) => (
+            <button key={id} ref={id === 'default' ? defaultViewRef : undefined}
+              className="call-panel__control" type="button" aria-label={label} title={label}
               aria-pressed={view === id} onClick={() => onViewChange(id)}>
               <Icon name={icon} size={17} />
+              <span className="call-panel__control-label">{name}</span>
             </button>
           ))}
         </div>
