@@ -9,7 +9,6 @@ import { useChat } from '../../features/chat/hooks/useChat';
 import { useActions, type ActionEvent } from '../../features/interactions/hooks/useActions';
 import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
-import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
 import VersionMark from '../../ui/VersionMark';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
@@ -19,14 +18,11 @@ import EmojiPicker from '../../features/chat/components/EmojiPicker';
 import ActionBar from './ActionBar';
 import TouchMovement from './TouchMovement';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
-import CallPanel from '../../features/calling/components/CallPanel';
+import VdoCallPanel from '../../features/calling/components/VdoCallPanel';
 import type { Room } from '../../game/world/rooms';
 import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { FurnitureType } from '../../game/entities/furniture';
-import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIndicator';
-import { useMediaSettings } from '../../features/calling/hooks/useMediaSettings';
-import MediaControls from '../../features/calling/components/MediaControls';
 import MiniMap from './MiniMap';
 import { useDeviceTime } from '../../hooks/useDeviceTime';
 import { useRoomLights } from '../../hooks/useRoomLights';
@@ -83,12 +79,6 @@ export default function HomePage() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [callDismissed, setCallDismissed] = useState(false);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
-  const {
-    micEnabled: micPreference,
-    cameraEnabled: cameraPreference,
-    setMicEnabled: setMicPreference,
-    setCameraEnabled: setCameraPreference,
-  } = useMediaSettings();
 
   const { remotePlayers, partnerOnline, sendPosition } = useMultiplayer(
     couple?.couple_id ?? null,
@@ -131,7 +121,7 @@ export default function HomePage() {
   const partnerId = couple?.partner_id ?? null;
   const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
   const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
-  const callNear = near && !callDismissed &&
+  const canOpenCall = near &&
     allowsProximityCall(localStatus, callAnswer) && allowsProximityCall(partnerStatus, partnerAnswer);
 
   const [previousNear, setPreviousNear] = useState(near);
@@ -141,84 +131,6 @@ export default function HomePage() {
       setCallDismissed(false);
       setCallAnswer(null);
       setSleepNoticeDismissed(false);
-    }
-  }
-
-  const dismissCall = useCallback(() => setCallDismissed(true), []);
-  const dismissRemoteCall = useCallback(() => { if (near) dismissCall(); }, [near, dismissCall]);
-  const {
-    supported: webrtcSupported,
-    callState,
-    localStream,
-    remoteStream,
-    localScreenStream,
-    remoteScreenStream,
-    screenShareSupported,
-    screenSharePending,
-    screenShareError,
-    startShare,
-    stopShare,
-    micEnabled,
-    cameraEnabled,
-    error: callError,
-    deviceNotice,
-    retryCall,
-    toggleMic,
-    toggleCamera,
-    endCall,
-  } = useCall({
-    coupleId: couple?.couple_id ?? null,
-    userId: session?.user?.id ?? null,
-    partnerId: couple?.partner_id ?? null,
-    accessToken: session?.access_token,
-    near: callNear,
-    preferredMicEnabled: micPreference,
-    preferredCameraEnabled: cameraPreference,
-    onMicPreferenceChange: setMicPreference,
-    onCameraPreferenceChange: setCameraPreference,
-    onRemoteEnd: dismissRemoteCall,
-  });
-
-  const partnerSpeaking = useSpeakingIndicator(remoteStream, callState === 'connected');
-  const localSpeaking = useSpeakingIndicator(localStream, Boolean(localStream) && micEnabled);
-
-  async function handleToggleMic() {
-    if (localStream) {
-      await toggleMic();
-      return;
-    }
-
-    const next = !micPreference;
-    setMicPreference(next);
-
-    // If turning mic on outside a call, request permission early.
-    if (next && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        tempStream.getTracks().forEach((track) => track.stop());
-      } catch {
-        setMicPreference(false);
-      }
-    }
-  }
-
-  async function handleToggleCamera() {
-    if (localStream) {
-      await toggleCamera();
-      return;
-    }
-
-    const next = !cameraPreference;
-    setCameraPreference(next);
-
-    // If turning camera on outside a call, request permission early.
-    if (next && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        tempStream.getTracks().forEach((track) => track.stop());
-      } catch {
-        setCameraPreference(false);
-      }
     }
   }
 
@@ -315,12 +227,6 @@ export default function HomePage() {
     const scene = gameRef.current?.getScene();
     scene?.updateLocalAvatar(avatar);
   }, [avatar, sceneReady]);
-
-    useEffect(() => {
-    if (!sceneReady) return;
-    const scene = gameRef.current?.getScene();
-    scene?.setPartnerSpeaking(partnerSpeaking);
-  }, [partnerSpeaking, sceneReady]);
 
   if (!isSupabaseConfigured()) {
     return (
@@ -430,8 +336,7 @@ export default function HomePage() {
   }
 
   function handleEndCall() {
-    if (near) dismissCall();
-    endCall();
+    setCallDismissed(true);
     gameRef.current?.getScene()?.walkAwayFromPartner();
   }
 
@@ -452,7 +357,6 @@ export default function HomePage() {
     }
 
     if (status === 'offline' || status === 'sleeping') {
-      endCall();
       setChatOpen(false);
       setEmojiOpen(false);
       setCatalogOpen(false);
@@ -473,7 +377,7 @@ export default function HomePage() {
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const showCall = callNear || callState !== 'idle';
+  const showCall = canOpenCall && !callDismissed;
   const pendingCall = near && !showCall && !callDismissed && callAnswer !== 'declined';
   const askToCall = pendingCall && needsCallAnswer(mode) && !callAnswer &&
     partnerStatus !== 'sleeping' && partnerAnswer !== 'declined';
@@ -614,13 +518,10 @@ export default function HomePage() {
         statusControl={<StatusPicker status={localStatus} canSleep={canSleep} disabled={!sceneReady}
           onOpen={() => setCanSleep(gameRef.current?.getScene()?.canSleepHere() ?? false)}
           onSelect={handleStatusSelection} />}>
-        <MediaControls
-          supported={webrtcSupported}
-          micEnabled={localStream ? micEnabled : micPreference}
-          cameraEnabled={localStream ? cameraEnabled : cameraPreference}
-          onToggleMic={() => void handleToggleMic()}
-          onToggleCamera={() => void handleToggleCamera()}
-        />
+        <button className="hud-btn" type="button" title="Open nearby call" aria-label="Open nearby call"
+          aria-expanded={showCall} disabled={!canOpenCall || showCall} onClick={() => setCallDismissed(false)}>
+          <Icon name="video" size={18} />
+        </button>
       </ActionBar>
 
       {sceneReady && (
@@ -647,26 +548,11 @@ export default function HomePage() {
       )}
 
       {showCall && (
-        <CallPanel
-          callState={callState}
-          supported={webrtcSupported}
+        <VdoCallPanel
+          key={couple.couple_id}
+          coupleId={couple.couple_id}
           partnerName={partnerName}
-          localName={avatar.name}
-          localStream={localStream}
-          remoteStream={remoteStream}
-          localScreenStream={localScreenStream}
-          remoteScreenStream={remoteScreenStream}
-          screenShareSupported={screenShareSupported}
-          screenSharePending={screenSharePending}
-          screenShareError={screenShareError}
-          onStartShare={startShare}
-          onStopShare={stopShare}
-          cameraEnabled={cameraEnabled}
-          partnerSpeaking={partnerSpeaking}
-          localSpeaking={localSpeaking}
-          error={callError}
-          deviceNotice={deviceNotice}
-          onRetry={callNear ? retryCall : undefined}
+          displayName={avatar.name}
           onEndCall={handleEndCall}
         />
       )}

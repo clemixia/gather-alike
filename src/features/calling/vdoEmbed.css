@@ -1,0 +1,34 @@
+/* Loaded inside the VDO.Ninja iframe so screen capture keeps its browser click gesture. */
+#subControlButtons {
+  background: #2c222df2 !important;
+  border: 1px solid #ffe1ed33;
+}
+
+#subControlButtons #screenshare3button {
+  background: #634153;
+  color: #ffe3ee;
+}
+
+#subControlButtons #screenshare3button[aria-pressed='true'] {
+  background: #2e5f4d;
+  color: #dcfff0;
+}
+
+@media (min-width: 380px) {
+  #subControlButtons #screenshare3button {
+    width: auto;
+    padding-inline: 0.55em;
+    white-space: nowrap;
+  }
+
+  #subControlButtons #screenshare3button::after {
+    margin-inline-start: 0.35em;
+    font: 700 0.72em system-ui, sans-serif;
+    vertical-align: middle;
+    content: 'Share screen';
+  }
+
+  #subControlButtons #screenshare3button[aria-pressed='true']::after {
+    content: 'Stop sharing';
+  }
+}
