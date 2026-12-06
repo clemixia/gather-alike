@@ -5,11 +5,11 @@ import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { isSupabaseConfigured } from '../../lib/env';
 import { RELEASE_NOTES_PATH, releases } from '../../lib/releaseNotes';
 import Icon, { type IconName } from '../../ui/Icon';
-import MarchingCouple from '../../ui/MarchingCouple';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
 import DownloadAppButton from './DownloadAppButton';
+import HousePreview from './HousePreview';
 import SiteHeader from './SiteHeader';
 
 interface Feature {
@@ -180,22 +180,6 @@ const HEARTS = [
   { left: 88, size: 14, delay: 8.8, duration: 13 },
 ];
 
-/** Scattered tufts along the lawn strip, using the same art as the yard. */
-const GRASS_TUFTS = [
-  { left: 4, bottom: 8, n: 2, size: 11 },
-  { left: 13, bottom: 34, n: 5, size: 9 },
-  { left: 21, bottom: 6, n: 1, size: 12 },
-  { left: 29, bottom: 42, n: 3, size: 9 },
-  { left: 37, bottom: 12, n: 6, size: 11 },
-  { left: 46, bottom: 30, n: 4, size: 10 },
-  { left: 55, bottom: 7, n: 2, size: 12 },
-  { left: 63, bottom: 38, n: 1, size: 9 },
-  { left: 71, bottom: 10, n: 5, size: 11 },
-  { left: 80, bottom: 28, n: 3, size: 10 },
-  { left: 88, bottom: 6, n: 6, size: 12 },
-  { left: 95, bottom: 36, n: 4, size: 9 },
-];
-
 export default function LandingPage() {
   const { session, loading } = useAuth();
   const configured = isSupabaseConfigured();
@@ -357,65 +341,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <Reveal delay={120}>
-              <div
-                className="hero-room"
-                role="img"
-                aria-label="A cozy 2D room where two characters walk a lap together past a sofa, a table and a bed"
-              >
-                <span className="hero-room__lawn" aria-hidden="true">
-                  {GRASS_TUFTS.map((tuft) => (
-                    <img
-                      key={`${tuft.left}-${tuft.n}`}
-                      src={`/assets/grass/${tuft.n}.png`}
-                      style={{ left: `${tuft.left}%`, bottom: `${tuft.bottom}%` }}
-                      height={tuft.size}
-                      alt=""
-                    />
-                  ))}
-                </span>
-                <span className="hero-room__wall" aria-hidden="true" />
-
-                <img
-                  className="hero-room__item"
-                  src="/assets/furniture/sofa/south.png"
-                  style={{ left: '7%', top: '30%' }}
-                  height={44}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <img
-                  className="hero-room__item"
-                  src="/assets/furniture/bookshelf/south.png"
-                  style={{ right: '8%', top: '28%' }}
-                  height={46}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <img
-                  className="hero-room__item"
-                  src="/assets/furniture/bed/south.png"
-                  style={{ right: '5%', bottom: '6%' }}
-                  height={62}
-                  alt=""
-                  aria-hidden="true"
-                />
-                <img
-                  className="hero-room__item"
-                  src="/assets/furniture/table/south.png"
-                  style={{ left: '8%', bottom: '10%' }}
-                  height={38}
-                  alt=""
-                  aria-hidden="true"
-                />
-
-                <MarchingCouple />
-
-                <span className="hero-room__call">
-                  <i aria-hidden="true" /> Call connected
-                </span>
-              </div>
-            </Reveal>
+            <HousePreview />
           </div>
         </section>
 

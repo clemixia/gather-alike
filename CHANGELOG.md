@@ -6,6 +6,10 @@
 
 - Zoom in, zoom out, or jump to the overview using the controls below the map.
 
+### Changed
+
+- The landing preview uses the in-game house layout. The characters meet once in the living room to show how a nearby call connects.
+
 ### Fixed
 
 - The animated room preview stays behind the landing page header while scrolling.
