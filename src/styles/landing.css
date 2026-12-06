@@ -447,6 +447,7 @@
 /* Use the same house and yard tiles in the room preview. */
 .hero-room {
   position: relative;
+  isolation: isolate;
   aspect-ratio: 4 / 3.1;
   border-radius: var(--radius-lg);
   border: 3px solid var(--border);

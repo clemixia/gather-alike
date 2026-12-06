@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- The animated room preview stays behind the landing page header while scrolling.
 - Log out or switch accounts during home setup. The landing page footer shows Log in only to signed-out visitors.
 - Nearby calls end for both players when either walks beyond the call distance.
 - The highway and traffic stop at the edges of the greenfield.
