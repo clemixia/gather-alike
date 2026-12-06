@@ -157,6 +157,7 @@ export default class MainScene extends Phaser.Scene {
   private readonly avatarBounds = new Phaser.Geom.Rectangle();
   private editMode = false;
   private draggingFurniture: FurnitureDrag | null = null;
+  private furniturePlacementPreview: Phaser.GameObjects.Container | null = null;
   private selectedFurnitureId: string | null = null;
   private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
   private partnerSpeaking = false;
@@ -425,6 +426,7 @@ export default class MainScene extends Phaser.Scene {
     this.worldLighting?.destroy();
     this.worldLighting = null;
     this.draggingFurniture = null;
+    this.clearFurniturePlacementPreview();
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
     this.speakingIndicator = null;
@@ -1322,6 +1324,7 @@ export default class MainScene extends Phaser.Scene {
     this.editMode = enabled;
     if (!enabled) {
       this.finishFurnitureDrag();
+      this.clearFurniturePlacementPreview();
       this.clearSelection();
     }
   }
@@ -1423,6 +1426,49 @@ export default class MainScene extends Phaser.Scene {
     return findFreeSpot(layout, x, y, w, h, type?.mat ? null : rearFloorOffsetY);
   }
 
+  public getFurnitureDropPosition(typeId: string, screen: Position): Position | null {
+    const layout = this.currentLayout;
+    const canvas = this.game.canvas;
+    if (!layout || !this.editMode || document.elementFromPoint(screen.x, screen.y) !== canvas) return null;
+
+    // Preserve the previewed spot when the pointer stays still and the camera moves.
+    const preview = this.furniturePlacementPreview;
+    const previous = preview?.getData('screen') as Position | undefined;
+    if (preview?.visible && preview.getData('type') === typeId && previous?.x === screen.x && previous.y === screen.y) {
+      return { x: preview.x, y: preview.y };
+    }
+
+    const bounds = canvas.getBoundingClientRect();
+    const point = this.cameras.main.getWorldPoint(
+      (screen.x - bounds.left) * this.scale.gameSize.width / bounds.width,
+      (screen.y - bounds.top) * this.scale.gameSize.height / bounds.height,
+    );
+    if (point.x < layout.left || point.x > layout.left + layout.width || point.y < 0 || point.y > layout.height) {
+      return null;
+    }
+    return this.getFurniturePlacement(typeId, point.x, point.y);
+  }
+
+  public showFurniturePlacementPreview(typeId: string, screen: Position) {
+    const spot = this.getFurnitureDropPosition(typeId, screen);
+    if (!spot) {
+      this.furniturePlacementPreview?.setVisible(false);
+      return;
+    }
+
+    const preview = this.furniturePlacementPreview ??= this.add.container()
+      .setName('furniture-placement-preview').setAlpha(0.65).setDepth(LIGHT_GLOW_DEPTH + 2);
+    if (preview.getData('type') !== typeId) {
+      this.applyFurnitureVisual(preview, { type: typeId, rotation: 0, props: {} });
+    }
+    preview.setData('screen', screen).setPosition(spot.x, spot.y).setVisible(true);
+  }
+
+  public clearFurniturePlacementPreview() {
+    this.furniturePlacementPreview?.destroy();
+    this.furniturePlacementPreview = null;
+  }
+
   private updateFurnitureDrag(pointer: Phaser.Input.Pointer) {
     const drag = this.draggingFurniture;
     if (!drag || !this.currentLayout) return;
@@ -1513,7 +1559,10 @@ export default class MainScene extends Phaser.Scene {
     this.roomDoors.forEach((door) => door.draw());
   }
 
-  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+  private applyFurnitureVisual(
+    container: Phaser.GameObjects.Container,
+    item: Pick<FurnitureInstance, 'type' | 'rotation' | 'props'> & { id?: string },
+  ) {
     const { w, h, type, direction, texture, frameName, footprint, scale, shadowBases, floorOffsetY, rearFloorOffsetY } =
       this.getFurnitureVisual(item.type, item.rotation);
 
