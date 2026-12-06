@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Nearby calls end for both players when either walks beyond the call distance.
 - The highway and traffic stop at the edges of the greenfield.
 - Maximum zoom-out keeps the terrain filling the game window across browser zoom levels.
 - Outdoor lighting stays consistent across the full map, and the backdrop follows the time of day.

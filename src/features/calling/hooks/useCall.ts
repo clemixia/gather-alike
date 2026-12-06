@@ -19,6 +19,7 @@ interface UseCallOptions {
   partnerId: string | null;
   accessToken?: string;
   near: boolean;
+  outOfRange: boolean;
   preferredMicEnabled: boolean;
   preferredCameraEnabled: boolean;
   onMicPreferenceChange: (enabled: boolean) => void;
@@ -46,6 +47,7 @@ export function useCall({
   partnerId,
   accessToken,
   near,
+  outOfRange,
   preferredMicEnabled,
   preferredCameraEnabled,
   onMicPreferenceChange,
@@ -63,7 +65,7 @@ export function useCall({
   const nearRef = useRef(near);
   const accessTokenRef = useRef(accessToken);
   const preferencesRef = useRef({ mic: preferredMicEnabled, camera: preferredCameraEnabled });
-  const manualEndedRef = useRef(false);
+  const endedByRef = useRef<'manual' | 'out-of-range' | null>(null);
   const attemptRef = useRef<CallAttempt | null>(null);
   const previousRemoteIdRef = useRef<string | null>(null);
   const peerRef = useRef<PeerConnection | null>(null);
@@ -165,13 +167,14 @@ export function useCall({
     }
   }, []);
 
-  const notifyHangup = useCallback(() => {
+  const notifyHangup = useCallback((endReason?: SignalMessage['endReason']) => {
     const attempt = attemptRef.current;
     if (attempt) {
       void broadcastSignal({
         kind: 'call-end',
         callId: attempt.id,
         replyTo: attempt.remoteId ?? undefined,
+        endReason,
       });
     }
   }, [broadcastSignal]);
@@ -197,7 +200,7 @@ export function useCall({
   }, [resetShare, resetDevices, updateState]);
 
   const endCall = useCallback(() => {
-    manualEndedRef.current = Boolean(attemptRef.current || callStateRef.current === 'error') && nearRef.current;
+    endedByRef.current = (attemptRef.current || callStateRef.current === 'error') && nearRef.current ? 'manual' : null;
     notifyHangup();
     cleanupCall();
   }, [notifyHangup, cleanupCall]);
@@ -229,7 +232,7 @@ export function useCall({
       joinedRef.current = false;
       channelRef.current = null;
       cleanupCall();
-      manualEndedRef.current = false;
+      endedByRef.current = null;
       previousRemoteIdRef.current = null;
       void supabase.removeChannel(channel);
     };
@@ -237,7 +240,7 @@ export function useCall({
 
   const startCall = useCallback(async () => {
     if (!supported || !coupleId || !userId || !partnerId || !nearRef.current ||
-      manualEndedRef.current || attemptRef.current) return;
+      endedByRef.current || attemptRef.current) return;
 
     const polite = userId > partnerId;
     const attempt: CallAttempt = {
@@ -355,11 +358,13 @@ export function useCall({
     handlerRef.current = (message) => {
       let attempt = attemptRef.current;
       const remoteId = message.callId;
-      if (!remoteId || manualEndedRef.current) return;
+      if (!remoteId || endedByRef.current === 'manual') return;
 
-      // A partner retrying with a new attempt can bring both sides back from a timeout.
-      if (!attempt && callStateRef.current === 'error' && message.kind === 'call-start' &&
-        !message.replyTo && remoteId !== previousRemoteIdRef.current) {
+      // Signaling may arrive before movement. A fresh attempt from a nearby partner
+      // can resume after a timeout or a range hangup even if we missed their departure.
+      if (!attempt && nearRef.current && (callStateRef.current === 'error' || endedByRef.current === 'out-of-range') &&
+        message.kind === 'call-start' && !message.replyTo && remoteId !== previousRemoteIdRef.current) {
+        endedByRef.current = null;
         void startCall();
         attempt = attemptRef.current;
       }
@@ -380,9 +385,11 @@ export function useCall({
       if (attempt.remoteId && attempt.remoteId !== remoteId) return;
       if (message.kind === 'call-end' &&
         (message.replyTo === attempt.id || (!message.replyTo && attempt.remoteId === remoteId))) {
-        manualEndedRef.current = nearRef.current;
+        const reason = message.endReason === 'out-of-range' ? 'out-of-range' : 'manual';
+        endedByRef.current = nearRef.current ? reason : null;
         cleanupCall();
-        onRemoteEnd();
+        previousRemoteIdRef.current = remoteId;
+        if (reason === 'manual') onRemoteEnd();
         return;
       }
 
@@ -407,6 +414,15 @@ export function useCall({
   }, [startCall, cleanupCall, onRemoteEnd, broadcastSignal, flushSignals, syncRemoteShare, userId, partnerId]);
 
   useEffect(() => {
+    if (outOfRange) {
+      endedByRef.current = null;
+      if (callStateRef.current !== 'idle') {
+        notifyHangup('out-of-range');
+        cleanupCall();
+      }
+      return;
+    }
+
     if (near && supported) {
       let current = true;
       queueMicrotask(() => {
@@ -415,10 +431,10 @@ export function useCall({
       return () => { current = false; };
     }
 
-    manualEndedRef.current = false;
+    endedByRef.current = null;
     if (attemptRef.current?.connected || attemptRef.current?.remoteId || callStateRef.current === 'error') return;
     if (callStateRef.current !== 'idle') cleanupCall();
-  }, [near, supported, startCall, cleanupCall]);
+  }, [near, outOfRange, supported, startCall, notifyHangup, cleanupCall]);
 
   useEffect(() => {
     const onPageHide = ({ persisted }: PageTransitionEvent) => {

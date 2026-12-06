@@ -75,7 +75,7 @@ export default function HomePage() {
   } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
-  const [partnerInCallRange, setPartnerInCallRange] = useState(false);
+  const [partnerInCallRange, setPartnerInCallRange] = useState<boolean | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -130,7 +130,7 @@ export default function HomePage() {
 
   const partnerId = couple?.partner_id ?? null;
   const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
-  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
+  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange === true;
   const callNear = near && !callDismissed &&
     allowsProximityCall(localStatus, callAnswer) && allowsProximityCall(partnerStatus, partnerAnswer);
 
@@ -172,6 +172,7 @@ export default function HomePage() {
     partnerId: couple?.partner_id ?? null,
     accessToken: session?.access_token,
     near: callNear,
+    outOfRange: partnerInCallRange === false,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
@@ -473,8 +474,8 @@ export default function HomePage() {
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const showCall = callNear || callState !== 'idle';
-  const pendingCall = near && !showCall && !callDismissed && callAnswer !== 'declined';
+  const showCall = callState !== 'idle' || (callNear && !webrtcSupported);
+  const pendingCall = near && !callNear && !showCall && !callDismissed && callAnswer !== 'declined';
   const askToCall = pendingCall && needsCallAnswer(mode) && !callAnswer &&
     partnerStatus !== 'sleeping' && partnerAnswer !== 'declined';
   const sleepCaller = mode === 'sleeping' && pendingCall && !sleepNoticeDismissed &&

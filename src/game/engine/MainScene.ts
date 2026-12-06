@@ -50,7 +50,7 @@ export interface MainSceneConfig {
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
-  onCallRangeChange?: (inRange: boolean) => void;
+  onCallRangeChange?: (inRange: boolean | null) => void;
   onReady?: () => void;
   onFurnitureMove?: (id: string, x: number, y: number, layer: number) => void;
 }
@@ -171,7 +171,7 @@ export default class MainScene extends Phaser.Scene {
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
   private callPartnerPosition: Position | null = null;
-  private partnerInCallRange = false;
+  private partnerInCallRange: boolean | null = null;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -1249,8 +1249,8 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private updateCallRange() {
-    const inRange = this.callPartnerPosition !== null &&
-      isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
+    const inRange = this.callPartnerPosition === null ? null
+      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
     if (inRange === this.partnerInCallRange) return false;
 
     this.partnerInCallRange = inRange;
