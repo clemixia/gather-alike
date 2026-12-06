@@ -51,6 +51,7 @@ export default function HomePage() {
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
   const gameRef = useRef<GameCanvasHandle>(null);
+  const getScene = useCallback(() => gameRef.current?.getScene() ?? null, []);
   const tabletControls = useTabletControls();
   const clearPlacementPreview = useCallback(() => {
     gameRef.current?.getScene()?.clearFurniturePlacementPreview();
@@ -631,7 +632,7 @@ export default function HomePage() {
       </ActionBar>
 
       {sceneReady && (
-        <MiniMap getScene={() => gameRef.current?.getScene() ?? null} clock={deviceTime} />
+        <MiniMap getScene={getScene} clock={deviceTime} roomId={currentRoom?.id} />
       )}
 
       {!parked && pendingCall && (

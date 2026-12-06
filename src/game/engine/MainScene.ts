@@ -59,8 +59,7 @@ interface RemotePlayer {
   avatar: AvatarRenderer;
   nameText: Phaser.GameObjects.Text;
   statusIcon: Phaser.GameObjects.Image;
-  targetX: number;
-  targetY: number;
+  positions: (Position & { time: number })[];
   resting?: boolean;
   restDirection: CompassDirection | 'idle';
   currentAvatar: AvatarConfig;
@@ -79,6 +78,10 @@ interface FurnitureDrag {
 
 const FLOOR_MAT_DEPTH = -9;
 const BED_REENTRY_DELAY_MS = 650;
+const POSITION_BROADCAST_MS = 100;
+const REMOTE_INTERPOLATION_MS = 140;
+const REMOTE_POSITION_HISTORY = 8;
+const MOVE_EASE_PER_SEC = 16;
 const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
   north: 'south', south: 'north', east: 'west', west: 'east',
 };
@@ -179,7 +182,6 @@ export default class MainScene extends Phaser.Scene {
   private lastBroadcastTime = 0;
   private lastBroadcastX = 0;
   private lastBroadcastY = 0;
-  private broadcastInterval = 100;
   private minMovement = 2;
 
   // Callbacks
@@ -287,8 +289,11 @@ export default class MainScene extends Phaser.Scene {
     this.physics.add.collider(this.localPhysicsBody, this.walls);
     this.physics.add.collider(this.localPhysicsBody, this.doorBodies);
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
+    // Arcade's post-update applies the body position to the zone before we draw the avatar.
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.updateAfterPhysics, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.updateAfterPhysics, this);
     });
 
     this.applyWorldBounds();
@@ -835,7 +840,7 @@ export default class MainScene extends Phaser.Scene {
       }
     } else if (this.playerIsMoving && (this.panOffset.x !== 0 || this.panOffset.y !== 0)) {
       // Walking pulls the view back until the character is centred again.
-      const k = Math.min(1, dt * RECENTER_PER_SEC);
+      const k = 1 - Math.exp(-dt * RECENTER_PER_SEC);
       this.panOffset.x -= this.panOffset.x * k;
       this.panOffset.y -= this.panOffset.y * k;
       if (Math.hypot(this.panOffset.x, this.panOffset.y) < 0.5) {
@@ -860,7 +865,7 @@ export default class MainScene extends Phaser.Scene {
     this.street?.update(delta, feet.center, remoteOccupants);
   }
 
-  update(_time: number, delta: number) {
+  private updateAfterPhysics(time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
     const touch = this.touchDirection;
@@ -905,7 +910,7 @@ export default class MainScene extends Phaser.Scene {
       this.stoodUpAt.direction !== this.currentDirection;
     if (departureChanged && this.stoodUpAt) this.stoodUpAt.direction = this.currentDirection;
 
-    const ease = Math.min(1, (delta / 1000) * 14);
+    const ease = 1 - Math.exp(-delta / 1000 * MOVE_EASE_PER_SEC);
     if (leavingRest) {
       body.setVelocity(0, 0);
     } else if (this.walkAway) {
@@ -944,8 +949,8 @@ export default class MainScene extends Phaser.Scene {
       if (Phaser.Math.Distance.Between(this.stoodUpAt.x, this.stoodUpAt.y, x, y) > 1) {
         this.stoodUpAt = null;
       } else if (this.stoodUpAt.pose === 'lie') {
-        this.stoodUpAt.retryAt ??= _time + BED_REENTRY_DELAY_MS;
-        if (_time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
+        this.stoodUpAt.retryAt ??= time + BED_REENTRY_DELAY_MS;
+        if (time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
       }
     }
 
@@ -969,14 +974,13 @@ export default class MainScene extends Phaser.Scene {
     this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localAvatar.getLabelAnchor());
 
     // Throttled broadcast
-    const now = _time;
     const dx = this.localPhysicsBody.x - this.lastBroadcastX;
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     const roomChanged = this.updateRoom();
     const callRangeChanged = this.updateCallRange();
     if (bedside || restChanged || departureChanged || roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
-        (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
+        (time - this.lastBroadcastTime > POSITION_BROADCAST_MS && moved)) {
       this.broadcastPosition();
     }
 
@@ -987,15 +991,26 @@ export default class MainScene extends Phaser.Scene {
       else this.finishFurnitureDrag();
     }
 
-    // Interpolate remote players
+    // Draw near the end of the buffered positions instead of easing toward each arriving packet.
+    const renderTime = time - REMOTE_INTERPOLATION_MS;
     this.remotePlayers.forEach((rp) => {
-      const lerpFactor = Math.min(1, (delta / 100) * 0.6);
-      const { x, y } = rp.avatar.getContainer();
-      const newX = x + (rp.targetX - x) * lerpFactor;
-      const newY = y + (rp.targetY - y) * lerpFactor;
-      const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
+      const positions = rp.positions;
+      while (positions.length > 1 && positions[1]!.time <= renderTime) positions.shift();
+      const from = positions[0]!;
+      const to = positions[1];
+      const target = positions.at(-1)!;
+      let newX = from.x;
+      let newY = from.y;
+      if (to) {
+        // After a packet gap, spread the next movement over at most one buffer window.
+        const start = Math.max(from.time, to.time - REMOTE_INTERPOLATION_MS);
+        const amount = Phaser.Math.Clamp((renderTime - start) / (to.time - start), 0, 1);
+        newX = Phaser.Math.Linear(from.x, to.x, amount);
+        newY = Phaser.Math.Linear(from.y, to.y, amount);
+      }
+      const arrived = Math.hypot(target.x - newX, target.y - newY) < 1.5;
       const approach = rp.restDirection === 'idle' ? null : rp.restDirection;
-      const rest = arrived && rp.resting !== false ? this.getRestPlacement({ x: rp.targetX, y: rp.targetY }, approach) : null;
+      const rest = arrived && rp.resting !== false ? this.getRestPlacement(target, approach) : null;
       // Keep the person at their seat while their stand-up sequence finishes.
       const leavingRest = !rest && rp.avatar.hasRestMovement();
       if (!leavingRest) rp.avatar.setPosition(newX, newY);
@@ -1003,8 +1018,8 @@ export default class MainScene extends Phaser.Scene {
       const bedside = rp.avatar.updateState(direction, !arrived && !leavingRest, delta, rest, this.canStandAtBedside);
       if (bedside && arrived) {
         // The partner's final position packet may arrive just after their stand-up finishes.
-        rp.targetX = bedside.x;
-        rp.targetY = bedside.y;
+        target.x = bedside.x;
+        target.y = bedside.y;
       }
       this.positionPlayerLabel(rp.nameText, rp.statusIcon, rp.avatar.getLabelAnchor());
     });
@@ -1021,7 +1036,7 @@ export default class MainScene extends Phaser.Scene {
       const label = firstRemote.avatar.getLabelAnchor();
       const indicatorX = label.x + 18;
       const indicatorY = label.y + 14;
-      const pulse = 1 + Math.sin(_time / 120) * 0.18;
+      const pulse = 1 + Math.sin(time / 120) * 0.18;
       this.speakingIndicator.setPosition(indicatorX, indicatorY);
       this.speakingIndicator.setScale(pulse);
     } else if (this.speakingIndicator) {
@@ -1187,6 +1202,7 @@ export default class MainScene extends Phaser.Scene {
 
   // ─── Remote Players ───
   public setRemotePlayer(userId: string, pos: PlayerPosition, status: PresenceStatus = 'online') {
+    const position = { x: pos.x, y: pos.y, time: this.time.now };
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
@@ -1198,8 +1214,7 @@ export default class MainScene extends Phaser.Scene {
         avatar,
         nameText,
         statusIcon,
-        targetX: pos.x,
-        targetY: pos.y,
+        positions: [position],
         resting: pos.resting,
         restDirection: pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction],
         currentAvatar: pos.avatar ?? DEFAULT_AVATAR,
@@ -1209,8 +1224,14 @@ export default class MainScene extends Phaser.Scene {
     } else {
       const texture = playerStatusTexture(status);
       if (rp.statusIcon.texture.key !== texture) rp.statusIcon.setTexture(texture);
-      rp.targetX = pos.x;
-      rp.targetY = pos.y;
+      const positions = rp.positions;
+      const last = positions[positions.length - 1]!;
+      if (last.time === position.time) {
+        positions[positions.length - 1] = position;
+      } else if (last.x !== position.x || last.y !== position.y) {
+        positions.push(position);
+        if (positions.length > REMOTE_POSITION_HISTORY) positions.shift();
+      }
       rp.resting = pos.resting;
       rp.restDirection = pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction];
       if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];

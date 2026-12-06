@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { FRONT_DOOR, getFenceSegments, getHouseLayout, getRoomAtPosition, getStreetLayout, getWalkableBounds } from '../../game/world/layouts';
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { FRONT_DOOR, getFenceSegments, getHouseLayout, getStreetLayout, getWalkableBounds } from '../../game/world/layouts';
 import type MainScene from '../../game/engine/MainScene';
 import { TIME_OF_DAY_LABELS, type TimeOfDay } from '../../game/world/timeOfDay';
 import Icon from '../../ui/Icon';
@@ -10,36 +10,62 @@ type Snapshot = NonNullable<ReturnType<MainScene['getMinimapSnapshot']>>;
 interface Props {
   getScene: () => MainScene | null;
   clock?: { label: string; value: string; phase: TimeOfDay };
+  roomId?: string;
 }
 
-export default function MiniMap({ getScene, clock }: Props) {
-  const layout = getHouseLayout(null);
-  const map = getWalkableBounds(layout);
-  const { bounds, gate, entryDepth, garden } = layout.property;
-  const { nearSidewalk, road, farSidewalk, crosswalk } = getStreetLayout(layout);
-  const [shot, setShot] = useState<Snapshot | null>(null);
-  const getSceneRef = useRef(getScene);
+const layout = getHouseLayout(null);
+const map = getWalkableBounds(layout);
+const { bounds, gate, entryDepth, garden } = layout.property;
+const { nearSidewalk, road, farSidewalk, crosswalk } = getStreetLayout(layout);
+const fenceSegments = getFenceSegments(layout);
+
+function MiniMap({ getScene, clock, roomId }: Props) {
+  const viewRef = useRef<SVGRectElement>(null);
+  const youRef = useRef<SVGCircleElement>(null);
+  const partnersRef = useRef<SVGGElement>(null);
+  const [zoom, setZoom] = useState<Snapshot['zoom'] | null>(null);
 
   useEffect(() => {
-    getSceneRef.current = getScene;
-  }, [getScene]);
+    const scene = getScene();
+    const view = viewRef.current;
+    const you = youRef.current;
+    const partners = partnersRef.current;
+    if (!scene || !view || !you || !partners) return;
+    let previousZoom: Snapshot['zoom'] | null = null;
 
-  useEffect(() => {
-    let raf = 0;
-    let last = 0;
+    const updateMap = () => {
+      const snapshot = scene.getMinimapSnapshot();
+      if (!snapshot) return;
 
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      if (now - last < 80) return;
-      last = now;
-
-      const next = getSceneRef.current()?.getMinimapSnapshot() ?? null;
-      setShot((prev) => (sameShot(prev, next) ? prev : next));
+      // The camera's worldView is current after render. Only the moving SVG
+      // markers need frame updates; the map and its controls stay in React.
+      setSvgAttributes(view, snapshot.view);
+      setSvgAttributes(you, { cx: snapshot.you.x, cy: snapshot.you.y });
+      while (partners.childElementCount > snapshot.others.length) partners.lastElementChild?.remove();
+      snapshot.others.forEach((position, index) => {
+        let marker = partners.children[index];
+        if (!marker) {
+          marker = document.createElementNS(partners.namespaceURI, 'rect');
+          setSvgAttributes(marker, {
+            class: 'minimap__partner', x: -15, y: -15, width: 30, height: 30,
+            rx: 2, 'stroke-width': 1.3, 'vector-effect': 'non-scaling-stroke',
+          });
+          partners.append(marker);
+        }
+        setSvgAttributes(marker, { transform: `translate(${position.x} ${position.y}) rotate(45)` });
+      });
+      const next = snapshot.zoom;
+      if (next.canZoomIn !== previousZoom?.canZoomIn || next.canZoomOut !== previousZoom?.canZoomOut ||
+          next.canResetZoom !== previousZoom?.canResetZoom) {
+        previousZoom = next;
+        setZoom(next);
+      }
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+    updateMap();
+    scene.events.on('render', updateMap);
+    return () => { scene.events.off('render', updateMap); };
+  }, [getScene]);
 
   function worldFromEvent(event: MouseEvent<SVGSVGElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -55,8 +81,6 @@ export default function MiniMap({ getScene, clock }: Props) {
     const world = worldFromEvent(event);
     getScene()?.lookAt(world.x, world.y);
   }
-
-  const roomId = shot ? getRoomAtPosition(layout, shot.you.x, shot.you.y)?.id : null;
 
   return (
     <aside className="minimap hud-card" aria-label="House map">
@@ -113,7 +137,7 @@ export default function MiniMap({ getScene, clock }: Props) {
           />
         ))}
 
-        {getFenceSegments(layout).map((segment, i) => (
+        {fenceSegments.map((segment, i) => (
           <rect
             key={`fence-${i}`}
             x={segment.x - segment.w / 2}
@@ -124,45 +148,22 @@ export default function MiniMap({ getScene, clock }: Props) {
           />
         ))}
 
-        {shot && (
-          <rect
-            x={shot.view.x}
-            y={shot.view.y}
-            width={shot.view.width}
-            height={shot.view.height}
-            className="minimap__viewport"
-            strokeWidth={1.3}
-            strokeDasharray="4 3"
-            vectorEffect="non-scaling-stroke"
-            rx={5}
-          />
-        )}
-
-        {shot?.others.map((other, i) => (
-          <rect
-            key={`p${i}`}
-            className="minimap__partner"
-            x={other.x - 15}
-            y={other.y - 15}
-            width={30}
-            height={30}
-            rx={2}
-            transform={`rotate(45 ${other.x} ${other.y})`}
-            strokeWidth={1.3}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-
-        {shot && (
-          <circle
-            className="minimap__you"
-            cx={shot.you.x}
-            cy={shot.you.y}
-            r={23}
-            strokeWidth={1.5}
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
+        <rect
+          ref={viewRef}
+          className="minimap__viewport"
+          strokeWidth={1.3}
+          strokeDasharray="4 3"
+          vectorEffect="non-scaling-stroke"
+          rx={5}
+        />
+        <g ref={partnersRef} />
+        <circle
+          ref={youRef}
+          className="minimap__you"
+          r={23}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+        />
       </svg>
 
       <ul className="minimap__legend" aria-label="Map legend">
@@ -172,15 +173,15 @@ export default function MiniMap({ getScene, clock }: Props) {
       </ul>
 
       <div className="minimap__zoom" role="group" aria-label="World zoom">
-        <button type="button" aria-label="Zoom out" title="Zoom out" disabled={!shot?.zoom.canZoomOut}
+        <button type="button" aria-label="Zoom out" title="Zoom out" disabled={!zoom?.canZoomOut}
           onClick={() => getScene()?.zoomCamera('out')}>
           <span aria-hidden="true">−</span>
         </button>
-        <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={!shot?.zoom.canResetZoom}
+        <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={!zoom?.canResetZoom}
           onClick={() => getScene()?.zoomCamera('reset')}>
           <Icon name="fullscreen" size={16} />
         </button>
-        <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!shot?.zoom.canZoomIn}
+        <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!zoom?.canZoomIn}
           onClick={() => getScene()?.zoomCamera('in')}>
           <Icon name="plus" size={16} />
         </button>
@@ -189,24 +190,11 @@ export default function MiniMap({ getScene, clock }: Props) {
   );
 }
 
-function sameShot(a: Snapshot | null, b: Snapshot | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.zoom.canZoomIn === b.zoom.canZoomIn &&
-    a.zoom.canZoomOut === b.zoom.canZoomOut &&
-    a.zoom.canResetZoom === b.zoom.canResetZoom &&
-    near(a.you.x, b.you.x) &&
-    near(a.you.y, b.you.y) &&
-    near(a.view.x, b.view.x) &&
-    near(a.view.y, b.view.y) &&
-    near(a.view.width, b.view.width) &&
-    near(a.view.height, b.view.height) &&
-    a.others.length === b.others.length &&
-    a.others.every((p, i) => near(p.x, b.others[i]!.x) && near(p.y, b.others[i]!.y))
-  );
-}
+export default memo(MiniMap);
 
-function near(a: number, b: number): boolean {
-  return Math.abs(a - b) < 0.6;
+function setSvgAttributes(element: Element, attributes: Record<string, string | number>) {
+  for (const [name, value] of Object.entries(attributes)) {
+    const next = String(value);
+    if (element.getAttribute(name) !== next) element.setAttribute(name, next);
+  }
 }
