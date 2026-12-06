@@ -632,7 +632,7 @@ export default function HomePage() {
       </ActionBar>
 
       {sceneReady && (
-        <MiniMap getScene={getScene} clock={deviceTime} roomId={currentRoom?.id} />
+        <MiniMap getScene={getScene} clock={deviceTime} />
       )}
 
       {!parked && pendingCall && (

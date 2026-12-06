@@ -9,6 +9,7 @@
 
 ### Changed
 
+- The minimap mirrors the game camera, including its framing and zoom.
 - Walking, camera tracking, and the minimap now update with each rendered frame. Partner movement is interpolated between recent positions.
 - The landing preview uses the in-game house layout. The characters meet once in the living room to show how a nearby call connects.
 
