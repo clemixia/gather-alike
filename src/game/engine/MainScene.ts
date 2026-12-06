@@ -91,6 +91,7 @@ const ZOOM_MAX = 3;
 const ZOOM_DEFAULT = 2; // close enough that you feel inside the room
 const ZOOM_ENTRY = 0.95; // the whole house, before the arrival zoom-in
 const ZOOM_ENTRY_MS = 1000;
+const ZOOM_TRANSITION_MS = 220;
 const ZOOM_STEP = 1.12; // wheel / +- zoom is multiplicative, so it feels even
 const RECENTER_PER_SEC = 4.5; // how quickly a dragged view slides back
 const PAN_MARGIN = 280; // how far past the walls you may drag
@@ -687,17 +688,25 @@ export default class MainScene extends Phaser.Scene {
     if (this.isPlayerPaused() || !this.worldLawn) return;
     const cam = this.cameras.main;
     const minZoom = this.getMinCameraZoom();
-    const zoom = direction === 'reset' ? Math.max(ZOOM_DEFAULT, minZoom) : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
-    const atMinZoom = zoom <= minZoom;
+    // Count rapid inputs from the current destination while easing from the visible zoom.
+    const from = cam.zoomEffect.isRunning ? cam.zoomEffect.destination : cam.zoom;
+    const next = direction === 'reset' ? ZOOM_DEFAULT : from * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+    const target = Phaser.Math.Clamp(next, minZoom, Math.max(ZOOM_MAX, minZoom));
+    if (target === from && direction !== 'reset') return;
 
-    cam.zoomEffect.reset();
+    const atMinZoom = target === minZoom;
     if (direction === 'reset' || (atMinZoom && !this.cameraAtMinZoom)) {
       this.endPan();
       this.panOffset.x = 0;
       this.panOffset.y = 0;
     }
     this.cameraAtMinZoom = atMinZoom;
-    cam.setZoom(Phaser.Math.Clamp(zoom, minZoom, Math.max(ZOOM_MAX, minZoom)));
+    if (target === cam.zoom || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      cam.zoomEffect.reset();
+      cam.setZoom(target);
+    } else {
+      cam.zoomTo(target, ZOOM_TRANSITION_MS, 'Sine.easeOut', true);
+    }
   }
 
   private endPan() {
@@ -725,14 +734,15 @@ export default class MainScene extends Phaser.Scene {
     const view = cam.worldView;
     const canZoom = !this.isPlayerPaused();
     const minZoom = this.getMinCameraZoom();
+    const zoom = cam.zoomEffect.isRunning ? cam.zoomEffect.destination : cam.zoom;
     return {
       you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
       others,
       view: { x: view.x, y: view.y, width: view.width, height: view.height },
       zoom: {
-        canZoomIn: canZoom && cam.zoom < ZOOM_MAX,
-        canZoomOut: canZoom && !this.cameraAtMinZoom && cam.zoom > minZoom,
-        canResetZoom: canZoom && (cam.zoom !== Math.max(ZOOM_DEFAULT, minZoom) ||
+        canZoomIn: canZoom && zoom < ZOOM_MAX,
+        canZoomOut: canZoom && !this.cameraAtMinZoom && zoom > minZoom,
+        canResetZoom: canZoom && (zoom !== Math.max(ZOOM_DEFAULT, minZoom) ||
           this.panOffset.x !== 0 || this.panOffset.y !== 0),
       },
     };
@@ -808,7 +818,7 @@ export default class MainScene extends Phaser.Scene {
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
     const minZoom = this.getMinCameraZoom();
-    const zoom = this.cameraAtMinZoom ? minZoom : Math.max(cam.zoom, minZoom);
+    const zoom = this.cameraAtMinZoom && !cam.zoomEffect.isRunning ? minZoom : Math.max(cam.zoom, minZoom);
     if (cam.zoom !== zoom) cam.setZoom(zoom);
     const dt = delta / 1000;
 

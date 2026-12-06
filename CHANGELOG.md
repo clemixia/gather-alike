@@ -5,7 +5,7 @@
 ### Added
 
 - Drag furniture from the catalog to a chosen spot on desktop, phone, or tablet. Tap or click to place it nearby.
-- Zoom in, zoom out, or reset to the default zoom using the controls below the map.
+- The controls below the map smoothly zoom in, zoom out, or reset to the default view.
 
 ### Changed
 

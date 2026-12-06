@@ -178,7 +178,7 @@ export default function MiniMap({ getScene, clock }: Props) {
         </button>
         <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={!shot?.zoom.canResetZoom}
           onClick={() => getScene()?.zoomCamera('reset')}>
-          <Icon name="rotate" size={16} />
+          <Icon name="fullscreen" size={16} />
         </button>
         <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!shot?.zoom.canZoomIn}
           onClick={() => getScene()?.zoomCamera('in')}>
