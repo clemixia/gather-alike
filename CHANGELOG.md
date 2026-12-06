@@ -5,7 +5,7 @@
 ### Added
 
 - Drag furniture from the catalog to a chosen spot on desktop, phone, or tablet. Tap or click to place it nearby.
-- Zoom in, zoom out, or jump to the overview using the controls below the map.
+- Zoom in, zoom out, or reset to the default zoom using the controls below the map.
 
 ### Changed
 
@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- Long presses and mouse drags no longer highlight in-game controls and labels. Chat messages and editable fields still support selection.
 - Refreshing the landing page opens it at the top, even after following a section link.
 - The animated room preview stays behind the landing page header while scrolling.
 - Log out or switch accounts during home setup. The landing page footer shows Log in only to signed-out visitors.

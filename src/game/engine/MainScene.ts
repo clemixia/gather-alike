@@ -683,15 +683,15 @@ export default class MainScene extends Phaser.Scene {
     return Math.max(Math.max(1, width) / lawn.width, Math.max(1, height) / lawn.height);
   }
 
-  public zoomCamera(direction: 'in' | 'out' | 'overview') {
+  public zoomCamera(direction: 'in' | 'out' | 'reset') {
     if (this.isPlayerPaused() || !this.worldLawn) return;
     const cam = this.cameras.main;
     const minZoom = this.getMinCameraZoom();
-    const zoom = direction === 'overview' ? minZoom : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+    const zoom = direction === 'reset' ? Math.max(ZOOM_DEFAULT, minZoom) : cam.zoom * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
     const atMinZoom = zoom <= minZoom;
 
     cam.zoomEffect.reset();
-    if (atMinZoom && (!this.cameraAtMinZoom || direction === 'overview')) {
+    if (direction === 'reset' || (atMinZoom && !this.cameraAtMinZoom)) {
       this.endPan();
       this.panOffset.x = 0;
       this.panOffset.y = 0;
@@ -711,7 +711,7 @@ export default class MainScene extends Phaser.Scene {
     you: { x: number; y: number };
     others: { x: number; y: number }[];
     view: { x: number; y: number; width: number; height: number };
-    zoom: { canZoomIn: boolean; canZoomOut: boolean };
+    zoom: { canZoomIn: boolean; canZoomOut: boolean; canResetZoom: boolean };
   } | null {
     if (!this.isReady || !this.localPhysicsBody) return null;
 
@@ -724,13 +724,16 @@ export default class MainScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const view = cam.worldView;
     const canZoom = !this.isPlayerPaused();
+    const minZoom = this.getMinCameraZoom();
     return {
       you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
       others,
       view: { x: view.x, y: view.y, width: view.width, height: view.height },
       zoom: {
         canZoomIn: canZoom && cam.zoom < ZOOM_MAX,
-        canZoomOut: canZoom && !this.cameraAtMinZoom && cam.zoom > this.getMinCameraZoom(),
+        canZoomOut: canZoom && !this.cameraAtMinZoom && cam.zoom > minZoom,
+        canResetZoom: canZoom && (cam.zoom !== Math.max(ZOOM_DEFAULT, minZoom) ||
+          this.panOffset.x !== 0 || this.panOffset.y !== 0),
       },
     };
   }

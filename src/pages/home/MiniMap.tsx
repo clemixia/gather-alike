@@ -176,9 +176,9 @@ export default function MiniMap({ getScene, clock }: Props) {
           onClick={() => getScene()?.zoomCamera('out')}>
           <span aria-hidden="true">−</span>
         </button>
-        <button type="button" aria-label="Zoom to overview" title="Zoom to overview" disabled={!shot?.zoom.canZoomOut}
-          onClick={() => getScene()?.zoomCamera('overview')}>
-          <Icon name="fullscreen" size={16} />
+        <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={!shot?.zoom.canResetZoom}
+          onClick={() => getScene()?.zoomCamera('reset')}>
+          <Icon name="rotate" size={16} />
         </button>
         <button type="button" aria-label="Zoom in" title="Zoom in" disabled={!shot?.zoom.canZoomIn}
           onClick={() => getScene()?.zoomCamera('in')}>
@@ -195,6 +195,7 @@ function sameShot(a: Snapshot | null, b: Snapshot | null): boolean {
   return (
     a.zoom.canZoomIn === b.zoom.canZoomIn &&
     a.zoom.canZoomOut === b.zoom.canZoomOut &&
+    a.zoom.canResetZoom === b.zoom.canResetZoom &&
     near(a.you.x, b.you.x) &&
     near(a.you.y, b.you.y) &&
     near(a.view.x, b.view.x) &&

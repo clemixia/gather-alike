@@ -22,6 +22,19 @@
   background: var(--bg);
 }
 
+.hud-home,
+.status-standby {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.hud-home :is(input, textarea, .chat-message__text) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .hud-card,
 .hud-cluster {
   background: rgba(32, 22, 28, 0.76);
