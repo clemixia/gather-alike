@@ -626,7 +626,7 @@ export default function LandingPage() {
             <a href="#how">How it works</a>
             <a href="#features">What's inside</a>
             <a href="#faq">Questions</a>
-            <Link to="/login">Log in</Link>
+            {!loading && !session && <Link to="/login">Log in</Link>}
           </nav>
 
           <small className="footer-sign">

@@ -261,6 +261,20 @@
   text-decoration: underline;
 }
 
+.onboarding__account {
+  display: grid;
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--onboarding-border);
+  overflow-wrap: anywhere;
+}
+
+.onboarding__account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+
 .onboarding__field {
   display: grid;
   gap: 7px;
