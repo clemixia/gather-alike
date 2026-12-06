@@ -125,7 +125,7 @@
   cursor: pointer;
 }
 
-.minimap__canvas {
+.minimap__plan {
   position: absolute;
   inset: 0;
   width: 100%;

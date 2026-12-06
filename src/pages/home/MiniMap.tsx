@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
 import type MainScene from '../../game/engine/MainScene';
 import type { Position } from '../../game/world/callRange';
+import { FRONT_DOOR, getFenceSegments, getHouseLayout, getStreetLayout } from '../../game/world/layouts';
+import { getOutsideLawnBounds } from '../../game/world/outside';
 import { TIME_OF_DAY_LABELS, type TimeOfDay } from '../../game/world/timeOfDay';
 import Icon from '../../ui/Icon';
 import '../../styles/minimap.css';
@@ -10,13 +12,18 @@ type Snapshot = NonNullable<ReturnType<MainScene['getMinimapSnapshot']>>;
 interface Props {
   getScene: () => MainScene | null;
   clock?: { label: string; value: string; phase: TimeOfDay };
+  roomId?: string;
 }
 
-const MAX_PREVIEW_EDGE = 320;
+const layout = getHouseLayout(null);
+const lawn = getOutsideLawnBounds(layout);
+const { bounds, gate, entryDepth, garden } = layout.property;
+const { nearSidewalk, road, farSidewalk, crosswalk } = getStreetLayout(layout);
+const fenceSegments = getFenceSegments(layout);
 
-function MiniMap({ getScene, clock }: Props) {
+function MiniMap({ getScene, clock, roomId }: Props) {
   const boardRef = useRef<HTMLButtonElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const planRef = useRef<SVGSVGElement>(null);
   const youRef = useRef<HTMLSpanElement>(null);
   const partnersRef = useRef<HTMLSpanElement>(null);
   const latestView = useRef<Snapshot['view'] | null>(null);
@@ -25,33 +32,32 @@ function MiniMap({ getScene, clock }: Props) {
   useEffect(() => {
     const scene = getScene();
     const board = boardRef.current;
-    const canvas = canvasRef.current;
+    const plan = planRef.current;
     const you = youRef.current;
     const partners = partnersRef.current;
-    const context = canvas?.getContext('2d');
-    if (!scene || !board || !canvas || !context || !you || !partners) return;
-    const source = scene.game.canvas;
-    let sourceWidth = 0;
-    let sourceHeight = 0;
+    if (!scene || !board || !plan || !you || !partners) return;
+    let previousAspect = 0;
     let previousZoom: Snapshot['zoom'] | null = null;
 
     const updateMap = () => {
       const snapshot = scene.getMinimapSnapshot();
-      if (!snapshot || !source.width || !source.height || !snapshot.view.width || !snapshot.view.height) return;
+      if (!snapshot || !snapshot.view.width || !snapshot.view.height) return;
 
-      if (sourceWidth !== source.width || sourceHeight !== source.height) {
-        sourceWidth = source.width;
-        sourceHeight = source.height;
-        const scale = Math.min(1, MAX_PREVIEW_EDGE / Math.max(sourceWidth, sourceHeight));
-        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
-        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
-        context.globalCompositeOperation = 'copy';
-        board.style.setProperty('--minimap-aspect', String(sourceWidth / sourceHeight));
+      const camera = scene.cameras.main;
+      const aspect = camera.width / camera.height;
+      if (aspect > 0 && aspect !== previousAspect) {
+        board.style.setProperty('--minimap-aspect', String(aspect));
+        previousAspect = aspect;
       }
 
-      // Copy the finished game frame at thumbnail resolution.
-      context.drawImage(source, 0, 0, canvas.width, canvas.height);
-      latestView.current = snapshot.view;
+      const view = snapshot.view;
+      const previousView = latestView.current;
+      // Crop the floor plan to the same world coordinates as the rendered camera.
+      if (!previousView || view.x !== previousView.x || view.y !== previousView.y ||
+          view.width !== previousView.width || view.height !== previousView.height) {
+        plan.setAttribute('viewBox', `${view.x} ${view.y} ${view.width} ${view.height}`);
+        latestView.current = view;
+      }
 
       positionMarker(you, snapshot.you, snapshot.view);
       while (partners.childElementCount > snapshot.others.length) partners.lastElementChild?.remove();
@@ -73,9 +79,9 @@ function MiniMap({ getScene, clock }: Props) {
       }
     };
 
-    scene.game.events.on('postrender', updateMap);
+    scene.events.on('render', updateMap);
     return () => {
-      scene.game.events.off('postrender', updateMap);
+      scene.events.off('render', updateMap);
       latestView.current = null;
     };
   }, [getScene]);
@@ -110,8 +116,29 @@ function MiniMap({ getScene, clock }: Props) {
       </div>
 
       <button ref={boardRef} type="button" className="minimap__board"
-        aria-label="Current game view. Click a point to look there." onClick={handleClick}>
-        <canvas ref={canvasRef} className="minimap__canvas" aria-hidden="true" />
+        aria-label="Map of the current camera area. Click a point to look there." onClick={handleClick}>
+        <svg ref={planRef} className="minimap__plan" aria-hidden="true"
+          viewBox={`${lawn.x} ${lawn.y} ${lawn.width} ${lawn.height}`} preserveAspectRatio="none">
+          <rect {...lawn} fill="#84975e" />
+          <rect {...bounds} fill="#788b59" />
+          <rect {...garden} fill="#577350" />
+          <rect x={FRONT_DOOR.x - FRONT_DOOR.span / 2} y={FRONT_DOOR.y} width={FRONT_DOOR.span}
+            height={gate.y - FRONT_DOOR.y + entryDepth} fill="#c99f82" />
+          <rect {...nearSidewalk} x={lawn.x} width={lawn.width} fill="#d5c8ba" />
+          <rect {...road} x={lawn.x} width={lawn.width} fill="#575b5f" />
+          <rect {...farSidewalk} x={lawn.x} width={lawn.width} fill="#d5c8ba" />
+          <rect {...crosswalk} fill="#efe2cc" />
+          <rect x={layout.left} y={0} width={layout.width} height={layout.height} fill="#c5ad8a" />
+          {layout.rooms.map((room) => (
+            <rect key={room.id} {...room.bounds} fill={room.id === roomId ? '#ecb3ab' : '#eedec6'} />
+          ))}
+          {layout.walls.map(({ x, y, w, h }) => (
+            <rect key={`${x}-${y}`} x={x - w / 2} y={y - h / 2} width={w} height={h} fill="#8b7355" />
+          ))}
+          {fenceSegments.map(({ x, y, w, h }) => (
+            <rect key={`${x}-${y}`} x={x - w / 2} y={y - h / 2} width={w} height={h} fill="#77746c" />
+          ))}
+        </svg>
         <span ref={partnersRef} aria-hidden="true" />
         <span ref={youRef} className="minimap__marker minimap__marker--you" aria-hidden="true" hidden />
       </button>
