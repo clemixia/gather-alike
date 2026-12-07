@@ -3,6 +3,7 @@ export type SignalKind =
   | 'candidate'
   | 'call-start'
   | 'call-end'
+  | 'call-visibility'
   | 'ice-restart'
   | 'screen-share';
 
@@ -12,6 +13,7 @@ export interface SignalMessage {
   callId?: string;
   replyTo?: string;
   endReason?: 'out-of-range';
+  background?: boolean;
   negotiationId?: string;
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;

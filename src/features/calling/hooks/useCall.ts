@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
+import { configureCallAudio, getCallAudioSession } from '../webrtc/audioSession';
 import { loadCallIceServers, type CallIceConfiguration } from '../webrtc/iceServers';
 import { PeerConnection } from '../webrtc/PeerConnection';
 import type { CallState, SignalMessage } from '../webrtc/types';
@@ -12,6 +13,7 @@ const CONNECT_TIMEOUT = 40_000;
 const RECOVERY_TIMEOUT = 30_000;
 const ICE_RETRY_INTERVAL = 6_000;
 const INITIAL_ICE_RETRY_DELAY = 12_000;
+const MICROPHONE_RESUME_DELAY = 1_200;
 
 interface UseCallOptions {
   coupleId: string | null;
@@ -36,6 +38,10 @@ interface CallAttempt {
   initialIceRetryAt: number | null;
   timer?: number;
   connected: boolean;
+  localBackground: boolean;
+  partnerBackground: boolean;
+  resumeRecovery?: () => void;
+  restoreAudioSession?: () => void;
   sending: boolean;
   incoming: SignalMessage[];
   outgoing: SignalMessage[];
@@ -83,6 +89,7 @@ export function useCall({
     resetDevices,
     toggleMic,
     toggleCamera,
+    recoverMicrophone,
     micEnabled,
     cameraEnabled,
     deviceNotice,
@@ -112,6 +119,17 @@ export function useCall({
       return false;
     }
   }, [userId]);
+
+  const publishVisibility = useCallback(() => {
+    const attempt = attemptRef.current;
+    if (!attempt?.connected || !attempt.remoteId) return;
+    void broadcastSignal({
+      kind: 'call-visibility',
+      callId: attempt.id,
+      replyTo: attempt.remoteId,
+      background: document.hidden,
+    });
+  }, [broadcastSignal]);
 
   const flushSignals = useCallback(async function flush() {
     const attempt = attemptRef.current;
@@ -189,6 +207,7 @@ export function useCall({
     }
     resetShare();
     resetDevices();
+    attempt?.restoreAudioSession?.();
     remoteMediaRef.current = { mainId: null, screenId: null, screen: null };
     const peer = peerRef.current;
     peerRef.current = null;
@@ -224,6 +243,7 @@ export function useCall({
       if (joinedRef.current && attempt) {
         if (!attempt.remoteId) void broadcastSignal({ kind: 'call-start', callId: attempt.id });
         void flushSignals();
+        publishVisibility();
       }
     });
 
@@ -236,7 +256,7 @@ export function useCall({
       previousRemoteIdRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall, notifyHangup]);
+  }, [coupleId, userId, partnerId, flushSignals, broadcastSignal, cleanupCall, notifyHangup, publishVisibility]);
 
   const startCall = useCallback(async () => {
     if (!supported || !coupleId || !userId || !partnerId || !nearRef.current ||
@@ -251,6 +271,9 @@ export function useCall({
       nextIceRetry: performance.now() + ICE_RETRY_INTERVAL,
       initialIceRetryAt: null,
       connected: false,
+      localBackground: document.hidden,
+      partnerBackground: false,
+      restoreAudioSession: configureCallAudio(),
       sending: false,
       incoming: [],
       outgoing: [],
@@ -267,9 +290,13 @@ export function useCall({
     };
 
     const tick = () => {
+      if (signal.aborted) return;
       const now = performance.now();
       const peer = peerRef.current;
-      if (now >= attempt.deadline) {
+      // A suspended page may run no timers at all. Leave an established call
+      // available for ICE recovery when either person opens the app again.
+      const waitingForForeground = attempt.connected && (attempt.localBackground || attempt.partnerBackground);
+      if (!waitingForForeground && now >= attempt.deadline) {
         if (attempt.connected) {
           fail('The call disconnected. Try again when your partner is nearby.');
         } else if (!attempt.remoteId) {
@@ -306,6 +333,13 @@ export function useCall({
         else peer.restartIce();
       }
     };
+    attempt.resumeRecovery = () => {
+      if (callStateRef.current === 'reconnecting') {
+        attempt.deadline = performance.now() + RECOVERY_TIMEOUT;
+        attempt.nextIceRetry = performance.now();
+        tick();
+      }
+    };
     attempt.timer = window.setInterval(tick, SIGNAL_INTERVAL);
     tick();
 
@@ -328,9 +362,11 @@ export function useCall({
         onConnectionStateChange: (state) => {
           if (signal.aborted) return;
           if (state === 'connected') {
+            const firstConnection = !attempt.connected;
             attempt.connected = true;
             attempt.deadline = Infinity;
             updateState('connected');
+            if (firstConnection) publishVisibility();
           } else if (state === 'closed') {
             fail('The call disconnected. Try again when your partner is nearby.');
           } else if ((state === 'disconnected' || state === 'failed') &&
@@ -351,7 +387,7 @@ export function useCall({
     }
   }, [
     supported, coupleId, userId, partnerId, broadcastSignal, flushSignals, queueSignal, cleanupCall,
-    updateState, localStreamRef, getShareId, receiveRemoteStream, beginDevices,
+    updateState, localStreamRef, getShareId, receiveRemoteStream, beginDevices, publishVisibility,
   ]);
 
   useEffect(() => {
@@ -394,6 +430,13 @@ export function useCall({
       }
 
       if (message.replyTo !== attempt.id || remoteId !== attempt.remoteId) return;
+      if (message.kind === 'call-visibility') {
+        if (typeof message.background === 'boolean' && attempt.partnerBackground !== message.background) {
+          attempt.partnerBackground = message.background;
+          if (!message.background) attempt.resumeRecovery?.();
+        }
+        return;
+      }
       if (message.kind === 'ice-restart') {
         if (userId && partnerId && userId < partnerId &&
           peerRef.current?.pc.signalingState === 'stable') {
@@ -437,14 +480,36 @@ export function useCall({
   }, [near, outOfRange, supported, startCall, notifyHangup, cleanupCall]);
 
   useEffect(() => {
-    const onPageHide = ({ persisted }: PageTransitionEvent) => {
-      if (persisted) return;
-      notifyHangup();
-      cleanupCall();
+    const audioSession = getCallAudioSession();
+    let micTimer: number | undefined;
+    const scheduleMicrophoneRecovery = () => {
+      window.clearTimeout(micTimer);
+      const attempt = attemptRef.current;
+      if (document.hidden || !attempt?.connected || audioSession?.state === 'interrupted') return;
+      micTimer = window.setTimeout(() => {
+        if (attemptRef.current === attempt && !document.hidden && preferencesRef.current.mic) recoverMicrophone();
+      }, MICROPHONE_RESUME_DELAY);
     };
-    window.addEventListener('pagehide', onPageHide);
-    return () => window.removeEventListener('pagehide', onPageHide);
-  }, [notifyHangup, cleanupCall]);
+    const resumeCall = () => {
+      const attempt = attemptRef.current;
+      if (!attempt) return;
+      attempt.localBackground = document.hidden;
+      publishVisibility();
+      if (!document.hidden) attempt.resumeRecovery?.();
+      scheduleMicrophoneRecovery();
+    };
+    document.addEventListener('visibilitychange', resumeCall);
+    window.addEventListener('pageshow', resumeCall);
+    window.addEventListener('online', resumeCall);
+    audioSession?.addEventListener('statechange', scheduleMicrophoneRecovery);
+    return () => {
+      window.clearTimeout(micTimer);
+      document.removeEventListener('visibilitychange', resumeCall);
+      window.removeEventListener('pageshow', resumeCall);
+      window.removeEventListener('online', resumeCall);
+      audioSession?.removeEventListener('statechange', scheduleMicrophoneRecovery);
+    };
+  }, [publishVisibility, recoverMicrophone]);
 
   return {
     supported,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { getCallAudioSession } from '../webrtc/audioSession';
 import type { CallState } from '../webrtc/types';
 import Icon from '../../../ui/Icon';
 import '../../../styles/hud.css';
@@ -71,12 +72,14 @@ function VideoView({
   );
 }
 
-function CallAudio({ stream, label }: { stream: MediaStream; label: string }) {
+function CallAudio({ track, label }: { track: MediaStreamTrack; label: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [blocked, setBlocked] = useState(false);
   const playAudio = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio?.paused) return;
     try {
-      await audioRef.current?.play();
+      await audio.play();
       setBlocked(false);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'NotAllowedError') setBlocked(true);
@@ -86,10 +89,25 @@ function CallAudio({ stream, label }: { stream: MediaStream; label: string }) {
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.srcObject = stream;
+    const session = getCallAudioSession();
+    const resume = () => {
+      if (!document.hidden && session?.state !== 'interrupted') void playAudio();
+    };
+    // Keep audio playback independent of camera tracks that can pause on lock.
+    audio.srcObject = new MediaStream([track]);
     void playAudio();
-    return () => { audio.srcObject = null; };
-  }, [playAudio, stream]);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pageshow', resume);
+    session?.addEventListener('statechange', resume);
+    track.addEventListener('unmute', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pageshow', resume);
+      session?.removeEventListener('statechange', resume);
+      track.removeEventListener('unmute', resume);
+      audio.srcObject = null;
+    };
+  }, [playAudio, track]);
 
   return (
     <>
@@ -196,6 +214,8 @@ export default function CallPanel({
   const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
   const remoteVideoActive = useTrackLive(remoteStream?.getVideoTracks()[0]);
   const localVideoActive = useTrackLive(localStream?.getVideoTracks()[0]);
+  const remoteAudio = remoteStream?.getAudioTracks()[0];
+  const remoteScreenAudio = remoteScreenStream?.getAudioTracks()[0];
 
   useEffect(() => {
     if (view === 'default') return;
@@ -258,8 +278,8 @@ export default function CallPanel({
         {deviceNotice && <p className="call-panel__error" role="status"><Icon name="alert" size={15} />{deviceNotice}</p>}
         {callState === 'error' && onRetry && <button className="call-panel__action" type="button"
           onClick={() => void onRetry()}>Retry call</button>}
-        {remoteStream?.getAudioTracks().length ? <CallAudio stream={remoteStream} label="Call audio" /> : null}
-        {remoteScreenStream?.getAudioTracks().length ? <CallAudio stream={remoteScreenStream} label="Shared screen audio" /> : null}
+        {remoteAudio && <CallAudio track={remoteAudio} label="Call audio" />}
+        {remoteScreenAudio && <CallAudio track={remoteScreenAudio} label="Shared screen audio" />}
         {screenShareError && <p className="call-panel__error" role="alert"><Icon name="alert" size={15} />{screenShareError}</p>}
       </div>
 
