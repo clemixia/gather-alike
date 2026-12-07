@@ -4,6 +4,7 @@
 
 ### Added
 
+- Two dogs and two cats roam the yard. Outside the fence, 25 rabbits, including young rabbits, and 15 birds explore the fields.
 - Drag furniture from the catalog to a chosen spot on desktop, phone, or tablet. Tap or click to place it nearby.
 - The controls below the map smoothly zoom in, zoom out, or reset to the default view.
 

@@ -84,6 +84,7 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
   const visuals: Phaser.GameObjects.Image[] = [];
   const ground: SceneryImage[] = [];
   const obstacles: WallRect[] = [];
+  const fieldTreeTrunks: WallRect[] = [];
   const treeBases: Position[] = [];
   const bushBases: Position[] = [];
   const random = new Phaser.Math.RandomDataGenerator(['house-planting']);
@@ -105,8 +106,10 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
       .setDepth(-1000.5).setName(PLANT_SHADOW));
 
     (tree ? treeBases : bushBases).push({ x, y });
-    if (tree && x > bounds.x && x < right && y < nearSidewalk.y) {
-      obstacles.push({ x, y: y - 6, w: Math.round(17 * scale), h: 10 });
+    if (tree) {
+      const trunk = { x, y: y - 6, w: Math.round(17 * scale), h: 10 };
+      if (x > bounds.x && x < right && y < nearSidewalk.y) obstacles.push(trunk);
+      else fieldTreeTrunks.push(trunk);
     }
   }
 
@@ -196,5 +199,5 @@ export function buildVegetation(scene: Phaser.Scene, layout: HouseLayout) {
 
   for (const { texture, x, y, scale } of thinFieldTrees(fieldTrees, treeBases)) addPlant(texture, x, y, scale);
 
-  return { visuals: [...visuals, ...groupGroundScenery(scene, ground)], obstacles };
+  return { visuals: [...visuals, ...groupGroundScenery(scene, ground)], obstacles, fieldTreeTrunks };
 }
