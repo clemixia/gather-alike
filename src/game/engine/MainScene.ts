@@ -502,9 +502,9 @@ export default class MainScene extends Phaser.Scene {
       .image(centerX, layout.height / 2, yard)
       .setDepth(-1001);
 
-    const { visuals, obstacles } = buildYardFeatures(this, layout);
+    const { visuals, obstacles, fieldTreeTrunks } = buildYardFeatures(this, layout);
     this.yardFeatures = visuals;
-    this.animals = new Animals(this, layout, obstacles);
+    this.animals = new Animals(this, layout, [...obstacles, ...fieldTreeTrunks]);
     for (const obstacle of obstacles) {
       this.addWallCollider(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
     }
