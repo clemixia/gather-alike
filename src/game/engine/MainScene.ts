@@ -34,6 +34,7 @@ import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { REACTION_EMOJI_KEY, REACTION_EMOJI_SIZE, REACTION_EMOJI_URL } from '../assets/reactionEmoji';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
+import { Animals, preloadAnimals } from '../world/Animals';
 import { Street } from '../world/Street';
 import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
 import { LIGHT_GLOW_DEPTH, WorldLighting } from './WorldLighting';
@@ -141,6 +142,7 @@ export default class MainScene extends Phaser.Scene {
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldYard: Phaser.GameObjects.Image | null = null;
   private yardFeatures: Phaser.GameObjects.GameObject[] = [];
+  private animals: Animals | null = null;
   private street: Street | null = null;
   private timeOfDay: TimeOfDay = 'morning';
   private darkRooms: ReadonlySet<string> = new Set();
@@ -203,6 +205,7 @@ export default class MainScene extends Phaser.Scene {
     preloadFurnitureAssets(this);
     preloadOutsideAssets(this);
     preloadYardFeatures(this);
+    preloadAnimals(this);
     this.load.spritesheet(REACTION_EMOJI_KEY, REACTION_EMOJI_URL, {
       frameWidth: REACTION_EMOJI_SIZE,
       frameHeight: REACTION_EMOJI_SIZE,
@@ -294,6 +297,8 @@ export default class MainScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
       this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.updateAfterPhysics, this);
+      this.animals?.destroy();
+      this.animals = null;
     });
 
     this.applyWorldBounds();
@@ -427,6 +432,8 @@ export default class MainScene extends Phaser.Scene {
     this.worldLawn = null;
     this.worldYard = null;
     this.yardFeatures = [];
+    this.animals?.destroy();
+    this.animals = null;
     this.street?.destroy();
     this.street = null;
     this.worldLighting?.destroy();
@@ -458,6 +465,7 @@ export default class MainScene extends Phaser.Scene {
       this.worldYard = null;
     }
     this.yardFeatures.forEach((feature) => feature.destroy());
+    this.animals?.destroy();
     this.street?.destroy();
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
@@ -496,6 +504,7 @@ export default class MainScene extends Phaser.Scene {
 
     const { visuals, obstacles } = buildYardFeatures(this, layout);
     this.yardFeatures = visuals;
+    this.animals = new Animals(this, layout, obstacles);
     for (const obstacle of obstacles) {
       this.addWallCollider(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
     }
@@ -863,6 +872,7 @@ export default class MainScene extends Phaser.Scene {
     }
     for (const door of this.roomDoors) door.update(delta, feet, remoteOccupants);
     this.street?.update(delta, feet.center, remoteOccupants);
+    this.animals?.update(delta);
   }
 
   private updateAfterPhysics(time: number, delta: number) {

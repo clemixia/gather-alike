@@ -4,6 +4,7 @@
 
 ### Added
 
+- Dogs and cats run and sit in the yard. Rabbits hop through the grass, and birds take short flights between grassy spots.
 - Drag furniture from the catalog to a chosen spot on desktop, phone, or tablet. Tap or click to place it nearby.
 - The controls below the map smoothly zoom in, zoom out, or reset to the default view.
 
