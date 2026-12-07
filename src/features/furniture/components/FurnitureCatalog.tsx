@@ -1,19 +1,32 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   FURNITURE_CATALOG, FURNITURE_MAT_SHAPES, FURNITURE_MAT_SIZES,
   type FurnitureMatShape, type FurnitureMatSize, type FurnitureType,
 } from '../../../game/entities/furniture';
 import { FURNITURE_EXPANSION_ATLAS, FURNITURE_EXPANSION_IMAGE, getExpansionFrame } from '../../../game/assets/furnitureExpansion';
+import type { Position } from '../../../game/world/callRange';
 import FloatingPanel from '../../../ui/FloatingPanel';
 import Icon, { type IconName } from '../../../ui/Icon';
 import './FurnitureCatalog.css';
 
 interface Props {
-  onSelect: (type: FurnitureType) => Promise<boolean>;
+  onSelect: (type: FurnitureType, screen?: Position) => Promise<boolean>;
+  onPreview: (type: FurnitureType, screen: Position) => void;
+  onPreviewEnd: () => void;
   onClose: () => void;
 }
 
+interface CatalogDrag {
+  pointerId: number;
+  events: AbortController;
+  item: FurnitureType;
+  start: Position;
+  moved: boolean;
+}
+
 type Category = FurnitureType['category'];
+
+const DRAG_THRESHOLD = 6;
 
 const CATEGORIES: { id: Category; name: string; icon: IconName }[] = [
   { id: 'seating', name: 'Seating', icon: 'sofa' },
@@ -27,7 +40,7 @@ const CATEGORIES: { id: Category; name: string; icon: IconName }[] = [
 
 function FurniturePreview({ item }: { item: FurnitureType }) {
   if (!item.expansionArt) {
-    return <img className="pixelated" src={`/assets/furniture/${item.id}/south.png`} alt="" width={56} height={44} loading="lazy" />;
+    return <img className="pixelated" src={`/assets/furniture/${item.id}/south.png`} alt="" width={56} height={44} loading="lazy" draggable={false} />;
   }
   const frame = getExpansionFrame(item.id);
   if (!frame) return null;
@@ -71,25 +84,34 @@ function MatFilter<Value extends string>({ label, options, value, onChange }: {
   );
 }
 
-export default function FurnitureCatalog({ onSelect, onClose }: Props) {
+export default function FurnitureCatalog({ onSelect, onPreview, onPreviewEnd, onClose }: Props) {
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [matShape, setMatShape] = useState<FurnitureMatShape>('oval');
   const [matSize, setMatSize] = useState<FurnitureMatSize>('medium');
   const [placing, setPlacing] = useState<FurnitureType | null>(null);
   const [status, setStatus] = useState<{ message: string; failed: boolean } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<CatalogDrag | null>(null);
+  const suppressClick = useRef(false);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => () => {
+    dragRef.current?.events.abort();
+    onPreviewEnd();
+  }, [onPreviewEnd]);
 
   function chooseCategory(next: Category | 'all') {
     setCategory(next);
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }
 
-  async function placeFurniture(item: FurnitureType) {
+  async function placeFurniture(item: FurnitureType, screen?: Position) {
+    if (placing) return;
     setPlacing(item);
     setStatus(null);
     let placed = false;
     try {
-      placed = await onSelect(item);
+      placed = await onSelect(item, screen);
     } catch (error) {
       console.error('Failed to place furniture:', error);
     } finally {
@@ -98,10 +120,68 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
     }
   }
 
+  function startDrag(event: ReactPointerEvent<HTMLButtonElement>, item: FurnitureType) {
+    if (!event.isPrimary || event.button !== 0 || placing || dragRef.current) return;
+    suppressClick.current = false;
+    // Reserve the handle for dragging so the rest of the card can scroll on touchscreens.
+    if (event.pointerType !== 'mouse' && !(event.target as Element).closest('.furniture-option__drag-handle')) return;
+    const events = new AbortController();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      events,
+      item,
+      start: { x: event.clientX, y: event.clientY },
+      moved: false,
+    };
+    const options = { signal: events.signal, capture: true };
+    window.addEventListener('pointermove', updateDrag, options);
+    window.addEventListener('pointerup', finishDrag, options);
+    window.addEventListener('pointercancel', finishDrag, options);
+    window.addEventListener('blur', cancelDrag, { signal: events.signal });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updateDrag(event: PointerEvent) {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    if (!event.buttons) {
+      cancelDrag();
+      return;
+    }
+    const screen = { x: event.clientX, y: event.clientY };
+    if (!drag.moved) {
+      if (Math.hypot(screen.x - drag.start.x, screen.y - drag.start.y) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      suppressClick.current = true;
+      setDragging(true);
+    }
+    onPreview(drag.item, screen);
+  }
+
+  function finishDrag(event: PointerEvent) {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    if (drag.moved && event.type === 'pointerup') {
+      void placeFurniture(drag.item, { x: event.clientX, y: event.clientY });
+    }
+    cancelDrag();
+  }
+
+  function cancelDrag() {
+    const drag = dragRef.current;
+    if (!drag) return;
+    dragRef.current = null;
+    drag.events.abort();
+    if (drag.moved) {
+      onPreviewEnd();
+      setDragging(false);
+    }
+  }
+
   return (
     <FloatingPanel
       id="furniture-picker"
-      className="furniture-panel"
+      className={`furniture-panel${dragging ? ' is-placing-by-drag' : ''}`}
       positionKey="our-tiny-home:furniture-position"
       title={<span className="furniture-panel__title"><Icon name="sofa" size={18} /> Furniture</span>}
       closeLabel="Close furniture picker"
@@ -130,8 +210,17 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
               <div className="furniture-group__grid">
                 {items.map((item) => (
                   <button className="furniture-option" key={item.id} type="button" aria-label={`Place ${item.name}`}
-                    disabled={!!placing} onClick={() => void placeFurniture(item)}>
-                    <span className="furniture-option__preview"><FurniturePreview item={item} /></span>
+                    disabled={!!placing}
+                    onPointerDown={(event) => startDrag(event, item)}
+                    onDragStart={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      if (event.detail !== 0 && suppressClick.current) return;
+                      if (!dragRef.current) void placeFurniture(item);
+                    }}>
+                    <span className="furniture-option__preview">
+                      <FurniturePreview item={item} />
+                      <span className="furniture-option__drag-handle" aria-hidden="true" />
+                    </span>
                     <span className="furniture-option__name">{item.name}</span>
                   </button>
                 ))}
@@ -142,7 +231,7 @@ export default function FurnitureCatalog({ onSelect, onClose }: Props) {
       </div>
 
       <div className={`furniture-panel__status${status?.failed ? ' is-error' : ''}`} role="status">
-        {placing ? `Placing ${placing.name}…` : status?.message ?? 'Choose an item to place it in the room.'}
+        {placing ? `Placing ${placing.name}…` : status?.message ?? 'Tap to place nearby, or use the drag handle to choose a spot in the house.'}
       </div>
     </FloatingPanel>
   );

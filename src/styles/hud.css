@@ -9,6 +9,7 @@
   --hud-sidebar-width: 230px;
   --hud-map-width: 160px;
   --hud-map-board-height: clamp(138px, 20dvh, 190px);
+  --hud-map-controls-height: 32px;
   --hud-panel-left: calc(var(--hud-left) + var(--hud-sidebar-width) + 10px);
   --hud-popup-bottom: calc(var(--hud-bottom) + 58px);
   --hud-room-bottom: calc(var(--hud-bottom) + 48px);
@@ -19,6 +20,19 @@
   width: 100%;
   height: 100dvh;
   background: var(--bg);
+}
+
+.hud-home,
+.status-standby {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.hud-home :is(input, textarea, .chat-message__text) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .hud-card,
@@ -1654,8 +1668,8 @@
 
 @media (min-width: 681px) and (min-height: 560px) {
   .call-panel--default {
-    /* Leave space for the map board, its header and legend, and the gap between panels. */
-    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-map-board-height) - 76px);
+    /* Leave space for the minimap and the gap between panels. */
+    max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-map-board-height) - var(--hud-map-controls-height) - 83px);
   }
 }
 

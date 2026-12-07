@@ -442,55 +442,83 @@
   }
 }
 
-/* ─── Room mock ─── */
+/* ─── House preview ─── */
 
-/* Use the same house and yard tiles in the room preview. */
 .hero-room {
   position: relative;
-  aspect-ratio: 4 / 3.1;
-  border-radius: var(--radius-lg);
-  border: 3px solid var(--border);
-  box-shadow: var(--shadow);
+  isolation: isolate;
+  container-type: inline-size;
   overflow: hidden;
-  background-color: #e8c9a8;
-  background-image: url('/assets/house/cozy-house/floor.png');
-  background-size: 96px 64px;
-  background-position: center 20%;
+  border: 3px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--lawn) url('/assets/outside/grass.png') repeat;
+  background-size: 4.1% auto;
+  box-shadow: var(--shadow);
   image-rendering: pixelated;
 }
 
-.hero-room__lawn {
+.hero-room__path,
+.hero-room__floor,
+.hero-room__wall,
+.hero-room__room-door,
+.hero-room__front-door,
+.hero-room__item,
+.hero-room__actor {
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 13%;
-  background-color: var(--lawn);
-  background-image: url('/assets/outside/grass.png');
-  background-size: 32px;
 }
 
-.hero-room__lawn img {
-  position: absolute;
-  width: auto;
-  image-rendering: pixelated;
+.hero-room__path {
+  background: #cfa783 url('/assets/outside/path.png') repeat;
+  background-size: 50% auto;
 }
 
-.hero-room__wall {
-  position: absolute;
-  top: 13%;
-  left: 0;
-  right: 0;
-  height: 30px;
-  background-image: url('/assets/house/cozy-house/wall-h.png');
-  background-repeat: repeat-x;
-  background-size: auto 100%;
-  box-shadow: 0 3px 7px rgba(91, 70, 80, 0.2);
+.hero-room__floor {
+  background: #e8c9a8 url('/assets/house/cozy-house/floor.png') repeat;
+  box-shadow: 4px 5px 0 rgba(52, 66, 40, 0.24);
 }
+
+.hero-room__wall--horizontal {
+  background: #c19373 url('/assets/house/cozy-house/wall-h.png') repeat-x;
+}
+
+.hero-room__wall--vertical {
+  z-index: 1;
+  background: #a87957 url('/assets/house/cozy-house/wall-v.png') repeat-y;
+}
+
+.hero-room__room-door {
+  z-index: 1;
+  background: linear-gradient(to right, #59402f 24%, #a57450 24% 75%, #59402f 75%);
+}
+
+.hero-room__front-door {
+  z-index: 2;
+  border: 1px solid #59402f;
+  background:
+    linear-gradient(#59402f 15%, #c49160 15% 24%, #e9c883 24% 28%, transparent 28%),
+    linear-gradient(90deg, #c49160 8%, #98623f 8% 48%, #59402f 48% 52%, #98623f 52% 92%, #c49160 92%);
+}
+
+.hero-room__front-door::before,
+.hero-room__front-door::after {
+  position: absolute;
+  top: 63%;
+  width: 6%;
+  aspect-ratio: 1;
+  background: #e9c883;
+  content: '';
+}
+
+.hero-room__front-door::before { left: 36%; }
+.hero-room__front-door::after { right: 36%; }
 
 .hero-room__item {
-  position: absolute;
-  width: auto;
-  image-rendering: pixelated;
-  filter: drop-shadow(0 2px 2px rgba(91, 70, 80, 0.22));
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(1px 2px 1px rgba(63, 49, 35, 0.26));
+}
+
+.hero-room__furniture {
+  z-index: 2;
 }
 
 .walking-sprite {
@@ -498,93 +526,81 @@
   display: block;
 }
 
-/* ─── Marching pair ─── */
-
-.march {
-  position: absolute;
-  inset: 0;
-}
-
-.march__actor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  will-change: transform;
-}
-
-/* The translate point is the character's feet. */
-.march__anchor {
-  position: absolute;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
+.hero-room__actor {
+  z-index: 3;
+  width: 9%;
+  aspect-ratio: 1;
   transform: translate(-50%, -100%);
-  filter: drop-shadow(0 2px 2px rgba(91, 70, 80, 0.3));
+  filter: drop-shadow(0 1px 1px rgba(59, 38, 33, 0.26));
 }
 
-.march__name {
-  font-size: 0.68rem;
-  font-weight: 800;
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.9);
+.hero-room__sprite,
+.hero-room__name {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Walk frames have a larger transparent canvas than the idle frames. */
+.hero-room__sprite {
+  bottom: -4%;
+  width: 100%;
+  max-width: none;
+}
+
+.hero-room__sprite--walking {
+  bottom: -22%;
+  width: 133.333%;
+}
+
+.hero-room__name {
+  bottom: calc(100% + 1px);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 1px 8px;
+  padding: 1px 4px;
+  background: #fffafa;
+  color: var(--ink);
+  font-size: clamp(9px, 2.25cqw, 11px);
+  font-weight: 800;
   white-space: nowrap;
 }
 
-.march__actor--rest-left {
-  left: 42%;
-  top: 68%;
-}
+@container (max-width: 360px) {
+  .hero-room__name {
+    margin-left: -5px;
+    padding-inline: 3px;
+  }
 
-.march__actor--rest-right {
-  left: 60%;
-  top: 68%;
+  .hero-room__actor + .hero-room__actor .hero-room__name {
+    margin-left: 5px;
+  }
 }
 
 .hero-room__call {
   position: absolute;
+  bottom: 2.5%;
   left: 50%;
-  bottom: 5%;
-  z-index: 999;
+  z-index: 4;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
+  gap: 7px;
+  padding: 5px 10px;
   border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: #fffafa;
   box-shadow: var(--shadow);
-  font-weight: 800;
-  font-size: 0.8rem;
   color: var(--accent-dark);
-  animation: call-pulse 2.6s ease-in-out infinite;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .hero-room__call i {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--success);
-  font-style: normal;
-}
-
-@keyframes call-pulse {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0);
-  }
-  50% {
-    transform: translateX(-50%) translateY(-4px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-room__call {
-    animation: none;
-  }
 }
 
 /* ─── Generic section header ─── */

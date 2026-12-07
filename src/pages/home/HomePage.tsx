@@ -24,6 +24,7 @@ import type { Room } from '../../game/world/rooms';
 import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { FurnitureType } from '../../game/entities/furniture';
+import type { Position } from '../../game/world/callRange';
 import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIndicator';
 import { useMediaSettings } from '../../features/calling/hooks/useMediaSettings';
 import MediaControls from '../../features/calling/components/MediaControls';
@@ -50,7 +51,11 @@ export default function HomePage() {
   const { profile: partnerProfile } = useProfile(couple?.partner_id ?? null);
 
   const gameRef = useRef<GameCanvasHandle>(null);
+  const getScene = useCallback(() => gameRef.current?.getScene() ?? null, []);
   const tabletControls = useTabletControls();
+  const clearPlacementPreview = useCallback(() => {
+    gameRef.current?.getScene()?.clearFurniturePlacementPreview();
+  }, []);
   const setTouchDirection = useCallback((direction: MovementDirection | null) => {
     gameRef.current?.getScene()?.setTouchDirection(direction);
   }, []);
@@ -75,7 +80,7 @@ export default function HomePage() {
   } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
-  const [partnerInCallRange, setPartnerInCallRange] = useState(false);
+  const [partnerInCallRange, setPartnerInCallRange] = useState<boolean | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -130,7 +135,7 @@ export default function HomePage() {
 
   const partnerId = couple?.partner_id ?? null;
   const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
-  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange;
+  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange === true;
   const callNear = near && !callDismissed &&
     allowsProximityCall(localStatus, callAnswer) && allowsProximityCall(partnerStatus, partnerAnswer);
 
@@ -172,6 +177,7 @@ export default function HomePage() {
     partnerId: couple?.partner_id ?? null,
     accessToken: session?.access_token,
     near: callNear,
+    outOfRange: partnerInCallRange === false,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
@@ -402,13 +408,15 @@ export default function HomePage() {
     if (!enabled) setSelectedFurnitureId(null);
   }
 
-  async function handleFurnitureSelect(type: FurnitureType) {
+  async function handleFurnitureSelect(type: FurnitureType, screen?: Position) {
     const scene = gameRef.current?.getScene();
     if (!scene) return false;
 
     const pos = localPositionRef.current;
-    const spot = scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
-    return Boolean(await addFurniture(type.id, spot.x, spot.y));
+    const spot = screen
+      ? scene.getFurnitureDropPosition(type.id, screen)
+      : scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
+    return spot ? Boolean(await addFurniture(type.id, spot.x, spot.y)) : false;
   }
 
   async function handleRotateSelected() {
@@ -473,8 +481,8 @@ export default function HomePage() {
     remotePlayers.get(couple.partner_id ?? '')?.avatar?.name ??
     'Partner';
 
-  const showCall = callNear || callState !== 'idle';
-  const pendingCall = near && !showCall && !callDismissed && callAnswer !== 'declined';
+  const showCall = callState !== 'idle' || (callNear && !webrtcSupported);
+  const pendingCall = near && !callNear && !showCall && !callDismissed && callAnswer !== 'declined';
   const askToCall = pendingCall && needsCallAnswer(mode) && !callAnswer &&
     partnerStatus !== 'sleeping' && partnerAnswer !== 'declined';
   const sleepCaller = mode === 'sleeping' && pendingCall && !sleepNoticeDismissed &&
@@ -624,7 +632,7 @@ export default function HomePage() {
       </ActionBar>
 
       {sceneReady && (
-        <MiniMap getScene={() => gameRef.current?.getScene() ?? null} clock={deviceTime} />
+        <MiniMap getScene={getScene} clock={deviceTime} roomId={currentRoom?.id} />
       )}
 
       {!parked && pendingCall && (
@@ -697,6 +705,8 @@ export default function HomePage() {
       {editMode && catalogOpen && (
         <FurnitureCatalog
           onSelect={handleFurnitureSelect}
+          onPreview={(type, screen) => gameRef.current?.getScene()?.showFurniturePlacementPreview(type.id, screen)}
+          onPreviewEnd={clearPlacementPreview}
           onClose={() => setCatalogOpen(false)}
         />
       )}

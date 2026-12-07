@@ -11,6 +11,7 @@ export interface SignalMessage {
   from?: string;
   callId?: string;
   replyTo?: string;
+  endReason?: 'out-of-range';
   negotiationId?: string;
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;

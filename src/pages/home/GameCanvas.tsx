@@ -74,6 +74,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, GameCanvasProps>(({ sceneConfig 
     <div
       ref={containerRef}
       id="game-container"
+      data-time-of-day={sceneConfig?.timeOfDay}
       style={{
         position: 'fixed',
         inset: 0,
