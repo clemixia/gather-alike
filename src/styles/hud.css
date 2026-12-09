@@ -7,6 +7,7 @@
   --hud-right: max(14px, env(safe-area-inset-right, 0px));
   --hud-bottom: max(14px, env(safe-area-inset-bottom, 0px));
   --hud-sidebar-width: 230px;
+  --hud-sidebar-collapsed-width: 62px;
   --hud-map-width: 160px;
   --hud-map-board-height: clamp(138px, 20dvh, 190px);
   --hud-map-controls-height: 32px;
@@ -128,7 +129,7 @@
 
 .hud-sidebar.is-collapsed {
   --sidebar-fade-delay: 0ms;
-  width: 62px;
+  width: var(--hud-sidebar-collapsed-width);
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__panel {
@@ -441,12 +442,18 @@
 }
 
 .hud-home .ambient-music-panel {
-  left: auto;
-  right: var(--hud-right);
+  left: calc(var(--hud-left) + var(--hud-sidebar-width) + 2px);
+  right: auto;
   top: var(--hud-top);
   bottom: auto;
   width: min(300px, calc(100vw - var(--hud-left) - var(--hud-right)));
   height: auto;
+}
+
+@media (min-width: 681px) {
+  .hud-sidebar.is-collapsed ~ .ambient-music-panel {
+    left: calc(var(--hud-left) + var(--hud-sidebar-collapsed-width) + 56px);
+  }
 }
 
 .ambient-music-panel .floating-panel__title {
@@ -1750,6 +1757,8 @@
   }
 
   .hud-home .ambient-music-panel {
+    left: auto;
+    right: var(--hud-right);
     top: calc(var(--hud-top) + 58px);
   }
 
