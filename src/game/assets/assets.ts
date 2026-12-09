@@ -17,8 +17,9 @@ export const INPUT_TO_COMPASS: Record<'up' | 'down' | 'left' | 'right', CompassD
 };
 
 const FRAME_COUNT = 8;
-const RUN_FRAME_WIDTH = 112;
-const RUN_FRAME_HEIGHT = 96;
+// Running sheets use four texture pixels per world pixel.
+const RUN_FRAME_WIDTH = 224;
+const RUN_FRAME_HEIGHT = 192;
 export const REST_TEXTURE = 'character-rest-poses';
 export const REST_MOVEMENT_TEXTURE = 'character-rest-movements';
 export const REST_TEXTURE_DENSITY = 2;
