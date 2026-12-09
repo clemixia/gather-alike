@@ -8,7 +8,7 @@ import type { Position } from '../world/callRange';
 import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
 import { LIGHT_GLOW_DEPTH } from './WorldLighting';
 
-// Every trimmed sprite (idle + walk) renders at this exact height.
+// Idle and movement frames use this display height.
 // Exported because the sprite is drawn from its feet up, so anything aiming at
 // the middle of the character (the camera) has to lift by half of this.
 export const AVATAR_HEIGHT = 48;
@@ -125,7 +125,7 @@ export class AvatarRenderer {
     if (this.scene.textures.exists(idleKey)) {
       this.sprite = this.scene.add.sprite(0, 0, idleKey);
       this.sprite.setOrigin(0.5, 1); // feet = bottom edge of the trimmed sprite
-      this.applySize(idleKey);
+      this.applySize();
       this.container.add(this.sprite);
     } else {
       this.fallbackRect = this.scene.add.rectangle(0, -24, 32, 48, 0xff8fab);
@@ -133,16 +133,15 @@ export class AvatarRenderer {
     }
   }
 
-  /** Scale so the trimmed character always renders at AVATAR_HEIGHT. */
-  private applySize(textureKey: string) {
-    if (!this.sprite || !this.scene.textures.exists(textureKey)) return;
-    const source = this.scene.textures.get(textureKey).source?.[0];
-    if (source && source.height > 0) {
-      this.sprite.setScale(AVATAR_HEIGHT / source.height);
-    }
+  private applySize() {
+    const sprite = this.sprite;
+    if (sprite?.frame.realHeight) sprite.setScale(AVATAR_HEIGHT / sprite.frame.realHeight);
   }
 
-  updateState(direction: CompassDirection | 'idle', isMoving: boolean, delta: number, rest: AvatarRest | null, canStandAt?: CanStandAt): Position | null {
+  updateState(
+    direction: CompassDirection | 'idle', isMoving: boolean, delta: number, rest: AvatarRest | null,
+    canStandAt?: CanStandAt, running = false,
+  ): Position | null {
     if (direction !== 'idle') this.facing = direction;
     if (isMoving) this.lastMoveTime = this.scene.time.now;
     const sprite = this.sprite;
@@ -152,7 +151,7 @@ export class AvatarRenderer {
     this.northSeat = undefined;
     if (!this.updateRest(sprite, rest, delta, direction, canStandAt)) {
       this.rest = null;
-      this.updateWalkAnimation(sprite, isMoving);
+      this.updateMovementAnimation(sprite, isMoving, running);
       sprite.setPosition(0, 0);
     }
     this.applySeatCrop(sprite);
@@ -259,7 +258,7 @@ export class AvatarRenderer {
   ) {
     const { elapsed, walkMs, postureStartMs, from, standing, rest, bedside } = movement;
     if (elapsed < walkMs) {
-      this.updateWalkAnimation(sprite, true, entering ? directionToward(from, standing) : directionToward(standing, from));
+      this.updateMovementAnimation(sprite, true, false, entering ? directionToward(from, standing) : directionToward(standing, from));
       sprite.setPosition(
         Phaser.Math.Linear(from.x, standing.x, elapsed / walkMs) - this.container.x,
         Phaser.Math.Linear(from.y, standing.y, elapsed / walkMs) - this.container.y,
@@ -323,18 +322,19 @@ export class AvatarRenderer {
     sprite.setPosition(rest.x - this.container.x, rest.y - this.container.y);
   }
 
-  private updateWalkAnimation(sprite: Phaser.GameObjects.Sprite, isMoving: boolean, facing = this.facing) {
+  private updateMovementAnimation(
+    sprite: Phaser.GameObjects.Sprite, isMoving: boolean, running: boolean, facing = this.facing,
+  ) {
     sprite.setFlipX(false);
+    const runKey = `${this.currentLook}-run-${facing}`;
     const walkKey = `${this.currentLook}-walk-${facing}`;
-    const hasWalk = this.scene.anims.exists(walkKey);
+    const key = isMoving && running && this.scene.anims.exists(runKey) ? runKey : walkKey;
     const inGrace = this.scene.time.now - this.lastMoveTime < 140; // finish the step smoothly
 
-    if (hasWalk && (isMoving || inGrace)) {
-      const alreadyPlaying =
-        sprite.anims.isPlaying && sprite.anims.currentAnim?.key === walkKey;
-      if (!alreadyPlaying) {
-        sprite.setOrigin(0.5, 1).play(walkKey, true);
-        this.applySize(`${this.currentLook}-walk-${facing}-0`);
+    if (this.scene.anims.exists(key) && (isMoving || inGrace)) {
+      if (!sprite.anims.isPlaying || sprite.anims.currentAnim?.key !== key) {
+        sprite.setOrigin(0.5, 1).play(key, true);
+        this.applySize();
       }
     } else {
       this.showStanding(sprite, facing);
@@ -346,7 +346,7 @@ export class AvatarRenderer {
     const idleKey = `${this.currentLook}-idle-${facing}`;
     if (sprite.anims.isPlaying || sprite.texture.key !== idleKey) {
       sprite.stop().setTexture(idleKey).setFrame(0).setOrigin(0.5, 1);
-      this.applySize(idleKey);
+      this.applySize();
     }
   }
 
