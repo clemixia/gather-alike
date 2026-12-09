@@ -15,7 +15,7 @@ export interface Room {
 export function getRoomAtPosition(
   x: number,
   y: number,
-  rooms: Room[] = []
+  rooms: readonly Room[] = []
 ): Room | null {
   for (const room of rooms) {
     const { x: rx, y: ry, width, height } = room.bounds;

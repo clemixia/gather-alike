@@ -1318,7 +1318,7 @@ export default class MainScene extends Phaser.Scene {
 
   private updateCallRange() {
     const inRange = this.callPartnerPosition === null ? null
-      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
+      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition, this.currentLayout?.rooms);
     if (inRange === this.partnerInCallRange) return false;
 
     this.partnerInCallRange = inRange;
@@ -1334,7 +1334,8 @@ export default class MainScene extends Phaser.Scene {
 
   private planWalkAway(roomId: string | null) {
     const partner = this.callPartnerPosition;
-    if (!partner) {
+    const layout = this.currentLayout;
+    if (!partner || !layout) {
       this.walkAway = null;
       return;
     }
@@ -1348,7 +1349,7 @@ export default class MainScene extends Phaser.Scene {
     );
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const waypoints = findWalkAwayPath(
-      this.localPhysicsBody, partner, roomId, this.currentRooms, this.physics.world.bounds, obstacles, body
+      this.localPhysicsBody, partner, roomId, layout, this.physics.world.bounds, obstacles, body
     );
     if (this.walkAway || waypoints.length) body.stop();
     this.walkAway = waypoints.length ? { roomId, waypoints } : null;
@@ -1368,7 +1369,7 @@ export default class MainScene extends Phaser.Scene {
       waypoints.shift();
       if (waypoints.length === 0) {
         this.walkAway = null;
-        if (this.callPartnerPosition && isWithinCallRange(target, this.callPartnerPosition)) {
+        if (this.callPartnerPosition && isWithinCallRange(target, this.callPartnerPosition, this.currentLayout?.rooms)) {
           this.planWalkAway(roomId);
         }
       }
