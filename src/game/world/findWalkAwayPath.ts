@@ -1,5 +1,6 @@
-import { getRoomAtPosition, type Room } from './rooms';
+import { getRoomAtPosition } from './rooms';
 import { CALL_RADIUS, isWithinCallRange, type Position } from './callRange';
+import type { HouseLayout } from './layouts';
 
 interface Bounds {
   left: number;
@@ -26,11 +27,12 @@ export function findWalkAwayPath(
   start: Position,
   partner: Position,
   roomId: string | null,
-  rooms: Room[],
+  layout: Pick<HouseLayout, 'rooms' | 'yard'>,
   world: Bounds,
   obstacles: Bounds[],
   footprint: { width: number; height: number }
 ): Position[] {
+  const rooms = [...layout.rooms, layout.yard];
   const halfWidth = footprint.width / 2;
   const halfHeight = footprint.height / 2;
   const xs = gridAxis(world.left + halfWidth, world.right - halfWidth, start.x);
@@ -78,10 +80,10 @@ export function findWalkAwayPath(
   for (let i = 0; i < queue.length; i++) {
     const index = queue[i];
     const from = pointAt(index);
-    const outside = !isWithinCallRange(from, partner);
+    const outside = !isWithinCallRange(from, partner, layout.rooms);
     if (index !== startIndex && outside && nearestOutside === -1) nearestOutside = index;
 
-    if (index !== startIndex && !isWithinCallRange(from, partner, CALL_RADIUS + WALK_AWAY_CLEARANCE)) {
+    if (index !== startIndex && !isWithinCallRange(from, partner, layout.rooms, CALL_RADIUS + WALK_AWAY_CLEARANCE)) {
       if (!roomId) return pathTo(index);
       if (nearestWithClearance === -1) nearestWithClearance = index;
       const destination = getRoomAtPosition(from.x, from.y, rooms);
@@ -111,7 +113,7 @@ export function findWalkAwayPath(
           x: Math.min(Math.max(partner.x, Math.min(from.x, to.x)), Math.max(from.x, to.x)),
           y: Math.min(Math.max(partner.y, Math.min(from.y, to.y)), Math.max(from.y, to.y)),
         };
-        if (isWithinCallRange(nearest, partner)) continue;
+        if (isWithinCallRange(nearest, partner, layout.rooms) || isWithinCallRange(to, partner, layout.rooms)) continue;
       }
       if (!canWalk(from, to)) continue;
       parents[neighbor] = index;

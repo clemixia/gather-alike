@@ -15,6 +15,8 @@ export const AVATAR_HEIGHT = 48;
 const REACTION_OFFSET = 33;
 const REST_SCALE = AVATAR_HEIGHT / 44;
 const REST_SPRITE_SCALE = REST_SCALE / REST_TEXTURE_DENSITY;
+// Hip contact relative to the seated sprite origin in the east-facing art. West mirrors x.
+export const SIDE_SIT_HIP_OFFSET = { x: -2 * REST_SCALE, y: 3.5 * REST_SCALE };
 const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
 const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
@@ -28,11 +30,13 @@ interface Bedside extends Position {
 }
 
 export interface AvatarRest extends Position {
+  furnitureId: string;
   pose: RestPose;
   direction: CompassDirection;
   bedside?: Bedside;
   oppositeBedside?: Bedside;
   northSeat?: { id: string; centerY: number };
+  armrestSeatId?: string;
 }
 
 interface RestMovement {
@@ -48,9 +52,11 @@ interface RestMovement {
 }
 
 function isSameRest(a: AvatarRest, b: AvatarRest | null) {
-  return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y &&
+  return b !== null && a.furnitureId === b.furnitureId && a.pose === b.pose && a.direction === b.direction &&
+    a.x === b.x && a.y === b.y &&
     a.bedside?.direction === b.bedside?.direction && a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y &&
-    a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY;
+    a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY &&
+    a.armrestSeatId === b.armrestSeatId;
 }
 
 function firstPostureFootPosition(rest: AvatarRest, bedside?: Bedside): Position {
@@ -173,20 +179,29 @@ export class AvatarRenderer {
   }
 
   hasRestMovement() {
-    return this.getRestMovementPose() !== null;
+    return !this.reducedMotion.matches && this.restMovement !== null;
   }
 
-  getRestMovementPose(): RestPose | null {
-    return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
+  getRestingFurnitureId() {
+    return this.restMovement?.rest.furnitureId ?? this.rest?.furnitureId;
   }
 
   getForegroundSeatId(): string | undefined {
     return this.northSeat?.id;
   }
 
-  getGroundContactY(): number | null {
+  private getVisibleRest(): AvatarRest | null {
     const movement = this.restMovement;
-    const rest = this.rest ?? (movement && movement.elapsed >= movement.postureStartMs ? movement.rest : null);
+    return this.rest ?? (movement && movement.elapsed >= movement.postureStartMs ? movement.rest : null);
+  }
+
+  getArmrestSeat() {
+    const rest = this.getVisibleRest();
+    return rest?.armrestSeatId ? { id: rest.armrestSeatId, direction: rest.direction } : null;
+  }
+
+  getGroundContactY(): number | null {
+    const rest = this.getVisibleRest();
     if (rest?.pose === 'lie') return null;
     if (rest?.pose === 'sit') return rest.northSeat?.centerY ?? rest.y + SIT_BOUNDS.bottom;
     return this.container.y + (this.sprite?.y ?? 0);
@@ -275,13 +290,14 @@ export class AvatarRenderer {
       return;
     }
 
-    const seatedFrame = rest.northSeat && step === REST_MOVEMENT_FRAME_COUNTS.sit - 1
-      ? this.scene.anims.get(restAnimationKey(this.currentLook, 'sit', 'north'))?.frames[0]
+    // Finish the sit and start the reverse transition on the same frame and origin as the seated pose.
+    const seatedFrame = rest.pose === 'sit' && step === REST_MOVEMENT_FRAME_COUNTS.sit - 1
+      ? this.scene.anims.get(restAnimationKey(this.currentLook, 'sit', rest.direction))?.frames[0]
       : undefined;
     const texture = seatedFrame?.textureKey ?? REST_MOVEMENT_TEXTURE;
     const frame = seatedFrame?.textureFrame ??
       restMovementFrame(this.currentLook, rest.pose, rest.direction, step, bedside?.direction === 'north');
-    if (sprite.frame !== this.scene.textures.getFrame(texture, frame)) {
+    if (sprite.anims.isPlaying || sprite.frame !== this.scene.textures.getFrame(texture, frame)) {
       sprite.stop().setTexture(texture, frame).setOrigin(0.5, seatedFrame ? REST_ORIGIN_Y : 0.5).setScale(REST_SPRITE_SCALE);
     }
     sprite.setFlipX(bedside?.direction === 'west');
@@ -289,12 +305,13 @@ export class AvatarRenderer {
     const edgeOffset = bedside ? MATTRESS_ENTRY_OFFSETS[step] ?? 0 : 0;
     if (rest.pose === 'sit') {
       // Easing between the drawn frames gives the bend weight and settles into the idle pose.
-      const progress = postureElapsed / (movement.duration - postureStartMs);
+      const bendDuration = movement.duration - postureStartMs - (rest.northSeat ? 0 : POSTURE_FRAME_MS);
+      const progress = Math.min(1, postureElapsed / bendDuration);
       const bend = Math.sin(progress * Math.PI);
       const side = rest.direction === 'east' ? 1 : rest.direction === 'west' ? -1 : 0;
-      const seatOffset = rest.northSeat ? -bend * 1.5 : bend * 1.5 - progress * 2;
+      const seatOffset = bend * (rest.northSeat ? -1.5 : 1.2);
       sprite.setPosition(
-        rest.x - this.container.x + side * bend * 2,
+        rest.x - this.container.x - side * bend * 2,
         rest.y - this.container.y + seatOffset,
       );
       if (step > 0) this.northSeat = rest.northSeat;
