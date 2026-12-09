@@ -1,0 +1,46 @@
+name: Android build
+
+on:
+  pull_request:
+    paths: ['android/**', 'src/lib/nativeApp.ts', '.github/workflows/android-build.yml']
+  push:
+    branches: [fix/call-sleep]
+    paths: ['android/**', 'src/lib/nativeApp.ts', '.github/workflows/android-build.yml']
+  workflow_dispatch:
+    inputs:
+      app_web_url:
+        description: 'Accessible HTTPS deployment URL for the app'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and lint the Android app
+        working-directory: android
+        env:
+          APP_WEB_URL: ${{ inputs.app_web_url }}
+        run: |
+          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
+          options=()
+          if [[ -n "$APP_WEB_URL" ]]; then
+            options+=("-PappWebUrl=$APP_WEB_URL")
+          fi
+          ./gradlew --no-daemon "${options[@]}" :app:assembleDebug :app:lintDebug
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: our-tiny-home-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

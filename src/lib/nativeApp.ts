@@ -1,10 +1,35 @@
 type NativeMessage = { action: string; [key: string]: unknown };
 
+interface AndroidBridge {
+  postMessage: (message: string) => void;
+  onmessage: ((event: MessageEvent<string>) => void) | null;
+}
+
+const NATIVE_LOGIN_EVENT = 'tiny-home-native-login';
+const androidBridges = new WeakSet<AndroidBridge>();
+
 export function nativeApp() {
   if (typeof window === 'undefined') return;
-  return (window as Window & {
+  const host = window as Window & {
     webkit?: { messageHandlers?: { tinyHome?: { postMessage: (message: NativeMessage) => void } } };
-  }).webkit?.messageHandlers?.tinyHome;
+    tinyHomeAndroid?: AndroidBridge;
+  };
+  const android = host.tinyHomeAndroid;
+  if (!android) return host.webkit?.messageHandlers?.tinyHome;
+  if (!androidBridges.has(android)) {
+    android.onmessage = ({ data }) => {
+      try {
+        const { event, detail } = JSON.parse(data);
+        if (event === NATIVE_CALL_EVENT || event === NATIVE_LOGIN_EVENT) {
+          window.dispatchEvent(new CustomEvent(event, { detail }));
+        }
+      } catch {
+        // Ignore malformed messages from the native host.
+      }
+    };
+    androidBridges.add(android);
+  }
+  return { postMessage: (message: NativeMessage) => android.postMessage(JSON.stringify(message)) };
 }
 
 export interface NativeCallEvent {
@@ -24,17 +49,16 @@ export function openNativeLogin(url: string) {
   const bridge = nativeApp();
   if (!bridge) return Promise.reject(new Error('Native sign-in is unavailable.'));
   return new Promise<string>((resolve, reject) => {
-    const eventName = 'tiny-home-native-login';
     const complete = (event: Event) => {
       const { code, error } = (event as CustomEvent<{ code?: string; error?: string }>).detail;
       if (code) resolve(code);
       else reject(new Error(error || 'Google sign-in was cancelled.'));
     };
-    window.addEventListener(eventName, complete, { once: true });
+    window.addEventListener(NATIVE_LOGIN_EVENT, complete, { once: true });
     try {
       bridge.postMessage({ action: 'login', url });
     } catch (error) {
-      window.removeEventListener(eventName, complete);
+      window.removeEventListener(NATIVE_LOGIN_EVENT, complete);
       reject(error);
     }
   });
