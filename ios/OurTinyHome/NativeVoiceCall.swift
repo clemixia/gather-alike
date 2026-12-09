@@ -219,7 +219,7 @@ final class NativeVoiceCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannel
                 if call.peer.remoteDescription == nil || call.peer.signalingState == .haveLocalOffer {
                     if call.pendingCandidates.count < 128 { call.pendingCandidates.append(candidate) }
                 } else {
-                    call.peer.add(candidate, completionHandler: { _ in })
+                    try? await call.peer.add(candidate)
                 }
             }
         case "ice-restart":
@@ -272,7 +272,7 @@ final class NativeVoiceCall: NSObject, RTCPeerConnectionDelegate, RTCDataChannel
                 (peer.signalingState == .haveLocalOffer && id == negotiationId) else { return }
         let remote = RTCSessionDescription(type: offer ? .offer : .answer, sdp: sdp)
         guard await setDescription(remote, local: false), !closed else { return }
-        for candidate in pendingCandidates { peer.add(candidate, completionHandler: { _ in }) }
+        for candidate in pendingCandidates { try? await peer.add(candidate) }
         pendingCandidates.removeAll()
         if offer {
             let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)

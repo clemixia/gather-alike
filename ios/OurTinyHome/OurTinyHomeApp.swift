@@ -146,7 +146,7 @@ final class HomeController: UIViewController, WKNavigationDelegate, ASWebAuthent
     private func emit(_ event: String, _ fields: [String: Any]) {
         webView?.callAsyncJavaScript(
             "window.dispatchEvent(new CustomEvent(eventName, { detail: payload }));",
-            arguments: ["eventName": event, "payload": fields], in: nil, contentWorld: .page,
+            arguments: ["eventName": event, "payload": fields], in: nil, in: .page,
             completionHandler: nil
         )
     }
