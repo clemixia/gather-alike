@@ -31,7 +31,7 @@ Install Our Tiny Home on Android, keep voice calls going with the screen locked 
 - Refreshing the landing page opens it at the top, even after following a section link.
 - The animated room preview stays behind the landing page header while scrolling.
 - Log out or switch accounts during home setup. The landing page footer shows Log in only to signed-out visitors.
-- Automatic calls connect when both players share an indoor room or come within range. The call ends for both once they’re out of range and no longer share an indoor room.
+- Automatic calls connect when both players share an indoor room or are within range outdoors. Moving into separate rooms, leaving the other player indoors, or moving out of range outdoors ends the call.
 - The highway and traffic stop at the edges of the greenfield.
 - Maximum zoom-out keeps the terrain filling the game window across browser zoom levels.
 - Outdoor lighting stays consistent across the full map, and the backdrop follows the time of day.

@@ -1,5 +1,5 @@
 import { getRoomAtPosition } from './rooms';
-import { CALL_RADIUS, isWithinCallDistance, isWithinCallRange, type Position } from './callRange';
+import { CALL_RADIUS, isWithinCallRange, type Position } from './callRange';
 import type { HouseLayout } from './layouts';
 
 interface Bounds {
@@ -83,7 +83,7 @@ export function findWalkAwayPath(
     const outside = !isWithinCallRange(from, partner, layout.rooms);
     if (index !== startIndex && outside && nearestOutside === -1) nearestOutside = index;
 
-    if (index !== startIndex && outside && !isWithinCallDistance(from, partner, CALL_RADIUS + WALK_AWAY_CLEARANCE)) {
+    if (index !== startIndex && !isWithinCallRange(from, partner, layout.rooms, CALL_RADIUS + WALK_AWAY_CLEARANCE)) {
       if (!roomId) return pathTo(index);
       if (nearestWithClearance === -1) nearestWithClearance = index;
       const destination = getRoomAtPosition(from.x, from.y, rooms);
@@ -113,7 +113,7 @@ export function findWalkAwayPath(
           x: Math.min(Math.max(partner.x, Math.min(from.x, to.x)), Math.max(from.x, to.x)),
           y: Math.min(Math.max(partner.y, Math.min(from.y, to.y)), Math.max(from.y, to.y)),
         };
-        if (isWithinCallDistance(nearest, partner) || isWithinCallRange(to, partner, layout.rooms)) continue;
+        if (isWithinCallRange(nearest, partner, layout.rooms) || isWithinCallRange(to, partner, layout.rooms)) continue;
       }
       if (!canWalk(from, to)) continue;
       parents[neighbor] = index;
