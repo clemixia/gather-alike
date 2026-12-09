@@ -451,7 +451,12 @@
 .hud-study-music__track {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
+}
+
+.hud-study-music__meta {
+  flex: 1;
+  min-width: 0;
 }
 
 .hud-study-music__play {
@@ -464,6 +469,14 @@
 
 .hud-study-music__play:hover {
   background: #ffc0d2;
+}
+
+.hud-study-music__next {
+  flex: none;
+  width: 38px;
+  height: 40px;
+  background: rgba(255, 143, 171, 0.14);
+  color: #ffc0d2;
 }
 
 .hud-study-music__title {

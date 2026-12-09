@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Icon from '../../ui/Icon';
 
-const MUSIC_URL = `${import.meta.env.BASE_URL}assets/audio/morning-rain.mp3`;
+const AUDIO_PATH = `${import.meta.env.BASE_URL}assets/audio/`;
+// TAD's CC0 lo-fi compilation: https://opengameart.org/content/lofi-compilation
+const TRACKS = [
+  { title: 'Morning rain', src: `${AUDIO_PATH}morning-rain.mp3` },
+  { title: 'Rainy Forest', src: `${AUDIO_PATH}rainy-forest.mp3` },
+];
 const VOLUME_KEY = 'our-tiny-home:study-music-volume';
 const DEFAULT_VOLUME = 25;
 
@@ -28,9 +33,11 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
   const requestRef = useRef(0);
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [trackIndex, setTrackIndex] = useState(0);
   const [volume, setVolume] = useState(readVolume);
   const [error, setError] = useState<string | null>(null);
   const expanded = open && !sidebarCollapsed;
+  const track = TRACKS[trackIndex];
 
   const pause = useCallback((audio = audioRef.current) => {
     requestRef.current++;
@@ -54,7 +61,7 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
       setEnabled(false);
       setError(cause instanceof DOMException && cause.name === 'NotAllowedError'
         ? 'Press Play to resume music.'
-        : 'Couldn’t play Morning rain. Press Play to try again.');
+        : 'Couldn’t play this track. Press Play to try again.');
     }
   }, []);
 
@@ -68,6 +75,7 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
 
   useEffect(() => {
     const audio = audioRef.current;
+    if (audio) audio.src = TRACKS[0].src;
     return () => {
       pause(audio);
       const output = outputRef.current;
@@ -105,6 +113,17 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
     }
     setEnabled(true);
     void play();
+  }
+
+  function nextTrack() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const next = (trackIndex + 1) % TRACKS.length;
+    pause(audio);
+    audio.src = TRACKS[next].src;
+    setTrackIndex(next);
+    setError(null);
+    if (enabled && !callActive) void play();
   }
 
   function changeVolume(value: number) {
@@ -152,11 +171,19 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
           >
             <Icon name={enabled ? 'pause' : 'play'} size={17} />
           </button>
-          <div>
-            <p className="hud-study-music__title">Morning rain</p>
-            <a className="hud-study-music__credit" href="https://opengameart.org/content/lofi-compilation"
-              target="_blank" rel="noreferrer">TAD · CC0</a>
+          <div className="hud-study-music__meta">
+            <p className="hud-study-music__title" aria-live="polite">{track.title}</p>
+            <span className="hud-study-music__credit">TAD · CC0</span>
           </div>
+          <button
+            className="hud-btn hud-study-music__next"
+            type="button"
+            title="Next track"
+            aria-label="Next track"
+            onClick={nextTrack}
+          >
+            <Icon name="skipForward" size={17} />
+          </button>
         </div>
         <label className="hud-study-music__volume">
           Music volume
@@ -177,13 +204,12 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
       </section>
       <audio
         ref={audioRef}
-        src={MUSIC_URL}
         preload="none"
         loop
         onError={() => {
           pause();
           setEnabled(false);
-          setError('Couldn’t load Morning rain. Press Play to try again.');
+          setError('Couldn’t load this track. Press Play to try again.');
         }}
       />
     </>
