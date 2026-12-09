@@ -1,4 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { isNativeAndroid } from '../../lib/nativeApp';
+import { useAndroidRelease } from '../../lib/useAndroidRelease';
 import Icon from '../../ui/Icon';
 
 interface InstallPrompt extends Event {
@@ -40,6 +42,8 @@ export default function DownloadAppButton() {
   const guideTitle = useRef<HTMLHeadingElement>(null);
   const installed = useSyncExternalStore(subscribeToInstallation, isInstalled);
   const [prompting, setPrompting] = useState(false);
+  const inAndroidApp = isNativeAndroid();
+  const androidRelease = useAndroidRelease(!inAndroidApp && /\bAndroid\b/i.test(navigator.userAgent));
 
   function showGuide() {
     const dialog = guide.current;
@@ -67,6 +71,18 @@ export default function DownloadAppButton() {
     } finally {
       setPrompting(false);
     }
+  }
+
+  if (inAndroidApp) return null;
+
+  if (androidRelease) {
+    return (
+      <a className="button secondary large download-app" href={androidRelease.downloadUrl}
+        aria-label={`Download Android app ${androidRelease.version}`}>
+        <Icon name="download" size={20} />
+        Download Android app
+      </a>
+    );
   }
 
   if (installed) return null;

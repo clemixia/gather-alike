@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ANDROID_VERSION_EVENT, isNativeAndroid, nativeApp } from '../lib/nativeApp';
 import { RELEASE_NOTES_PATH } from '../lib/releaseNotes';
+import { useAndroidRelease } from '../lib/useAndroidRelease';
 import { APP_BUILD_CODE, APP_BUILD_LABEL, APP_VERSION, applyAppUpdate, getAvailableVersion } from '../lib/version';
 import Icon from './Icon';
 
@@ -9,6 +11,24 @@ const VERSION_CHECK_INTERVAL = 60_000;
 export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }) {
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'updating' | 'error'>('idle');
+  const [installedAndroidVersion, setInstalledAndroidVersion] = useState<number | null>(null);
+  const android = isNativeAndroid();
+  const androidRelease = useAndroidRelease(android && installedAndroidVersion !== null);
+  const androidUpdate = androidRelease && installedAndroidVersion !== null &&
+    androidRelease.versionCode > installedAndroidVersion ? androidRelease : null;
+
+  useEffect(() => {
+    if (!android) return;
+    const onVersion = (event: Event) => {
+      const versionCode = (event as CustomEvent<{ versionCode?: number }>).detail?.versionCode;
+      if (typeof versionCode === 'number' && Number.isInteger(versionCode) && versionCode > 0) {
+        setInstalledAndroidVersion(versionCode);
+      }
+    };
+    window.addEventListener(ANDROID_VERSION_EVENT, onVersion);
+    nativeApp()?.postMessage({ action: 'androidVersion' });
+    return () => window.removeEventListener(ANDROID_VERSION_EVENT, onVersion);
+  }, [android]);
 
   useEffect(() => {
     if (!import.meta.env.PROD) return;
@@ -69,7 +89,14 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
         <span className="version-mark__number">{APP_VERSION}</span>
         <span className="version-mark__build">Build {APP_BUILD_CODE}</span>
       </Link>
-      {availableVersion && (
+      {androidUpdate && (
+        <a className="version-mark__update" href={androidUpdate.downloadUrl}
+          aria-label={`Update Android app to ${androidUpdate.version}`} title={`Update to ${androidUpdate.version}`}>
+          <Icon name="rotate" size={14} />
+          <span>Update Android app</span>
+        </a>
+      )}
+      {availableVersion && !androidUpdate && (
         <button
           className="version-mark__update"
           type="button"
@@ -82,7 +109,7 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
           <span>{updateStatus === 'updating' ? 'Updating…' : 'Update'}</span>
         </button>
       )}
-      {availableVersion && updateStatus === 'error' && (
+      {availableVersion && !androidUpdate && updateStatus === 'error' && (
         <span className="version-mark__error" role="status">Update failed. Try again.</span>
       )}
     </div>

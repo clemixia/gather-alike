@@ -1,0 +1,40 @@
+name: iOS build
+
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+  push:
+    branches: [fix/call-sleep]
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - destination: generic/platform=iOS Simulator
+            sdk: iphonesimulator
+          - destination: generic/platform=iOS
+            sdk: iphoneos
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Compile the iPhone and iPad app
+        env:
+          IOS_DESTINATION: ${{ matrix.destination }}
+          IOS_SDK: ${{ matrix.sdk }}
+        run: |
+          build_path="$RUNNER_TEMP/native-build"
+          xcodebuild -project ios/OurTinyHome.xcodeproj -scheme OurTinyHome \
+            -configuration Debug -destination "$IOS_DESTINATION" -derivedDataPath "$build_path" \
+            CODE_SIGNING_ALLOWED=NO build
+          app="$build_path/Build/Products/Debug-$IOS_SDK/OurTinyHome.app"
+          test -f "$app/Frameworks/WebRTC.framework/WebRTC"
+          test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio

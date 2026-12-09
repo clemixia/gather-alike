@@ -26,11 +26,13 @@ function deviceError(device: Device, cause: unknown) {
 
 export function useCallDevices(
   peerRef: RefObject<PeerConnection | null>,
+  voicePeerRef: RefObject<PeerConnection | null>,
   onMicPreferenceChange: (enabled: boolean) => void,
   onCameraPreferenceChange: (enabled: boolean) => void,
 ) {
   const streamRef = useRef<MediaStream | null>(null);
   const pending = useRef(new Set<Device>());
+  const hadMicrophone = useRef(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [notices, setNotices] = useState<DeviceNotices>({});
 
@@ -38,8 +40,8 @@ export function useCallDevices(
     setStream(streamRef.current ? new MediaStream(streamRef.current.getTracks()) : null);
   }, []);
 
-  const capture = useCallback(async (device: Device) => {
-    const peer = peerRef.current;
+  const capture = useCallback(async (device: Device, interruptedTrack?: MediaStreamTrack) => {
+    const peer = (device === 'audio' ? voicePeerRef.current : null) ?? peerRef.current;
     const local = streamRef.current;
     if (!peer || !local || pending.current.has(device)) return false;
 
@@ -56,13 +58,31 @@ export function useCallDevices(
       if (streamRef.current !== local) return false;
       if (!track) throw new DOMException('Missing media track', 'NotFoundError');
 
-      const sender = peer.addTrack(track, local);
+      if (interruptedTrack && !interruptedTrack.enabled) {
+        track.stop();
+        return false;
+      }
+      const previousSender = interruptedTrack && peer.pc.getSenders().find((item) => item.track === interruptedTrack);
+      if (previousSender) {
+        // Restore an interrupted microphone on the existing audio sender.
+        track.enabled = false;
+        await previousSender.replaceTrack(track);
+        if (streamRef.current !== local) {
+          track.stop();
+          return false;
+        }
+        track.enabled = interruptedTrack.enabled;
+        local.removeTrack(interruptedTrack);
+        interruptedTrack.stop();
+      }
+      const sender = previousSender || peer.addTrack(track, local);
       local.addTrack(track);
+      if (device === 'audio') hadMicrophone.current = true;
       const attachedTrack = track;
       track.addEventListener('ended', () => {
-        if (streamRef.current !== local) return;
+        if (streamRef.current !== local || !local.getTracks().includes(attachedTrack)) return;
         local.removeTrack(attachedTrack);
-        peer.removeTrack(sender);
+        if (sender.track === attachedTrack) peer.removeTrack(sender);
         refreshPreview();
         setNotices((previous) => ({
           ...previous, [device]: deviceError(device, new DOMException('Track ended', 'NotFoundError')),
@@ -79,7 +99,7 @@ export function useCallDevices(
     } finally {
       if (streamRef.current === local) pending.current.delete(device);
     }
-  }, [peerRef, refreshPreview]);
+  }, [peerRef, voicePeerRef, refreshPreview]);
 
   const beginDevices = useCallback((audio: boolean, video: boolean) => {
     streamRef.current = new MediaStream();
@@ -92,6 +112,7 @@ export function useCallDevices(
     const local = streamRef.current;
     streamRef.current = null;
     pending.current.clear();
+    hadMicrophone.current = false;
     local?.getTracks().forEach((track) => track.stop());
     setStream(null);
     setNotices({});
@@ -113,6 +134,12 @@ export function useCallDevices(
   const toggleMic = useCallback(() => toggle('audio'), [toggle]);
   const toggleCamera = useCallback(() => toggle('video'), [toggle]);
 
+  const recoverMicrophone = useCallback(() => {
+    if (!hadMicrophone.current) return;
+    const track = streamRef.current?.getAudioTracks().find((item) => item.readyState === 'live');
+    if (!track || (track.enabled && track.muted)) void capture('audio', track);
+  }, [capture]);
+
   return {
     stream,
     streamRef,
@@ -120,6 +147,7 @@ export function useCallDevices(
     resetDevices,
     toggleMic,
     toggleCamera,
+    recoverMicrophone,
     micEnabled: Boolean(stream?.getAudioTracks().some((track) => track.enabled)),
     cameraEnabled: Boolean(stream?.getVideoTracks().some((track) => track.enabled)),
     deviceNotice: [notices.audio, notices.video].filter(Boolean).join(' '),

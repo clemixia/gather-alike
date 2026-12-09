@@ -223,7 +223,7 @@
   color: #ffe1ea;
 }
 
-.version-mark--hud .version-mark__update:hover:enabled {
+.version-mark--hud .version-mark__update:hover:not(:disabled) {
   background: rgba(255, 143, 171, 0.28);
 }
 

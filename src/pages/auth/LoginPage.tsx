@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
 import { friendlyError } from '../../lib/errors';
 import GoogleMark from '../../features/auth/components/GoogleMark';
@@ -104,10 +105,12 @@ export default function LoginPage() {
     setInfo(null);
 
     try {
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const embedded = Boolean(nativeApp());
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: embedded ? NATIVE_AUTH_REDIRECT : `${window.location.origin}/auth/callback`,
+          skipBrowserRedirect: embedded,
           queryParams: {
             prompt: 'select_account',
           },
@@ -115,6 +118,12 @@ export default function LoginPage() {
       });
 
       if (oauthError) throw oauthError;
+      if (embedded) {
+        const code = await openNativeLogin(data.url);
+        const { error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+        if (sessionError) throw sessionError;
+        navigate('/home', { replace: true });
+      }
     } catch (err) {
       setError(friendlyError(err));
       setBusy(false);

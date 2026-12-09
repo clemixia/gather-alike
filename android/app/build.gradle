@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+android {
+    namespace 'com.clemixia.ourtinyhome'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.clemixia.ourtinyhome'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.2.0'
+        def homeUrl = providers.gradleProperty('appWebUrl').getOrElse('https://gather-alike.vercel.app')
+        def home = new URI(homeUrl)
+        if (home.scheme != 'https' || !home.host || home.userInfo || home.query || home.fragment) {
+            throw new GradleException('appWebUrl must be an HTTPS deployment URL.')
+        }
+        buildConfigField 'String', 'HOME_URL', '"' + home.toASCIIString() + '"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'io.github.webrtc-sdk:android:150.7871.10'
+}

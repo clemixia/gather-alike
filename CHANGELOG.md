@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- Calls preserve their session in the background and recover interrupted audio when the app returns to the foreground.
 - Long presses and mouse drags no longer highlight in-game controls and labels. Chat messages and editable fields still support selection.
 - Refreshing the landing page opens it at the top, even after following a section link.
 - The animated room preview stays behind the landing page header while scrolling.
