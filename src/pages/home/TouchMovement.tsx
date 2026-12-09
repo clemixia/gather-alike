@@ -5,6 +5,21 @@ import '../../styles/touch-movement.css';
 
 const DIRECTIONS = ['up', 'left', 'right', 'down'] as const;
 const ACCESSIBLE_STEP_MS = 150;
+const DOUBLE_TAP_MS = 320;
+
+interface Steering {
+  direction: MovementDirection | null;
+  running: boolean;
+}
+
+interface SteeringPress {
+  pointerId: number;
+  startedAt: number;
+  tapDirection: MovementDirection | null;
+  running: boolean;
+}
+
+const STOPPED: Steering = { direction: null, running: false };
 
 function directionAtPointer(event: PointerEvent<HTMLDivElement>): MovementDirection | null {
   const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -21,29 +36,32 @@ function directionAtPointer(event: PointerEvent<HTMLDivElement>): MovementDirect
 }
 
 export default function TouchMovement({ onDirectionChange }: {
-  onDirectionChange: (direction: MovementDirection | null) => void;
+  onDirectionChange: (direction: MovementDirection | null, running: boolean) => void;
 }) {
   const padRef = useRef<HTMLDivElement>(null);
-  const pointerRef = useRef<number | null>(null);
-  const directionRef = useRef<MovementDirection | null>(null);
+  const pressRef = useRef<SteeringPress | null>(null);
+  const lastTap = useRef<{ direction: MovementDirection; endedAt: number } | null>(null);
+  const steeringRef = useRef(STOPPED);
   const stepTimer = useRef<number | undefined>(undefined);
-  const [direction, setDirection] = useState<MovementDirection | null>(null);
+  const [steering, setSteering] = useState(STOPPED);
 
-  const changeDirection = useCallback((next: MovementDirection | null) => {
-    if (directionRef.current === next) return;
-    directionRef.current = next;
-    setDirection(next);
-    onDirectionChange(next);
+  const steer = useCallback((direction: MovementDirection | null, running = false) => {
+    if (steeringRef.current.direction === direction && steeringRef.current.running === running) return;
+    const next = { direction, running };
+    steeringRef.current = next;
+    setSteering(next);
+    onDirectionChange(direction, running);
   }, [onDirectionChange]);
 
   const stop = useCallback(() => {
-    const pointerId = pointerRef.current;
+    const press = pressRef.current;
     const pad = padRef.current;
-    pointerRef.current = null;
+    pressRef.current = null;
+    lastTap.current = null;
     window.clearTimeout(stepTimer.current);
-    changeDirection(null);
-    if (pointerId !== null && pad?.hasPointerCapture(pointerId)) pad.releasePointerCapture(pointerId);
-  }, [changeDirection]);
+    steer(null);
+    if (press && pad?.hasPointerCapture(press.pointerId)) pad.releasePointerCapture(press.pointerId);
+  }, [steer]);
 
   useEffect(() => {
     const stopWhenHidden = () => { if (document.hidden) stop(); };
@@ -57,29 +75,56 @@ export default function TouchMovement({ onDirectionChange }: {
       window.removeEventListener('pagehide', stop);
       document.removeEventListener('visibilitychange', stopWhenHidden);
       window.clearTimeout(stepTimer.current);
-      pointerRef.current = null;
-      directionRef.current = null;
-      onDirectionChange(null);
+      pressRef.current = null;
+      lastTap.current = null;
+      steeringRef.current = STOPPED;
+      onDirectionChange(null, false);
     };
   }, [onDirectionChange, stop]);
 
   function startPointer(event: PointerEvent<HTMLDivElement>) {
-    if (pointerRef.current !== null || event.button !== 0) return;
+    if (pressRef.current || event.button !== 0) return;
     event.preventDefault();
     window.clearTimeout(stepTimer.current);
-    pointerRef.current = event.pointerId;
+    const direction = directionAtPointer(event);
+    const previous = lastTap.current;
+    const running = previous !== null && previous.direction === direction &&
+      event.timeStamp - previous.endedAt <= DOUBLE_TAP_MS;
+    lastTap.current = null;
+    pressRef.current = {
+      pointerId: event.pointerId, startedAt: event.timeStamp, tapDirection: direction, running,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
-    changeDirection(directionAtPointer(event));
+    steer(direction, running);
   }
 
-  function finishPointer(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerId === pointerRef.current) stop();
+  function movePointer(event: PointerEvent<HTMLDivElement>) {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId) return;
+    const direction = directionAtPointer(event);
+    if (direction !== press.tapDirection) press.tapDirection = null;
+    steer(direction, press.running);
+  }
+
+  function releasePointer(event: PointerEvent<HTMLDivElement>) {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId) return;
+    stop();
+    if (!press.running && press.tapDirection && directionAtPointer(event) === press.tapDirection &&
+        event.timeStamp - press.startedAt <= DOUBLE_TAP_MS) {
+      lastTap.current = { direction: press.tapDirection, endedAt: event.timeStamp };
+    }
+  }
+
+  function cancelPointer(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerId === pressRef.current?.pointerId) stop();
   }
 
   function takeStep(next: MovementDirection) {
-    if (pointerRef.current !== null) return;
+    if (pressRef.current) return;
     window.clearTimeout(stepTimer.current);
-    changeDirection(next);
+    lastTap.current = null;
+    steer(next);
     stepTimer.current = window.setTimeout(stop, ACCESSIBLE_STEP_MS);
   }
 
@@ -89,13 +134,13 @@ export default function TouchMovement({ onDirectionChange }: {
       className="touch-movement"
       role="group"
       aria-label="Move character"
+      aria-description="Tap a direction twice and hold the second tap to run. Slide to steer and lift your finger to stop."
+      data-running={steering.running}
       onPointerDown={startPointer}
-      onPointerMove={(event) => {
-        if (event.pointerId === pointerRef.current) changeDirection(directionAtPointer(event));
-      }}
-      onPointerUp={finishPointer}
-      onPointerCancel={finishPointer}
-      onLostPointerCapture={finishPointer}
+      onPointerMove={movePointer}
+      onPointerUp={releasePointer}
+      onPointerCancel={cancelPointer}
+      onLostPointerCapture={cancelPointer}
       onContextMenu={(event) => event.preventDefault()}
     >
       {DIRECTIONS.map((key) => (
@@ -104,7 +149,7 @@ export default function TouchMovement({ onDirectionChange }: {
           key={key}
           type="button"
           aria-label={`Move ${key}`}
-          data-active={direction === key}
+          data-active={steering.direction === key}
           onClick={(event) => { if (event.detail === 0) takeStep(key); }}
         >
           <Icon name="arrowRight" size={24} />

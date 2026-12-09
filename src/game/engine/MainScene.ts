@@ -61,7 +61,7 @@ interface RemotePlayer {
   avatar: AvatarRenderer;
   nameText: Phaser.GameObjects.Text;
   statusIcon: Phaser.GameObjects.Image;
-  positions: (Position & { time: number })[];
+  positions: (Position & { time: number; running: boolean })[];
   resting?: boolean;
   restDirection: CompassDirection | 'idle';
   currentAvatar: AvatarConfig;
@@ -84,6 +84,7 @@ const POSITION_BROADCAST_MS = 100;
 const REMOTE_INTERPOLATION_MS = 140;
 const REMOTE_POSITION_HISTORY = 8;
 const MOVE_EASE_PER_SEC = 16;
+const RUN_SPEED_MULTIPLIER = 1.75;
 const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
   north: 'south', south: 'north', east: 'west', west: 'east',
 };
@@ -116,6 +117,7 @@ export default class MainScene extends Phaser.Scene {
   private currentDirection: PlayerPosition['direction'] = 'idle';
   private approachDirection: MovementDirection | null = null;
   private localResting = false;
+  private localRunning = false;
   private stoodUpAt: (Position & { pose: AvatarRest['pose']; direction: MovementDirection | 'idle'; retryAt?: number }) | null = null;
   private speed = 80;
   /** Last axis the player committed to, so two keys never produce a diagonal. */
@@ -123,7 +125,8 @@ export default class MainScene extends Phaser.Scene {
 
   // Input
   private touchDirection: MovementDirection | null = null;
-  private cursors!: Pick<Phaser.Types.Input.Keyboard.CursorKeys, 'up' | 'down' | 'left' | 'right'>;
+  private touchRunning = false;
+  private cursors!: Pick<Phaser.Types.Input.Keyboard.CursorKeys, 'up' | 'down' | 'left' | 'right' | 'shift'>;
   private wasd!: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
@@ -337,6 +340,7 @@ export default class MainScene extends Phaser.Scene {
         down: Phaser.Input.Keyboard.KeyCodes.DOWN,
         left: Phaser.Input.Keyboard.KeyCodes.LEFT,
         right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+        shift: Phaser.Input.Keyboard.KeyCodes.SHIFT,
       }, false) as MainScene['cursors'];
       this.wasd = this.input.keyboard.addKeys({
         W: Phaser.Input.Keyboard.KeyCodes.W,
@@ -412,6 +416,7 @@ export default class MainScene extends Phaser.Scene {
   private resetSceneState() {
     this.isReady = false;
     this.localResting = false;
+    this.localRunning = false;
     this.approachDirection = null;
     this.stoodUpAt = null;
     this.panOffset = { x: 0, y: 0 };
@@ -419,7 +424,7 @@ export default class MainScene extends Phaser.Scene {
     this.cameraAtMinZoom = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
-    this.touchDirection = null;
+    this.setTouchDirection(null);
     this.walkAway = null;
     this.setCallPartnerPosition(null);
     this.furnitureSprites.clear();
@@ -791,8 +796,9 @@ export default class MainScene extends Phaser.Scene {
     );
   }
 
-  public setTouchDirection(direction: MovementDirection | null) {
+  public setTouchDirection(direction: MovementDirection | null, running = false) {
     this.touchDirection = direction;
+    this.touchRunning = direction !== null && running;
     if (direction) this.moveAxis = direction === 'left' || direction === 'right' ? 'x' : 'y';
   }
 
@@ -881,6 +887,8 @@ export default class MainScene extends Phaser.Scene {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
     const touch = this.touchDirection;
+    const runInput = this.touchRunning || this.cursors?.shift.isDown === true;
+    const moveSpeed = this.speed * (runInput ? RUN_SPEED_MULTIPLIER : 1);
     let vx = 0;
     let vy = 0;
     const left = !movementBlocked && (touch === 'left' || this.cursors?.left.isDown || this.wasd?.A.isDown);
@@ -900,10 +908,10 @@ export default class MainScene extends Phaser.Scene {
     }
 
     if (wantX && (this.moveAxis === 'x' || !wantY)) {
-      vx = left ? -this.speed : this.speed;
+      vx = left ? -moveSpeed : moveSpeed;
       this.currentDirection = left ? 'left' : 'right';
     } else if (wantY) {
-      vy = up ? -this.speed : this.speed;
+      vy = up ? -moveSpeed : moveSpeed;
       this.currentDirection = up ? 'up' : 'down';
     } else {
       this.currentDirection = 'idle';
@@ -970,6 +978,9 @@ export default class MainScene extends Phaser.Scene {
     const rest = !wantsToMove && !this.stoodUpAt && speed < 2 ? this.getRestPlacement(this.localPhysicsBody, approach) : null;
     const restChanged = (rest !== null) !== this.localResting;
     this.localResting = rest !== null;
+    const running = hasMoveInput && runInput && speed > 8;
+    const runChanged = running !== this.localRunning;
+    this.localRunning = running;
     const facing = leavingRest ? this.stoodUpAt?.direction ?? 'idle' : this.currentDirection;
     this.localAvatar.setPosition(this.localPhysicsBody.x, this.localPhysicsBody.y);
     const bedside = this.localAvatar.updateState(
@@ -978,6 +989,7 @@ export default class MainScene extends Phaser.Scene {
       delta,
       rest,
       this.canStandAtBedside,
+      running,
     );
     if (bedside) {
       body.reset(bedside.x, bedside.y);
@@ -991,7 +1003,7 @@ export default class MainScene extends Phaser.Scene {
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     const roomChanged = this.updateRoom();
     const callRangeChanged = this.updateCallRange();
-    if (bedside || restChanged || departureChanged || roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
+    if (bedside || restChanged || runChanged || departureChanged || roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
         (time - this.lastBroadcastTime > POSITION_BROADCAST_MS && moved)) {
       this.broadcastPosition();
     }
@@ -1027,7 +1039,9 @@ export default class MainScene extends Phaser.Scene {
       const leavingRest = !rest && rp.avatar.hasRestMovement();
       if (!leavingRest) rp.avatar.setPosition(newX, newY);
       const direction = leavingRest ? rp.restDirection : arrived ? 'idle' : rp.compass;
-      const bedside = rp.avatar.updateState(direction, !arrived && !leavingRest, delta, rest, this.canStandAtBedside);
+      const moving = !arrived && !leavingRest;
+      const running = moving && (to?.running ?? from.running);
+      const bedside = rp.avatar.updateState(direction, moving, delta, rest, this.canStandAtBedside, running);
       if (bedside && arrived) {
         // The partner's final position packet may arrive just after their stand-up finishes.
         target.x = bedside.x;
@@ -1075,6 +1089,7 @@ export default class MainScene extends Phaser.Scene {
       room: this.currentRoom?.id ?? null,
       direction: this.localResting ? this.approachDirection ?? 'idle' : this.stoodUpAt?.direction ?? this.currentDirection,
       resting: this.localResting,
+      running: this.localRunning,
       avatar: this.localAvatarConfig,
     };
     this.callbacksRef.onPositionUpdate?.(payload);
@@ -1127,7 +1142,7 @@ export default class MainScene extends Phaser.Scene {
     this.playerStatus = status;
     this.localStatusIcon.setTexture(playerStatusTexture(status));
     if (wasPaused === this.isPlayerPaused()) return;
-    this.touchDirection = null;
+    this.setTouchDirection(null);
 
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     body.stop();
@@ -1219,7 +1234,7 @@ export default class MainScene extends Phaser.Scene {
 
   // ─── Remote Players ───
   public setRemotePlayer(userId: string, pos: PlayerPosition, status: PresenceStatus = 'online') {
-    const position = { x: pos.x, y: pos.y, time: this.time.now };
+    const position = { x: pos.x, y: pos.y, time: this.time.now, running: pos.running === true };
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
@@ -1245,7 +1260,7 @@ export default class MainScene extends Phaser.Scene {
       const last = positions[positions.length - 1]!;
       if (last.time === position.time) {
         positions[positions.length - 1] = position;
-      } else if (last.x !== position.x || last.y !== position.y) {
+      } else if (last.x !== position.x || last.y !== position.y || last.running !== position.running) {
         positions.push(position);
         if (positions.length > REMOTE_POSITION_HISTORY) positions.shift();
       }

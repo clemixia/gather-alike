@@ -32,7 +32,7 @@ import MediaControls from '../../features/calling/components/MediaControls';
 import MiniMap from './MiniMap';
 import { useDeviceTime } from '../../hooks/useDeviceTime';
 import { useRoomLights } from '../../hooks/useRoomLights';
-import { useTabletControls } from '../../hooks/useTabletControls';
+import { useTouchControls } from '../../hooks/useTouchControls';
 import type { MovementDirection } from '../../game/types';
 import { useOfflinePosition } from '../../hooks/useOfflinePosition';
 import { allowsProximityCall, needsCallAnswer, STATUS_ART, type CallAnswer, type PlayerStatus } from '../../game/world/playerStatus';
@@ -53,12 +53,12 @@ export default function HomePage() {
 
   const gameRef = useRef<GameCanvasHandle>(null);
   const getScene = useCallback(() => gameRef.current?.getScene() ?? null, []);
-  const tabletControls = useTabletControls();
+  const touchControls = useTouchControls();
   const clearPlacementPreview = useCallback(() => {
     gameRef.current?.getScene()?.clearFurniturePlacementPreview();
   }, []);
-  const setTouchDirection = useCallback((direction: MovementDirection | null) => {
-    gameRef.current?.getScene()?.setTouchDirection(direction);
+  const setTouchDirection = useCallback((direction: MovementDirection | null, running: boolean) => {
+    gameRef.current?.getScene()?.setTouchDirection(direction, running);
   }, []);
   const localPositionRef = useRef<Omit<PlayerPosition, 'userId'> | null>(null);
   const { offlinePosition, setOfflinePosition } = useOfflinePosition(couple?.house_id ?? null, session?.user.id ?? null);
@@ -512,7 +512,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className={`hud-home${tabletControls ? ' hud-home--tablet' : ''}`} inert={parked}>
+    <div className={`hud-home${touchControls ? ' hud-home--tablet' : ''}`} inert={parked}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
       <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
@@ -625,7 +625,7 @@ export default function HomePage() {
         )}
       </div>
 
-      {tabletControls && sceneReady && !parked && !chatOpen && !emojiOpen && !showCustomizer && (
+      {touchControls && sceneReady && !parked && !chatOpen && !emojiOpen && !showCustomizer && (
         <TouchMovement onDirectionChange={setTouchDirection} />
       )}
 
