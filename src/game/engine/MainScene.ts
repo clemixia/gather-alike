@@ -29,11 +29,13 @@ import {
   preloadFurnitureAssets,
   prepareFurnitureTextures,
   getFurnitureContacts,
+  occupiedSeatTexture,
 } from '../assets/assets';
 import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { REACTION_EMOJI_KEY, REACTION_EMOJI_SIZE, REACTION_EMOJI_URL } from '../assets/reactionEmoji';
 import { createOutsideYardTexture, getOutsideLawnBounds, OUTSIDE_GRASS_COLOR, preloadOutsideAssets } from '../world/outside';
 import { buildYardFeatures, preloadYardFeatures } from '../world/yardFeatures';
+import { Animals, preloadAnimals } from '../world/Animals';
 import { Street } from '../world/Street';
 import { getTimeOfDay, type TimeOfDay } from '../world/timeOfDay';
 import { LIGHT_GLOW_DEPTH, WorldLighting } from './WorldLighting';
@@ -50,7 +52,7 @@ export interface MainSceneConfig {
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
-  onCallRangeChange?: (inRange: boolean) => void;
+  onCallRangeChange?: (inRange: boolean | null) => void;
   onReady?: () => void;
   onFurnitureMove?: (id: string, x: number, y: number, layer: number) => void;
 }
@@ -59,8 +61,7 @@ interface RemotePlayer {
   avatar: AvatarRenderer;
   nameText: Phaser.GameObjects.Text;
   statusIcon: Phaser.GameObjects.Image;
-  targetX: number;
-  targetY: number;
+  positions: (Position & { time: number })[];
   resting?: boolean;
   restDirection: CompassDirection | 'idle';
   currentAvatar: AvatarConfig;
@@ -79,6 +80,10 @@ interface FurnitureDrag {
 
 const FLOOR_MAT_DEPTH = -9;
 const BED_REENTRY_DELAY_MS = 650;
+const POSITION_BROADCAST_MS = 100;
+const REMOTE_INTERPOLATION_MS = 140;
+const REMOTE_POSITION_HISTORY = 8;
+const MOVE_EASE_PER_SEC = 16;
 const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
   north: 'south', south: 'north', east: 'west', west: 'east',
 };
@@ -87,11 +92,11 @@ const STATUS_ICON_SIZE = 7.15;
 const STATUS_ICON_GAP = 3;
 
 // 🎥 Camera
-const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 3;
 const ZOOM_DEFAULT = 2; // close enough that you feel inside the room
 const ZOOM_ENTRY = 0.95; // the whole house, before the arrival zoom-in
 const ZOOM_ENTRY_MS = 1000;
+const ZOOM_TRANSITION_MS = 220;
 const ZOOM_STEP = 1.12; // wheel / +- zoom is multiplicative, so it feels even
 const RECENTER_PER_SEC = 4.5; // how quickly a dragged view slides back
 const PAN_MARGIN = 280; // how far past the walls you may drag
@@ -138,6 +143,7 @@ export default class MainScene extends Phaser.Scene {
   private worldLawn: Phaser.GameObjects.Rectangle | null = null;
   private worldYard: Phaser.GameObjects.Image | null = null;
   private yardFeatures: Phaser.GameObjects.GameObject[] = [];
+  private animals: Animals | null = null;
   private street: Street | null = null;
   private timeOfDay: TimeOfDay = 'morning';
   private darkRooms: ReadonlySet<string> = new Set();
@@ -152,12 +158,14 @@ export default class MainScene extends Phaser.Scene {
 
   // Furniture
   private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
+  private readonly occupiedNorthSeats = new Set<string>();
   private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
   private pendingFurniture: FurnitureInstance[] = [];
   private readonly avatarBounds = new Phaser.Geom.Rectangle();
   private editMode = false;
   private draggingFurniture: FurnitureDrag | null = null;
+  private furniturePlacementPreview: Phaser.GameObjects.Container | null = null;
   private selectedFurnitureId: string | null = null;
   private selectionIndicator: Phaser.GameObjects.Rectangle | null = null;
   private partnerSpeaking = false;
@@ -168,16 +176,16 @@ export default class MainScene extends Phaser.Scene {
   private panOffset = { x: 0, y: 0 };
   private panning = false;
   private panStart = { pointerX: 0, pointerY: 0, offsetX: 0, offsetY: 0 };
+  private cameraAtMinZoom = false;
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
   private callPartnerPosition: Position | null = null;
-  private partnerInCallRange = false;
+  private partnerInCallRange: boolean | null = null;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
   private lastBroadcastX = 0;
   private lastBroadcastY = 0;
-  private broadcastInterval = 100;
   private minMovement = 2;
 
   // Callbacks
@@ -199,6 +207,7 @@ export default class MainScene extends Phaser.Scene {
     preloadFurnitureAssets(this);
     preloadOutsideAssets(this);
     preloadYardFeatures(this);
+    preloadAnimals(this);
     this.load.spritesheet(REACTION_EMOJI_KEY, REACTION_EMOJI_URL, {
       frameWidth: REACTION_EMOJI_SIZE,
       frameHeight: REACTION_EMOJI_SIZE,
@@ -261,7 +270,7 @@ export default class MainScene extends Phaser.Scene {
     }
 
     this.doorBodies = this.physics.add.staticGroup();
-    this.worldLighting = new WorldLighting(this, this.timeOfDay, PAN_MARGIN + FOCUS_LIFT);
+    this.worldLighting = new WorldLighting(this, this.timeOfDay);
     this.buildWorld();
 
     const spawn = this.spawnPosition ?? this.currentLayout?.spawn ?? { x: 400, y: 300 };
@@ -285,29 +294,40 @@ export default class MainScene extends Phaser.Scene {
     this.physics.add.collider(this.localPhysicsBody, this.walls);
     this.physics.add.collider(this.localPhysicsBody, this.doorBodies);
     this.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
+    // Arcade's post-update applies the body position to the zone before we draw the avatar.
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.updateAfterPhysics, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.updateWorldInteractions, this);
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.updateAfterPhysics, this);
+      this.animals?.destroy();
+      this.animals = null;
     });
 
-    // Camera: physics bounds only — NO camera mask (free follow happens in update)
     this.applyWorldBounds();
     this.setupCamera();
-    this.street?.setLightStrength(this.worldLighting.update(this.cameras.main));
+    this.street?.setLightStrength(this.worldLighting.update());
 
     // 🔍 Zoom: mouse wheel OR + / - keys
     this.input.on(
       'wheel',
       (
-        _pointer: Phaser.Input.Pointer,
+        pointer: Phaser.Input.Pointer,
         _objects: unknown[],
         _deltaX: number,
         deltaY: number
       ) => {
-        this.nudgeZoom(deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+        if (deltaY && !pointer.event.ctrlKey && !pointer.event.metaKey) {
+          this.zoomCamera(deltaY < 0 ? 'in' : 'out');
+        }
       }
     );
-    this.input.keyboard?.on('keydown-EQUAL', () => this.nudgeZoom(ZOOM_STEP));
-    this.input.keyboard?.on('keydown-MINUS', () => this.nudgeZoom(1 / ZOOM_STEP));
+    const zoomWithKeyboard = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || this.isMovementBlocked()) return;
+      if (event.key === '+' || event.key === '=') this.zoomCamera('in');
+      else if (event.key === '-') this.zoomCamera('out');
+    };
+    window.addEventListener('keydown', zoomWithKeyboard);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('keydown', zoomWithKeyboard));
 
     // Input
     if (this.input.keyboard) {
@@ -396,6 +416,7 @@ export default class MainScene extends Phaser.Scene {
     this.stoodUpAt = null;
     this.panOffset = { x: 0, y: 0 };
     this.panning = false;
+    this.cameraAtMinZoom = false;
     this.playerIsMoving = false;
     this.moveAxis = 'x';
     this.touchDirection = null;
@@ -413,11 +434,14 @@ export default class MainScene extends Phaser.Scene {
     this.worldLawn = null;
     this.worldYard = null;
     this.yardFeatures = [];
+    this.animals?.destroy();
+    this.animals = null;
     this.street?.destroy();
     this.street = null;
     this.worldLighting?.destroy();
     this.worldLighting = null;
     this.draggingFurniture = null;
+    this.clearFurniturePlacementPreview();
     this.selectedFurnitureId = null;
     this.selectionIndicator = null;
     this.speakingIndicator = null;
@@ -443,6 +467,7 @@ export default class MainScene extends Phaser.Scene {
       this.worldYard = null;
     }
     this.yardFeatures.forEach((feature) => feature.destroy());
+    this.animals?.destroy();
     this.street?.destroy();
     this.worldWallVisuals.forEach((v) => v.destroy());
     this.worldWallVisuals = [];
@@ -479,14 +504,15 @@ export default class MainScene extends Phaser.Scene {
       .image(centerX, layout.height / 2, yard)
       .setDepth(-1001);
 
-    const { visuals, obstacles } = buildYardFeatures(this, layout);
+    const { visuals, obstacles, fieldTreeTrunks } = buildYardFeatures(this, layout);
     this.yardFeatures = visuals;
+    this.animals = new Animals(this, layout, [...obstacles, ...fieldTreeTrunks]);
     for (const obstacle of obstacles) {
       this.addWallCollider(obstacle.x, obstacle.y, obstacle.w, obstacle.h);
     }
 
     const street = getStreetLayout(layout);
-    this.street = new Street(this, street);
+    this.street = new Street(this, street, lawn);
     const { road, crosswalk } = street;
     const crossingRight = crosswalk.x + crosswalk.width;
     const roadRight = road.x + road.width;
@@ -644,6 +670,8 @@ export default class MainScene extends Phaser.Scene {
     if (!layout) return;
     const { x, y, width, height } = getWalkableBounds(layout);
     this.physics.world.setBounds(x, y, width, height);
+    const lawn = this.worldLawn;
+    if (lawn) this.cameras.main.setBounds(lawn.x, lawn.y, lawn.width, lawn.height);
   }
 
   /** Arrival shot: open on the whole house, then settle in on the character. */
@@ -657,16 +685,44 @@ export default class MainScene extends Phaser.Scene {
     // Phaser aims at (target - followOffset), hence the positive lift.
     cam.startFollow(this.localPhysicsBody, false, 1, 1, 0, FOCUS_LIFT);
 
-    cam.setZoom(ZOOM_ENTRY);
-    cam.zoomTo(ZOOM_DEFAULT, ZOOM_ENTRY_MS, 'Sine.easeInOut');
-    cam.fadeIn(320, 255, 247, 248); // same blush as the page background
+    const minZoom = this.getMinCameraZoom();
+    cam.setZoom(Math.max(ZOOM_ENTRY, minZoom));
+    cam.zoomTo(Math.max(ZOOM_DEFAULT, minZoom), ZOOM_ENTRY_MS, 'Sine.easeInOut');
+    cam.fadeIn(320);
     this.input.setDefaultCursor('grab');
   }
 
-  private nudgeZoom(factor: number) {
-    if (this.isPlayerPaused()) return;
+  private getMinCameraZoom() {
+    const lawn = this.worldLawn;
+    if (!lawn) return ZOOM_ENTRY;
+    const { width, height } = this.scale.baseSize;
+    // The world must cover both viewport axes at the widest zoom.
+    return Math.max(Math.max(1, width) / lawn.width, Math.max(1, height) / lawn.height);
+  }
+
+  public zoomCamera(direction: 'in' | 'out' | 'reset') {
+    if (this.isPlayerPaused() || !this.worldLawn) return;
     const cam = this.cameras.main;
-    cam.setZoom(Phaser.Math.Clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX));
+    const minZoom = this.getMinCameraZoom();
+    // Count rapid inputs from the current destination while easing from the visible zoom.
+    const from = cam.zoomEffect.isRunning ? cam.zoomEffect.destination : cam.zoom;
+    const next = direction === 'reset' ? ZOOM_DEFAULT : from * (direction === 'in' ? ZOOM_STEP : 1 / ZOOM_STEP);
+    const target = Phaser.Math.Clamp(next, minZoom, Math.max(ZOOM_MAX, minZoom));
+    if (target === from && direction !== 'reset') return;
+
+    const atMinZoom = target === minZoom;
+    if (direction === 'reset' || (atMinZoom && !this.cameraAtMinZoom)) {
+      this.endPan();
+      this.panOffset.x = 0;
+      this.panOffset.y = 0;
+    }
+    this.cameraAtMinZoom = atMinZoom;
+    if (target === cam.zoom || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      cam.zoomEffect.reset();
+      cam.setZoom(target);
+    } else {
+      cam.zoomTo(target, ZOOM_TRANSITION_MS, 'Sine.easeOut', true);
+    }
   }
 
   private endPan() {
@@ -680,6 +736,7 @@ export default class MainScene extends Phaser.Scene {
     you: { x: number; y: number };
     others: { x: number; y: number }[];
     view: { x: number; y: number; width: number; height: number };
+    zoom: { canZoomIn: boolean; canZoomOut: boolean; canResetZoom: boolean };
   } | null {
     if (!this.isReady || !this.localPhysicsBody) return null;
 
@@ -689,11 +746,21 @@ export default class MainScene extends Phaser.Scene {
       others.push({ x: container.x, y: container.y });
     });
 
-    const view = this.cameras.main.worldView;
+    const cam = this.cameras.main;
+    const view = cam.worldView;
+    const canZoom = !this.isPlayerPaused();
+    const minZoom = this.getMinCameraZoom();
+    const zoom = cam.zoomEffect.isRunning ? cam.zoomEffect.destination : cam.zoom;
     return {
       you: { x: this.localPhysicsBody.x, y: this.localPhysicsBody.y },
       others,
       view: { x: view.x, y: view.y, width: view.width, height: view.height },
+      zoom: {
+        canZoomIn: canZoom && zoom < ZOOM_MAX,
+        canZoomOut: canZoom && !this.cameraAtMinZoom && zoom > minZoom,
+        canResetZoom: canZoom && (zoom !== Math.max(ZOOM_DEFAULT, minZoom) ||
+          this.panOffset.x !== 0 || this.panOffset.y !== 0),
+      },
     };
   }
 
@@ -766,6 +833,9 @@ export default class MainScene extends Phaser.Scene {
 
   private updateCamera(delta: number) {
     const cam = this.cameras.main;
+    const minZoom = this.getMinCameraZoom();
+    const zoom = this.cameraAtMinZoom && !cam.zoomEffect.isRunning ? minZoom : Math.max(cam.zoom, minZoom);
+    if (cam.zoom !== zoom) cam.setZoom(zoom);
     const dt = delta / 1000;
 
     if (this.panning) {
@@ -781,7 +851,7 @@ export default class MainScene extends Phaser.Scene {
       }
     } else if (this.playerIsMoving && (this.panOffset.x !== 0 || this.panOffset.y !== 0)) {
       // Walking pulls the view back until the character is centred again.
-      const k = Math.min(1, dt * RECENTER_PER_SEC);
+      const k = 1 - Math.exp(-dt * RECENTER_PER_SEC);
       this.panOffset.x -= this.panOffset.x * k;
       this.panOffset.y -= this.panOffset.y * k;
       if (Math.hypot(this.panOffset.x, this.panOffset.y) < 0.5) {
@@ -804,9 +874,10 @@ export default class MainScene extends Phaser.Scene {
     }
     for (const door of this.roomDoors) door.update(delta, feet, remoteOccupants);
     this.street?.update(delta, feet.center, remoteOccupants);
+    this.animals?.update(delta);
   }
 
-  update(_time: number, delta: number) {
+  private updateAfterPhysics(time: number, delta: number) {
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const movementBlocked = this.isMovementBlocked();
     const touch = this.touchDirection;
@@ -851,7 +922,7 @@ export default class MainScene extends Phaser.Scene {
       this.stoodUpAt.direction !== this.currentDirection;
     if (departureChanged && this.stoodUpAt) this.stoodUpAt.direction = this.currentDirection;
 
-    const ease = Math.min(1, (delta / 1000) * 14);
+    const ease = 1 - Math.exp(-delta / 1000 * MOVE_EASE_PER_SEC);
     if (leavingRest) {
       body.setVelocity(0, 0);
     } else if (this.walkAway) {
@@ -890,8 +961,8 @@ export default class MainScene extends Phaser.Scene {
       if (Phaser.Math.Distance.Between(this.stoodUpAt.x, this.stoodUpAt.y, x, y) > 1) {
         this.stoodUpAt = null;
       } else if (this.stoodUpAt.pose === 'lie') {
-        this.stoodUpAt.retryAt ??= _time + BED_REENTRY_DELAY_MS;
-        if (_time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
+        this.stoodUpAt.retryAt ??= time + BED_REENTRY_DELAY_MS;
+        if (time >= this.stoodUpAt.retryAt) this.stoodUpAt = null;
       }
     }
 
@@ -915,14 +986,13 @@ export default class MainScene extends Phaser.Scene {
     this.positionPlayerLabel(this.localNameText, this.localStatusIcon, this.localAvatar.getLabelAnchor());
 
     // Throttled broadcast
-    const now = _time;
     const dx = this.localPhysicsBody.x - this.lastBroadcastX;
     const dy = this.localPhysicsBody.y - this.lastBroadcastY;
     const moved = Math.abs(dx) > this.minMovement || Math.abs(dy) > this.minMovement;
     const roomChanged = this.updateRoom();
     const callRangeChanged = this.updateCallRange();
     if (bedside || restChanged || departureChanged || roomChanged || (callRangeChanged && (dx !== 0 || dy !== 0)) ||
-        (now - this.lastBroadcastTime > this.broadcastInterval && moved)) {
+        (time - this.lastBroadcastTime > POSITION_BROADCAST_MS && moved)) {
       this.broadcastPosition();
     }
 
@@ -933,15 +1003,26 @@ export default class MainScene extends Phaser.Scene {
       else this.finishFurnitureDrag();
     }
 
-    // Interpolate remote players
+    // Draw near the end of the buffered positions instead of easing toward each arriving packet.
+    const renderTime = time - REMOTE_INTERPOLATION_MS;
     this.remotePlayers.forEach((rp) => {
-      const lerpFactor = Math.min(1, (delta / 100) * 0.6);
-      const { x, y } = rp.avatar.getContainer();
-      const newX = x + (rp.targetX - x) * lerpFactor;
-      const newY = y + (rp.targetY - y) * lerpFactor;
-      const arrived = Math.hypot(rp.targetX - newX, rp.targetY - newY) < 1.5;
+      const positions = rp.positions;
+      while (positions.length > 1 && positions[1]!.time <= renderTime) positions.shift();
+      const from = positions[0]!;
+      const to = positions[1];
+      const target = positions.at(-1)!;
+      let newX = from.x;
+      let newY = from.y;
+      if (to) {
+        // After a packet gap, spread the next movement over at most one buffer window.
+        const start = Math.max(from.time, to.time - REMOTE_INTERPOLATION_MS);
+        const amount = Phaser.Math.Clamp((renderTime - start) / (to.time - start), 0, 1);
+        newX = Phaser.Math.Linear(from.x, to.x, amount);
+        newY = Phaser.Math.Linear(from.y, to.y, amount);
+      }
+      const arrived = Math.hypot(target.x - newX, target.y - newY) < 1.5;
       const approach = rp.restDirection === 'idle' ? null : rp.restDirection;
-      const rest = arrived && rp.resting !== false ? this.getRestPlacement({ x: rp.targetX, y: rp.targetY }, approach) : null;
+      const rest = arrived && rp.resting !== false ? this.getRestPlacement(target, approach) : null;
       // Keep the person at their seat while their stand-up sequence finishes.
       const leavingRest = !rest && rp.avatar.hasRestMovement();
       if (!leavingRest) rp.avatar.setPosition(newX, newY);
@@ -949,8 +1030,8 @@ export default class MainScene extends Phaser.Scene {
       const bedside = rp.avatar.updateState(direction, !arrived && !leavingRest, delta, rest, this.canStandAtBedside);
       if (bedside && arrived) {
         // The partner's final position packet may arrive just after their stand-up finishes.
-        rp.targetX = bedside.x;
-        rp.targetY = bedside.y;
+        target.x = bedside.x;
+        target.y = bedside.y;
       }
       this.positionPlayerLabel(rp.nameText, rp.statusIcon, rp.avatar.getLabelAnchor());
     });
@@ -967,7 +1048,7 @@ export default class MainScene extends Phaser.Scene {
       const label = firstRemote.avatar.getLabelAnchor();
       const indicatorX = label.x + 18;
       const indicatorY = label.y + 14;
-      const pulse = 1 + Math.sin(_time / 120) * 0.18;
+      const pulse = 1 + Math.sin(time / 120) * 0.18;
       this.speakingIndicator.setPosition(indicatorX, indicatorY);
       this.speakingIndicator.setScale(pulse);
     } else if (this.speakingIndicator) {
@@ -977,10 +1058,9 @@ export default class MainScene extends Phaser.Scene {
 
     this.applyWorldObjectDepths();
 
-    // 🎥 Centred on the character, draggable, no mask
     this.updateCamera(delta);
     if (this.worldLighting) {
-      const lightStrength = this.worldLighting.update(this.cameras.main);
+      const lightStrength = this.worldLighting.update();
       this.street?.setLightStrength(lightStrength);
     }
   }
@@ -1090,7 +1170,7 @@ export default class MainScene extends Phaser.Scene {
   private getRestPlacement(position: Position, approach: CompassDirection | null = null): AvatarRest | null {
     const furniture = this.findRestFurniture(position);
     if (!furniture) return null;
-    const { pose, spots } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
+    const { pose, spots, north } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
     const direction = furniture.getData('direction') as CompassDirection;
     const width = furniture.getData('width') as number;
     const height = furniture.getData('height') as number;
@@ -1125,15 +1205,21 @@ export default class MainScene extends Phaser.Scene {
         oppositeBedside: bedside(!fromNegative),
       };
     }
+    const northSeat = direction === 'north';
+    const scale = FURNITURE_SCALE_OVERRIDES[furniture.getData('type') as string] ?? 1;
+    const northOffset = north ? north.inset * scale - height / 2 : -height * 0.10;
+    const seatOffset = northSeat ? northOffset : height * (0.15 + (sideways ? spotSide * 0.17 : 0));
     return {
       pose, direction,
-      x: x + (sideways ? side * width * 0.12 : spotSide * width * 0.20),
-      y: y + height * (0.15 + (sideways ? spotSide * 0.17 : 0)),
+      x: x + (sideways ? side * width * 0.12 : spotSide * width * (northSeat ? 0.22 : 0.20)),
+      y: y + seatOffset,
+      northSeat: northSeat ? { id: furniture.getData('furnitureId') as string, centerY: y } : undefined,
     };
   }
 
   // ─── Remote Players ───
   public setRemotePlayer(userId: string, pos: PlayerPosition, status: PresenceStatus = 'online') {
+    const position = { x: pos.x, y: pos.y, time: this.time.now };
     let rp = this.remotePlayers.get(userId);
     if (!rp) {
       const avatar = new AvatarRenderer(this, pos.x, pos.y, pos.avatar ?? DEFAULT_AVATAR);
@@ -1145,8 +1231,7 @@ export default class MainScene extends Phaser.Scene {
         avatar,
         nameText,
         statusIcon,
-        targetX: pos.x,
-        targetY: pos.y,
+        positions: [position],
         resting: pos.resting,
         restDirection: pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction],
         currentAvatar: pos.avatar ?? DEFAULT_AVATAR,
@@ -1156,8 +1241,14 @@ export default class MainScene extends Phaser.Scene {
     } else {
       const texture = playerStatusTexture(status);
       if (rp.statusIcon.texture.key !== texture) rp.statusIcon.setTexture(texture);
-      rp.targetX = pos.x;
-      rp.targetY = pos.y;
+      const positions = rp.positions;
+      const last = positions[positions.length - 1]!;
+      if (last.time === position.time) {
+        positions[positions.length - 1] = position;
+      } else if (last.x !== position.x || last.y !== position.y) {
+        positions.push(position);
+        if (positions.length > REMOTE_POSITION_HISTORY) positions.shift();
+      }
       rp.resting = pos.resting;
       rp.restDirection = pos.direction === 'idle' ? 'idle' : INPUT_TO_COMPASS[pos.direction];
       if (pos.direction !== 'idle') rp.compass = INPUT_TO_COMPASS[pos.direction];
@@ -1211,8 +1302,8 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private updateCallRange() {
-    const inRange = this.callPartnerPosition !== null &&
-      isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
+    const inRange = this.callPartnerPosition === null ? null
+      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
     if (inRange === this.partnerInCallRange) return false;
 
     this.partnerInCallRange = inRange;
@@ -1284,6 +1375,7 @@ export default class MainScene extends Phaser.Scene {
     this.editMode = enabled;
     if (!enabled) {
       this.finishFurnitureDrag();
+      this.clearFurniturePlacementPreview();
       this.clearSelection();
     }
   }
@@ -1385,6 +1477,49 @@ export default class MainScene extends Phaser.Scene {
     return findFreeSpot(layout, x, y, w, h, type?.mat ? null : rearFloorOffsetY);
   }
 
+  public getFurnitureDropPosition(typeId: string, screen: Position): Position | null {
+    const layout = this.currentLayout;
+    const canvas = this.game.canvas;
+    if (!layout || !this.editMode || document.elementFromPoint(screen.x, screen.y) !== canvas) return null;
+
+    // Preserve the previewed spot when the pointer stays still and the camera moves.
+    const preview = this.furniturePlacementPreview;
+    const previous = preview?.getData('screen') as Position | undefined;
+    if (preview?.visible && preview.getData('type') === typeId && previous?.x === screen.x && previous.y === screen.y) {
+      return { x: preview.x, y: preview.y };
+    }
+
+    const bounds = canvas.getBoundingClientRect();
+    const point = this.cameras.main.getWorldPoint(
+      (screen.x - bounds.left) * this.scale.gameSize.width / bounds.width,
+      (screen.y - bounds.top) * this.scale.gameSize.height / bounds.height,
+    );
+    if (point.x < layout.left || point.x > layout.left + layout.width || point.y < 0 || point.y > layout.height) {
+      return null;
+    }
+    return this.getFurniturePlacement(typeId, point.x, point.y);
+  }
+
+  public showFurniturePlacementPreview(typeId: string, screen: Position) {
+    const spot = this.getFurnitureDropPosition(typeId, screen);
+    if (!spot) {
+      this.furniturePlacementPreview?.setVisible(false);
+      return;
+    }
+
+    const preview = this.furniturePlacementPreview ??= this.add.container()
+      .setName('furniture-placement-preview').setAlpha(0.65).setDepth(LIGHT_GLOW_DEPTH + 2);
+    if (preview.getData('type') !== typeId) {
+      this.applyFurnitureVisual(preview, { type: typeId, rotation: 0, props: {} });
+    }
+    preview.setData('screen', screen).setPosition(spot.x, spot.y).setVisible(true);
+  }
+
+  public clearFurniturePlacementPreview() {
+    this.furniturePlacementPreview?.destroy();
+    this.furniturePlacementPreview = null;
+  }
+
   private updateFurnitureDrag(pointer: Phaser.Input.Pointer) {
     const drag = this.draggingFurniture;
     if (!drag || !this.currentLayout) return;
@@ -1475,7 +1610,10 @@ export default class MainScene extends Phaser.Scene {
     this.roomDoors.forEach((door) => door.draw());
   }
 
-  private applyFurnitureVisual(container: Phaser.GameObjects.Container, item: FurnitureInstance) {
+  private applyFurnitureVisual(
+    container: Phaser.GameObjects.Container,
+    item: Pick<FurnitureInstance, 'type' | 'rotation' | 'props'> & { id?: string },
+  ) {
     const { w, h, type, direction, texture, frameName, footprint, scale, shadowBases, floorOffsetY, rearFloorOffsetY } =
       this.getFurnitureVisual(item.type, item.rotation);
 
@@ -1487,6 +1625,8 @@ export default class MainScene extends Phaser.Scene {
     container.setData('rest', type?.rest ?? null);
     container.setData('occludesAvatar', !!type?.occludesAvatar);
     container.setData('direction', direction);
+    container.setData('northSeatArt', direction === 'north' && type?.rest?.north?.openings && texture
+      ? texture.key : null);
     container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
@@ -1619,29 +1759,43 @@ export default class MainScene extends Phaser.Scene {
     return depth;
   };
 
-  private avatarDepth(avatar: AvatarRenderer): number {
+  private applyAvatarDepth(avatar: AvatarRenderer) {
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
     const groundY = avatar.getGroundContactY();
+    const seatId = avatar.getForegroundSeatId();
+    if (seatId) this.occupiedNorthSeats.add(seatId);
     let depth = avatar.getContainer().y;
-    let frontTableDepth = Infinity;
+    let foregroundDepth = Infinity;
     for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
       depth = Math.max(depth, sprite.depth);
-      if (groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY) {
-        frontTableDepth = Math.min(frontTableDepth, sprite.depth);
+      const backrest = seatId === sprite.getData('furnitureId') && sprite.getData('direction') === 'north';
+      const tableInFront = groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY;
+      if (backrest || tableInFront) {
+        foregroundDepth = Math.min(foregroundDepth, sprite.depth);
       }
     }
-    // Draw the avatar behind any overlapping table whose feet are farther forward.
-    return Math.min(depth + 0.1, frontTableDepth - 0.0001);
+    avatar.setDepth(Math.min(depth + 0.1, foregroundDepth - 0.0001));
   }
 
   private applyWorldObjectDepths() {
+    const hadOccupiedSeats = this.occupiedNorthSeats.size > 0;
+    this.occupiedNorthSeats.clear();
     if (this.localAvatar) {
-      this.localAvatar.setDepth(this.avatarDepth(this.localAvatar));
+      this.applyAvatarDepth(this.localAvatar);
     }
 
     this.remotePlayers.forEach((rp) => {
-      rp.avatar.setDepth(this.avatarDepth(rp.avatar));
+      this.applyAvatarDepth(rp.avatar);
     });
+
+    if (!hadOccupiedSeats && this.occupiedNorthSeats.size === 0) return;
+    for (const [id, furniture] of this.furnitureSprites) {
+      const emptyArt = furniture.getData('northSeatArt') as string | null;
+      if (!emptyArt) continue;
+      const image = furniture.getByName('furniture-art') as Phaser.GameObjects.Sprite;
+      const key = this.occupiedNorthSeats.has(id) ? occupiedSeatTexture(emptyArt) : emptyArt;
+      if (image.texture.key !== key && this.textures.exists(key)) image.setTexture(key);
+    }
   }
 
   private rebuildFurnitureCollision() {

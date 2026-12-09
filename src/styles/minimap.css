@@ -2,7 +2,6 @@
   --minimap-h: var(--hud-map-board-height, clamp(138px, 20dvh, 190px));
   --map-you: #ff9fbc;
   --map-partner: #abe5c4;
-  --map-view: #f5d894;
   position: fixed;
   right: var(--hud-right, 14px);
   bottom: var(--hud-bottom, 14px);
@@ -79,41 +78,79 @@
   transform: rotate(45deg);
 }
 
-.minimap__symbol--view {
-  width: 11px;
-  border: 1px dashed var(--map-view);
-  border-radius: 2px;
+.minimap__zoom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.minimap__zoom button {
+  display: grid;
+  min-height: var(--hud-map-controls-height);
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 213, 225, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 213, 225, 0.09);
+  color: #fff2f6;
+  font: 600 1.1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.minimap__zoom button:enabled:hover {
+  background: rgba(255, 143, 171, 0.25);
+}
+
+.minimap__zoom button:focus-visible,
+.minimap__board:focus-visible {
+  outline: 2px solid #ffc0d0;
+  outline-offset: 1px;
+}
+
+.minimap__zoom button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .minimap__board {
-  display: block;
-  width: auto;
-  height: var(--minimap-h);
-  margin-inline: auto;
+  position: relative;
+  justify-self: center;
+  width: min(100%, calc(var(--minimap-h) * var(--minimap-aspect, 1.778)));
+  aspect-ratio: var(--minimap-aspect, 1.778);
+  padding: 0;
+  border: 0;
   border-radius: 8px;
   overflow: hidden;
   background: #788b59;
   cursor: pointer;
 }
 
-.minimap__viewport {
-  fill: rgba(245, 216, 148, 0.13);
-  stroke: var(--map-view);
+.minimap__plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.minimap__partner,
-.minimap__you {
-  stroke: #392b32;
+.minimap__marker {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #392b32;
+  pointer-events: none;
 }
 
-.minimap__partner {
-  fill: var(--map-partner);
+.minimap__marker--partner {
+  border-radius: 1px;
+  background: var(--map-partner);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
-.minimap__you {
-  fill: var(--map-you);
-  transform-box: fill-box;
-  transform-origin: center;
+.minimap__marker--you {
+  border-radius: 50%;
+  background: var(--map-you);
+  transform: translate(-50%, -50%);
   animation: minimap-pulse 1.6s ease-in-out infinite;
 }
 
@@ -131,7 +168,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .minimap__you {
+  .minimap__marker--you {
     animation: none;
   }
 }
@@ -139,9 +176,9 @@
 @keyframes minimap-pulse {
   0%,
   100% {
-    transform: scale(1);
+    transform: translate(-50%, -50%) scale(1);
   }
   50% {
-    transform: scale(1.28);
+    transform: translate(-50%, -50%) scale(1.28);
   }
 }

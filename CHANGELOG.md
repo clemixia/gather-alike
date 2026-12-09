@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-09
+
+Install Our Tiny Home on Android, keep voice calls going with the screen locked in the native apps, and explore a yard with roaming animals.
+
+### Added
+
+- The Android landing page offers a signed APK when one is published. Installed copies show an update button when a newer APK is available.
+- In the native Android and iOS apps, the microphone and call audio can continue during an active proximity call with the screen locked.
+- Two dogs and two cats roam the yard. Outside the fence, 25 rabbits, including young rabbits, and 15 birds explore the fields.
+- Drag furniture from the catalog to a chosen spot on desktop, phone, or tablet. Tap or click to place it nearby.
+- The controls below the map smoothly zoom in, zoom out, or reset to the default view.
+
+### Changed
+
+- The illustrated minimap follows the game camera’s zoom and visible area.
+- Walking, camera tracking, and the minimap now update with each rendered frame. Partner movement is interpolated between recent positions.
+- The landing preview uses the in-game house layout. The characters meet once in the living room to show how a nearby call connects.
+- North-facing seats align avatars with the chair back. In the gaming chair, the avatar leans against the headrest.
+- The status icons beside avatar names are sharper, and each release-notes card sizes itself to its own content.
+
+### Fixed
+
+- Web calls recover interrupted audio when the app returns to the foreground.
+- The login and sign-up layouts stay in place when switching tabs. The version label sits in the lower-right corner.
+- Long presses and mouse drags no longer highlight in-game controls and labels. Chat messages and editable fields still support selection.
+- Refreshing the landing page opens it at the top, even after following a section link.
+- The animated room preview stays behind the landing page header while scrolling.
+- Log out or switch accounts during home setup. The landing page footer shows Log in only to signed-out visitors.
+- Nearby calls end for both players when either walks beyond the call distance.
+- The highway and traffic stop at the edges of the greenfield.
+- Maximum zoom-out keeps the terrain filling the game window across browser zoom levels.
+- Outdoor lighting stays consistent across the full map, and the backdrop follows the time of day.
+
 ## [1.2.0] - 2026-12-03
 
 Install Our Tiny Home from the landing page and settle in with sharper characters and new sitting and lying animations.

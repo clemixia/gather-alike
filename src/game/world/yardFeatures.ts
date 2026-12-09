@@ -88,7 +88,7 @@ export function buildYardFeatures(scene: Phaser.Scene, layout: HouseLayout) {
   visuals.push(...vegetation.visuals);
   obstacles.push(...vegetation.obstacles);
 
-  return { visuals, obstacles };
+  return { visuals, obstacles, fieldTreeTrunks: vegetation.fieldTreeTrunks };
 
   function placeProp(name: YardArt, x: number, y: number, footprint?: Pick<WallRect, 'w' | 'h'>) {
     const prop = scene.add.image(x, y + 2, yardKey(name))
