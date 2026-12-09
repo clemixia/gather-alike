@@ -440,26 +440,35 @@
   background: rgba(255, 143, 171, 0.22);
 }
 
-.hud-study-music {
-  margin: 2px 2px 5px;
-  padding: 9px 10px 6px;
-  border: 1px solid rgba(255, 213, 225, 0.2);
-  border-radius: 12px;
-  background: rgba(255, 143, 171, 0.09);
+.hud-home .ambient-music-panel {
+  left: auto;
+  right: var(--hud-right);
+  top: var(--hud-top);
+  bottom: auto;
+  width: min(300px, calc(100vw - var(--hud-left) - var(--hud-right)));
+  height: auto;
 }
 
-.hud-study-music__track {
+.ambient-music-panel .floating-panel__title {
+  flex: 1;
+}
+
+.ambient-music__body {
+  padding: 12px 14px;
+}
+
+.ambient-music__track {
   display: flex;
   align-items: center;
   gap: 7px;
 }
 
-.hud-study-music__meta {
+.ambient-music__meta {
   flex: 1;
   min-width: 0;
 }
 
-.hud-study-music__play {
+.ambient-music__play {
   flex: none;
   width: 40px;
   height: 40px;
@@ -467,11 +476,11 @@
   color: #3a202e;
 }
 
-.hud-study-music__play:hover {
+.ambient-music__play:hover {
   background: #ffc0d2;
 }
 
-.hud-study-music__next {
+.ambient-music__next {
   flex: none;
   width: 38px;
   height: 40px;
@@ -479,18 +488,18 @@
   color: #ffc0d2;
 }
 
-.hud-study-music__title {
+.ambient-music__title {
   margin: 0;
   font-size: 0.86rem;
   font-weight: 750;
 }
 
-.hud-study-music__credit {
+.ambient-music__credit {
   color: #efd0dc;
   font-size: 0.7rem;
 }
 
-.hud-study-music__volume {
+.ambient-music__volume {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -500,7 +509,7 @@
   font-size: 0.74rem;
 }
 
-.hud-study-music__volume input {
+.ambient-music__volume input {
   grid-column: 1 / -1;
   width: 100%;
   min-height: 28px;
@@ -508,25 +517,20 @@
   accent-color: #ff9cb8;
 }
 
-.hud-study-music__status {
+.ambient-music__status {
   margin: 0 0 4px;
   color: #ffd0df;
   font-size: 0.72rem;
 }
 
-.hud-study-music__picker {
+.ambient-music__picker {
   margin: 3px 0 4px;
   border: 1px solid rgba(255, 213, 225, 0.22);
   border-radius: 8px;
   background: rgba(32, 22, 28, 0.63);
 }
 
-.hud-sidebar:has(.hud-study-music:not([hidden]) .hud-study-music__picker[open]) .hud-sidebar__panel {
-  max-height: max(118px, calc(100dvh - var(--hud-top) - var(--hud-room-bottom) - var(--hud-room-height)
-    - var(--hud-room-light-height) - var(--hud-room-gap) - 10px));
-}
-
-.hud-study-music__picker summary {
+.ambient-music__picker summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -541,11 +545,11 @@
   list-style: none;
 }
 
-.hud-study-music__picker summary::-webkit-details-marker {
+.ambient-music__picker summary::-webkit-details-marker {
   display: none;
 }
 
-.hud-study-music__picker summary::after {
+.ambient-music__picker summary::after {
   width: 7px;
   height: 7px;
   border-right: 1.5px solid currentColor;
@@ -554,30 +558,56 @@
   transform: translateY(-2px) rotate(45deg);
 }
 
-.hud-study-music__picker[open] summary::after {
+.ambient-music__picker[open] summary::after {
   transform: translateY(2px) rotate(225deg);
 }
 
-.hud-study-music__picker summary:focus-visible {
+.ambient-music__picker summary:focus-visible {
   outline: 2px solid #ff9cb8;
   outline-offset: -2px;
 }
 
-.hud-study-music__picker ul {
+.ambient-music__picker ul {
+  --track-row-height: 40px;
+  max-height: calc(3 * var(--track-row-height) + 9px);
   margin: 0;
   padding: 4px;
-  border-top: 1px solid rgba(255, 213, 225, 0.16);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  scrollbar-width: thin;
+  scrollbar-color: #885e73 transparent;
   list-style: none;
 }
 
-.hud-study-music__choice {
+.ambient-music__choice {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 32px;
+  height: var(--track-row-height);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff2f7;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
   font-weight: 600;
+  text-align: left;
 }
 
-.hud-study-music__choice[aria-current='true'] {
+.ambient-music__choice:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ambient-music__choice:focus-visible {
+  outline: 2px solid #ff9cb8;
+  outline-offset: -2px;
+}
+
+.ambient-music__choice[aria-current='true'] {
   background: rgba(255, 143, 171, 0.22);
   color: #ffe3ed;
 }
@@ -599,48 +629,40 @@
   right: 0;
 }
 
-.hud-sidebar__edit {
-  min-height: 44px;
-  margin-top: 9px;
-  padding-top: 7px;
-  border-top: 1px solid rgba(255, 213, 225, 0.18);
+.furniture-actions {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1300;
+  display: grid;
+  gap: 5px;
 }
 
-.hud-sidebar.is-collapsed .hud-sidebar__edit {
-  border-top-color: transparent;
+.furniture-actions[hidden] {
+  display: none;
 }
 
-.hud-sidebar__edit-controls {
-  display: flex;
-  gap: 4px;
+.furniture-actions .hud-btn {
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 213, 225, 0.24);
+  border-radius: 11px;
+  background: #392b34;
+  color: #ffe7ee;
+  box-shadow: 0 4px 12px rgba(32, 22, 28, 0.26);
 }
 
-.hud-sidebar.is-collapsed .hud-sidebar__edit-controls {
-  position: absolute;
-  top: 72px;
-  left: calc(100% + 6px);
-  padding: 4px;
-  border: 1px solid rgba(255, 213, 225, 0.16);
-  border-radius: 12px;
-  background: rgba(32, 22, 28, 0.86);
-  box-shadow: 0 8px 20px rgba(32, 22, 28, 0.22);
+.furniture-actions .hud-btn:hover {
+  background: #58404f;
 }
 
-.hud-sidebar__edit .hud-sidebar__action {
-  flex: 1;
+.furniture-actions .hud-btn.is-danger {
+  color: #ffafc1;
 }
 
-.hud-sidebar__edit .hud-btn {
-  width: 34px;
-  height: 36px;
-}
-
-.hud-sidebar.is-collapsed .hud-sidebar__edit .hud-sidebar__action {
-  flex: none;
-  width: 34px;
-  justify-content: center;
-  gap: 0;
-  padding-inline: 0;
+.furniture-actions .hud-btn.is-danger:hover {
+  background: #8b3e52;
+  color: #fff;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1725,6 +1747,10 @@
   .hud-home {
     --hud-map-width: 154px;
     --hud-room-bottom: var(--hud-popup-bottom);
+  }
+
+  .hud-home .ambient-music-panel {
+    top: calc(var(--hud-top) + 58px);
   }
 
   .hud-sidebar__action {

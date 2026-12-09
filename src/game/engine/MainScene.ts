@@ -1688,8 +1688,8 @@ export default class MainScene extends Phaser.Scene {
     this.positionFurnitureSprite(sprite, item);
   }
 
-  private selectFurniture(id: string) {
-    if (this.selectedFurnitureId === id) return;
+  public selectFurniture(id: string) {
+    if (!this.editMode || this.selectedFurnitureId === id) return;
     this.selectionIndicator?.destroy();
     this.selectedFurnitureId = id;
     const sprite = this.furnitureSprites.get(id);
@@ -1744,6 +1744,25 @@ export default class MainScene extends Phaser.Scene {
 
   public getSelectedFurnitureId(): string | null {
     return this.selectedFurnitureId;
+  }
+
+  public getSelectedFurnitureScreenBounds() {
+    if (!this.editMode || !this.selectionIndicator) return null;
+    const { left, top, right, bottom } = this.selectionIndicator.getBounds();
+    const camera = this.cameras.main;
+    const start = camera.matrixCombined.transformPoint(left, top);
+    const end = camera.matrixCombined.transformPoint(right, bottom);
+    const canvas = this.game.canvas.getBoundingClientRect();
+    const scaleX = canvas.width / this.scale.gameSize.width;
+    const scaleY = canvas.height / this.scale.gameSize.height;
+    const bounds = {
+      left: canvas.left + start.x * scaleX,
+      top: canvas.top + start.y * scaleY,
+      right: canvas.left + end.x * scaleX,
+      bottom: canvas.top + end.y * scaleY,
+    };
+    return bounds.right <= 0 || bounds.left >= window.innerWidth ||
+      bounds.bottom <= 0 || bounds.top >= window.innerHeight ? null : bounds;
   }
 
   public clearFurnitureSelection() {

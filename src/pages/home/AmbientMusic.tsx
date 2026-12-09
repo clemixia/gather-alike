@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import FloatingPanel from '../../ui/FloatingPanel';
 import Icon from '../../ui/Icon';
 
 const AUDIO_PATH = `${import.meta.env.BASE_URL}assets/audio/`;
@@ -27,24 +28,21 @@ function readVolume() {
   return DEFAULT_VOLUME;
 }
 
-interface StudyMusicProps {
+interface AmbientMusicProps {
   callActive: boolean;
-  sidebarCollapsed: boolean;
-  onExpandSidebar: () => void;
+  open: boolean;
+  onClose: () => void;
 }
 
-export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSidebar }: StudyMusicProps) {
-  const panelId = useId();
+export default function AmbientMusic({ callActive, open, onClose }: AmbientMusicProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const trackPickerRef = useRef<HTMLDetailsElement>(null);
   const outputRef = useRef<{ context: AudioContext; gain: GainNode } | null>(null);
   const requestRef = useRef(0);
-  const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
   const [volume, setVolume] = useState(readVolume);
   const [error, setError] = useState<string | null>(null);
-  const expanded = open && !sidebarCollapsed;
   const track = TRACKS[trackIndex];
 
   const pause = useCallback((audio = audioRef.current) => {
@@ -153,99 +151,96 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
   }
 
   const playbackLabel = enabled
-    ? (callActive ? 'Keep music paused after call' : 'Pause study lo-fi')
-    : 'Play study lo-fi';
+    ? (callActive ? 'Keep music paused after call' : 'Pause ambient music')
+    : 'Play ambient music';
 
   return (
     <>
-      <button
-        className="hud-sidebar__action"
-        type="button"
-        title="Study lo-fi"
-        aria-label="Study lo-fi"
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        onClick={() => {
-          if (sidebarCollapsed) onExpandSidebar();
-          setOpen(!expanded);
-        }}
-      >
-        <Icon name="music" size={17} />
-        <span className="hud-sidebar__label">Study lo-fi</span>
-      </button>
-      <section id={panelId} className="hud-study-music" aria-label="Study lo-fi player" hidden={!expanded}>
-        <div className="hud-study-music__track">
-          <button
-            className="hud-btn hud-study-music__play"
-            type="button"
-            title={playbackLabel}
-            aria-label={playbackLabel}
-            disabled={callActive && !enabled}
-            onClick={togglePlayback}
-          >
-            <Icon name={enabled ? 'pause' : 'play'} size={17} />
-          </button>
-          <div className="hud-study-music__meta">
-            <p className="hud-study-music__title" aria-live="polite">{track.title}</p>
-            <span className="hud-study-music__credit">TAD · CC0</span>
-          </div>
-          <button
-            className="hud-btn hud-study-music__next"
-            type="button"
-            title="Next track"
-            aria-label="Next track"
-            onClick={() => selectTrack((trackIndex + 1) % TRACKS.length)}
-          >
-            <Icon name="skipForward" size={17} />
-          </button>
-        </div>
-        <label className="hud-study-music__volume">
-          Music volume
-          <span aria-hidden="true">{volume}%</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={volume}
-            aria-valuetext={`${volume}%`}
-            onChange={(event) => changeVolume(event.currentTarget.valueAsNumber)}
-            onKeyDown={(event) => event.stopPropagation()}
-          />
-        </label>
-        <p className="hud-study-music__status" role="status" hidden={!error && !callActive}>
-          {error ?? (enabled ? 'Paused for call' : 'Available after call')}
-        </p>
-        <details
-          ref={trackPickerRef}
-          className="hud-study-music__picker"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !event.currentTarget.open) return;
-            event.preventDefault();
-            event.stopPropagation();
-            closeTrackPicker();
-          }}
+      {open && (
+        <FloatingPanel
+          id="ambient-music-panel"
+          className="ambient-music-panel"
+          positionKey="our-tiny-home:ambient-music-position"
+          title="Ambient music"
+          icon="music"
+          closeLabel="Close ambient music"
+          onClose={onClose}
         >
-          <summary>All tracks</summary>
-          <ul>
-            {TRACKS.map((option, index) => (
-              <li key={option.src}>
-                <button
-                  type="button"
-                  className="hud-sidebar__action hud-study-music__choice"
-                  aria-current={index === trackIndex ? 'true' : undefined}
-                  onClick={() => {
-                    selectTrack(index);
-                    closeTrackPicker();
-                  }}
-                >
-                  {option.title}
-                  {index === trackIndex && <Icon name="check" size={15} />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      </section>
+          <div className="ambient-music__body">
+            <div className="ambient-music__track">
+              <button
+                className="hud-btn ambient-music__play"
+                type="button"
+                title={playbackLabel}
+                aria-label={playbackLabel}
+                disabled={callActive && !enabled}
+                onClick={togglePlayback}
+              >
+                <Icon name={enabled ? 'pause' : 'play'} size={17} />
+              </button>
+              <div className="ambient-music__meta">
+                <p className="ambient-music__title" aria-live="polite">{track.title}</p>
+                <span className="ambient-music__credit">TAD · CC0</span>
+              </div>
+              <button
+                className="hud-btn ambient-music__next"
+                type="button"
+                title="Next track"
+                aria-label="Next track"
+                onClick={() => selectTrack((trackIndex + 1) % TRACKS.length)}
+              >
+                <Icon name="skipForward" size={17} />
+              </button>
+            </div>
+            <label className="ambient-music__volume">
+              Music volume
+              <span aria-hidden="true">{volume}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={volume}
+                aria-valuetext={`${volume}%`}
+                onChange={(event) => changeVolume(event.currentTarget.valueAsNumber)}
+                onKeyDown={(event) => event.stopPropagation()}
+              />
+            </label>
+            <p className="ambient-music__status" role="status" hidden={!error && !callActive}>
+              {error ?? (enabled ? 'Paused for call' : 'Available after call')}
+            </p>
+            <details
+              ref={trackPickerRef}
+              className="ambient-music__picker"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !event.currentTarget.open) return;
+                event.preventDefault();
+                event.stopPropagation();
+                closeTrackPicker();
+              }}
+            >
+              <summary>All tracks</summary>
+              <ul>
+                {TRACKS.map((option, index) => (
+                  <li key={option.src}>
+                    <button
+                      type="button"
+                      className="ambient-music__choice"
+                      aria-current={index === trackIndex ? 'true' : undefined}
+                      onClick={() => {
+                        selectTrack(index);
+                        closeTrackPicker();
+                      }}
+                    >
+                      {option.title}
+                      {index === trackIndex && <Icon name="check" size={15} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </FloatingPanel>
+      )}
       <audio
         ref={audioRef}
         preload="none"
