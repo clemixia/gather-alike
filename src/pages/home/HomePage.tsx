@@ -89,7 +89,6 @@ export default function HomePage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
-  const [catalogOpen, setCatalogOpen] = useState(false);
   const [callDismissed, setCallDismissed] = useState(false);
   const {
     micEnabled: micPreference,
@@ -400,12 +399,6 @@ export default function HomePage() {
     return ok;
   }
 
-  function handleToggleFurnitureEdit() {
-    const enabled = !catalogOpen;
-    setEditMode(enabled);
-    setCatalogOpen(enabled);
-  }
-
   async function handleFurnitureSelect(type: FurnitureType, screen?: Position) {
     const scene = gameRef.current?.getScene();
     if (!scene) return false;
@@ -464,7 +457,6 @@ export default function HomePage() {
       setChatOpen(false);
       setAmbientMusicOpen(false);
       setEmojiOpen(false);
-      setCatalogOpen(false);
       setEditMode(false);
       setShowCustomizer(false);
     }
@@ -533,7 +525,8 @@ export default function HomePage() {
           <div className="hud-sidebar__content" id="home-sidebar-actions">
             <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
               <button className="hud-sidebar__action" type="button" aria-label="Edit furniture" title="Furniture"
-                aria-pressed={editMode} aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={handleToggleFurnitureEdit}>
+                aria-pressed={editMode} aria-expanded={editMode} aria-controls="furniture-picker"
+                onClick={() => setEditMode((editing) => !editing)}>
                 <Icon name="sofa" size={17} />
                 <span className="hud-sidebar__label">Furniture</span>
               </button>
@@ -692,12 +685,12 @@ export default function HomePage() {
       )}
 
       {/* Furniture catalog */}
-      {editMode && catalogOpen && (
+      {editMode && (
         <FurnitureCatalog
           onSelect={handleFurnitureSelect}
           onPreview={(type, screen) => gameRef.current?.getScene()?.showFurniturePlacementPreview(type.id, screen)}
           onPreviewEnd={clearPlacementPreview}
-          onClose={() => setCatalogOpen(false)}
+          onClose={() => setEditMode(false)}
         />
       )}
 
