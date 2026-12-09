@@ -79,7 +79,7 @@ const FLOOR_MATS = FURNITURE_MAT_SHAPES.flatMap(({ id: shape }) =>
 );
 
 const GAMING_FURNITURE = [
-  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming', floorDepth: { front: 10, side: 10 }, rest: { pose: 'sit', north: { inset: 16 } } }),
+  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming', floorDepth: { front: 10, side: 10 }, rest: { pose: 'sit', north: { inset: 24 } } }),
   expansionItem({ id: 'gaming-table', name: 'Gaming Table', emoji: '🪵', color: 0xc8946e, category: 'gaming', floorDepth: { front: 22, side: 25 }, occludesAvatar: true }),
   ...['Solo Monitor', 'Dual Monitors', 'Triple Monitors', 'Quad Monitors'].map((name, index) => expansionItem({
     id: `monitor-${index + 1}`, name, emoji: '🖥️', color: 0x626071, category: 'gaming', tabletop: true,
