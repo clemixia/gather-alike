@@ -7,18 +7,16 @@ export interface Position {
   y: number;
 }
 
-export function isWithinCallDistance(a: Position, b: Position, radius = CALL_RADIUS): boolean {
+function isWithinCallDistance(a: Position, b: Position, radius: number): boolean {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= radius ** 2;
 }
 
 export function isWithinCallRange(
-  a: Position, b: Position, indoorRooms: readonly Room[] = [],
+  a: Position, b: Position, indoorRooms: readonly Room[] = [], outdoorRadius = CALL_RADIUS,
 ): boolean {
-  if (isWithinCallDistance(a, b)) return true;
-
   // Match the room shown in the HUD, including the floor at doorways.
   const roomA = getRoomInLightingArea(a.x, a.y, indoorRooms) ?? getRoomAtPosition(a.x, a.y, indoorRooms);
-  if (!roomA) return false;
   const roomB = getRoomInLightingArea(b.x, b.y, indoorRooms) ?? getRoomAtPosition(b.x, b.y, indoorRooms);
-  return roomA === roomB;
+  if (roomA || roomB) return roomA === roomB;
+  return isWithinCallDistance(a, b, outdoorRadius);
 }
