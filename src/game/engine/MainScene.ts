@@ -1318,7 +1318,7 @@ export default class MainScene extends Phaser.Scene {
 
   private updateCallRange() {
     const inRange = this.callPartnerPosition === null ? null
-      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition);
+      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition, this.currentLayout?.rooms);
     if (inRange === this.partnerInCallRange) return false;
 
     this.partnerInCallRange = inRange;
@@ -1334,7 +1334,8 @@ export default class MainScene extends Phaser.Scene {
 
   private planWalkAway(roomId: string | null) {
     const partner = this.callPartnerPosition;
-    if (!partner) {
+    const layout = this.currentLayout;
+    if (!partner || !layout) {
       this.walkAway = null;
       return;
     }
@@ -1348,7 +1349,7 @@ export default class MainScene extends Phaser.Scene {
     );
     const body = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const waypoints = findWalkAwayPath(
-      this.localPhysicsBody, partner, roomId, this.currentRooms, this.physics.world.bounds, obstacles, body
+      this.localPhysicsBody, partner, roomId, layout, this.physics.world.bounds, obstacles, body
     );
     if (this.walkAway || waypoints.length) body.stop();
     this.walkAway = waypoints.length ? { roomId, waypoints } : null;
@@ -1368,7 +1369,7 @@ export default class MainScene extends Phaser.Scene {
       waypoints.shift();
       if (waypoints.length === 0) {
         this.walkAway = null;
-        if (this.callPartnerPosition && isWithinCallRange(target, this.callPartnerPosition)) {
+        if (this.callPartnerPosition && isWithinCallRange(target, this.callPartnerPosition, this.currentLayout?.rooms)) {
           this.planWalkAway(roomId);
         }
       }
@@ -1687,8 +1688,8 @@ export default class MainScene extends Phaser.Scene {
     this.positionFurnitureSprite(sprite, item);
   }
 
-  private selectFurniture(id: string) {
-    if (this.selectedFurnitureId === id) return;
+  public selectFurniture(id: string) {
+    if (!this.editMode || this.selectedFurnitureId === id) return;
     this.selectionIndicator?.destroy();
     this.selectedFurnitureId = id;
     const sprite = this.furnitureSprites.get(id);
@@ -1743,6 +1744,25 @@ export default class MainScene extends Phaser.Scene {
 
   public getSelectedFurnitureId(): string | null {
     return this.selectedFurnitureId;
+  }
+
+  public getSelectedFurnitureScreenBounds() {
+    if (!this.editMode || !this.selectionIndicator) return null;
+    const { left, top, right, bottom } = this.selectionIndicator.getBounds();
+    const camera = this.cameras.main;
+    const start = camera.matrixCombined.transformPoint(left, top);
+    const end = camera.matrixCombined.transformPoint(right, bottom);
+    const canvas = this.game.canvas.getBoundingClientRect();
+    const scaleX = canvas.width / this.scale.gameSize.width;
+    const scaleY = canvas.height / this.scale.gameSize.height;
+    const bounds = {
+      left: canvas.left + start.x * scaleX,
+      top: canvas.top + start.y * scaleY,
+      right: canvas.left + end.x * scaleX,
+      bottom: canvas.top + end.y * scaleY,
+    };
+    return bounds.right <= 0 || bounds.left >= window.innerWidth ||
+      bounds.bottom <= 0 || bounds.top >= window.innerHeight ? null : bounds;
   }
 
   public clearFurnitureSelection() {

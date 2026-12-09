@@ -17,6 +17,8 @@ import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer'
 import ChatPanel from '../../features/chat/components/ChatPanel';
 import EmojiPicker from '../../features/chat/components/EmojiPicker';
 import ActionBar from './ActionBar';
+import AmbientMusic from './AmbientMusic';
+import FurnitureActions from './FurnitureActions';
 import TouchMovement from './TouchMovement';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
@@ -83,12 +85,12 @@ export default function HomePage() {
   const [sceneReady, setSceneReady] = useState(false);
   const [partnerInCallRange, setPartnerInCallRange] = useState<boolean | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [ambientMusicOpen, setAmbientMusicOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [callDismissed, setCallDismissed] = useState(false);
-  const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
   const {
     micEnabled: micPreference,
     cameraEnabled: cameraPreference,
@@ -270,20 +272,6 @@ export default function HomePage() {
     scene?.setEditMode(editMode);
   }, [editMode, sceneReady]);
 
-  // Poll for selected furniture
-  useEffect(() => {
-    if (!sceneReady || !editMode) return;
-
-    const interval = setInterval(() => {
-      const scene = gameRef.current?.getScene();
-      if (scene) {
-        setSelectedFurnitureId(scene.getSelectedFurnitureId());
-      }
-    }, 100);
-
-    return () => clearInterval(interval);
-  }, [sceneReady, editMode]);
-
   // Mark activity on user interactions
   useEffect(() => {
     const handleActivity = () => { if (!parked) markActive(); };
@@ -413,10 +401,9 @@ export default function HomePage() {
   }
 
   function handleToggleFurnitureEdit() {
-    const enabled = !editMode;
+    const enabled = !catalogOpen;
     setEditMode(enabled);
     setCatalogOpen(enabled);
-    if (!enabled) setSelectedFurnitureId(null);
   }
 
   async function handleFurnitureSelect(type: FurnitureType, screen?: Position) {
@@ -427,7 +414,10 @@ export default function HomePage() {
     const spot = screen
       ? scene.getFurnitureDropPosition(type.id, screen)
       : scene.getFurniturePlacement(type.id, pos ? pos.x + 50 : 400, pos ? pos.y : 300);
-    return spot ? Boolean(await addFurniture(type.id, spot.x, spot.y)) : false;
+    if (!spot) return false;
+    const added = await addFurniture(type.id, spot.x, spot.y);
+    if (added && screen) scene.selectFurniture(added.id);
+    return Boolean(added);
   }
 
   async function handleRotateSelected() {
@@ -439,13 +429,12 @@ export default function HomePage() {
   }
 
   function handleDeleteSelected() {
-    if (!selectedFurnitureId) return;
-
-    deleteFurniture(selectedFurnitureId);
-    setSelectedFurnitureId(null);
-
     const scene = gameRef.current?.getScene();
-    scene?.clearFurnitureSelection();
+    const id = scene?.getSelectedFurnitureId();
+    if (!scene || !id) return;
+
+    scene.clearFurnitureSelection();
+    void deleteFurniture(id);
   }
 
   function handleEndCall() {
@@ -473,6 +462,7 @@ export default function HomePage() {
     if (status === 'offline' || status === 'sleeping') {
       endCall();
       setChatOpen(false);
+      setAmbientMusicOpen(false);
       setEmojiOpen(false);
       setCatalogOpen(false);
       setEditMode(false);
@@ -543,7 +533,7 @@ export default function HomePage() {
           <div className="hud-sidebar__content" id="home-sidebar-actions">
             <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
               <button className="hud-sidebar__action" type="button" aria-label="Edit furniture" title="Furniture"
-                aria-pressed={editMode} onClick={handleToggleFurnitureEdit}>
+                aria-pressed={editMode} aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={handleToggleFurnitureEdit}>
                 <Icon name="sofa" size={17} />
                 <span className="hud-sidebar__label">Furniture</span>
               </button>
@@ -557,6 +547,12 @@ export default function HomePage() {
                 <Icon name="sparkles" size={17} />
                 <span className="hud-sidebar__label">Customize</span>
               </button>
+              <button className="hud-sidebar__action" type="button" title="Ambient music" aria-label="Ambient music"
+                aria-expanded={ambientMusicOpen} aria-controls="ambient-music-panel"
+                onClick={() => setAmbientMusicOpen((open) => !open)}>
+                <Icon name="music" size={17} />
+                <span className="hud-sidebar__label">Ambient music</span>
+              </button>
               {!couple.partner_id && (
                 <Link className="hud-sidebar__action" to="/couple/invite" title="Invite partner">
                   <Icon name="key" size={17} />
@@ -568,28 +564,6 @@ export default function HomePage() {
                 <span className="hud-sidebar__label">Log out</span>
               </button>
             </div>
-
-            {editMode && (
-              <div className="hud-sidebar__edit">
-                <div className="hud-sidebar__edit-controls" role="group" aria-label="Furniture actions">
-                  <button className="hud-sidebar__action" type="button" aria-label="Add furniture" title="Add furniture"
-                    aria-expanded={catalogOpen} aria-controls="furniture-picker" onClick={() => setCatalogOpen((open) => !open)}>
-                    <Icon name="plus" size={16} />
-                    <span className="hud-sidebar__label">Add</span>
-                  </button>
-                  {selectedFurnitureId && (
-                    <>
-                      <button className="hud-btn" type="button" title="Rotate furniture" aria-label="Rotate furniture" onClick={handleRotateSelected}>
-                        <Icon name="rotate" size={17} />
-                      </button>
-                      <button className="hud-btn is-danger" type="button" title="Delete furniture" aria-label="Delete furniture" onClick={handleDeleteSelected}>
-                        <Icon name="trash" size={17} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
           <footer className="hud-sidebar__footer">
             <VersionMark tone="hud" />
@@ -713,6 +687,10 @@ export default function HomePage() {
         />
       )}
 
+      {sceneReady && editMode && (
+        <FurnitureActions getScene={getScene} onRotate={() => void handleRotateSelected()} onDelete={handleDeleteSelected} />
+      )}
+
       {/* Furniture catalog */}
       {editMode && catalogOpen && (
         <FurnitureCatalog
@@ -722,6 +700,12 @@ export default function HomePage() {
           onClose={() => setCatalogOpen(false)}
         />
       )}
+
+      <AmbientMusic
+        open={ambientMusicOpen}
+        callActive={callState !== 'idle' && callState !== 'error'}
+        onClose={() => setAmbientMusicOpen(false)}
+      />
 
       {parked && (
         <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady}

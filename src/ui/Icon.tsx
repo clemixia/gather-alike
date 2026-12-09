@@ -16,6 +16,10 @@ export type IconName =
   | 'smartphone'
   | 'download'
   | 'message'
+  | 'music'
+  | 'play'
+  | 'pause'
+  | 'skipForward'
   | 'sofa'
   | 'sparkles'
   | 'check'
@@ -116,6 +120,15 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M20 12.4a3.1 3.1 0 0 1-3.1 3.1h-5.6L7 18.8v-3.3a3.1 3.1 0 0 1-3-3.1V8a3.1 3.1 0 0 1 3.1-3.1h9.8A3.1 3.1 0 0 1 20 8Z" />
       <path d="M9.2 10.2h.01M12 10.2h.01M14.8 10.2h.01" />
+    </>
+  ),
+  music: <path d="M9 18V6l11-2v12M9 18c0 1.4-1.3 2.5-3 2.5S3 19.4 3 18s1.3-2.5 3-2.5 3 1.1 3 2.5Zm11-2c0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5 1.3-2.5 3-2.5 3 1.1 3 2.5Z" />,
+  play: <path d="m9 5 11 7-11 7Z" fill="currentColor" />,
+  pause: <path d="M9 5v14m6-14v14" strokeWidth={3} />,
+  skipForward: (
+    <>
+      <path d="m5 5 10 7-10 7Z" fill="currentColor" />
+      <path d="M19 5v14" strokeWidth={2.5} />
     </>
   ),
   sofa: (
