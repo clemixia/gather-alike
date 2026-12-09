@@ -17,6 +17,7 @@ import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer'
 import ChatPanel from '../../features/chat/components/ChatPanel';
 import EmojiPicker from '../../features/chat/components/EmojiPicker';
 import ActionBar from './ActionBar';
+import StudyMusic from './StudyMusic';
 import TouchMovement from './TouchMovement';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
@@ -557,6 +558,11 @@ export default function HomePage() {
                 <Icon name="sparkles" size={17} />
                 <span className="hud-sidebar__label">Customize</span>
               </button>
+              <StudyMusic
+                callActive={callState !== 'idle' && callState !== 'error'}
+                sidebarCollapsed={sidebarCollapsed}
+                onExpandSidebar={() => setSidebarCollapsed(false)}
+              />
               {!couple.partner_id && (
                 <Link className="hud-sidebar__action" to="/couple/invite" title="Invite partner">
                   <Icon name="key" size={17} />

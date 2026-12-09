@@ -75,6 +75,16 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep both the game engine and app bundle within Workbox's precache limit.
+        codeSplitting: {
+          groups: [{ name: 'phaser', test: /[/\\]node_modules[/\\]phaser[/\\]/ }],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
   },
