@@ -6,6 +6,13 @@ const AUDIO_PATH = `${import.meta.env.BASE_URL}assets/audio/`;
 const TRACKS = [
   { title: 'Morning rain', src: `${AUDIO_PATH}morning-rain.mp3` },
   { title: 'Rainy Forest', src: `${AUDIO_PATH}rainy-forest.mp3` },
+  { title: 'A cup of tea', src: `${AUDIO_PATH}a-cup-of-tea.mp3` },
+  { title: 'Cue', src: `${AUDIO_PATH}cue.mp3` },
+  { title: 'Bartender', src: `${AUDIO_PATH}bartender.mp3` },
+  { title: 'Cat caffe', src: `${AUDIO_PATH}cat-caffe.mp3` },
+  { title: 'Countryside', src: `${AUDIO_PATH}countryside.mp3` },
+  { title: 'Oceanside', src: `${AUDIO_PATH}oceanside.mp3` },
+  { title: 'Florist', src: `${AUDIO_PATH}florist.mp3` },
 ];
 const VOLUME_KEY = 'our-tiny-home:study-music-volume';
 const DEFAULT_VOLUME = 25;
