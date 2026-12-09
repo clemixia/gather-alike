@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { getWalkableBounds, type HouseLayout } from '../world/layouts';
+import type { HouseLayout } from '../world/layouts';
+import { getOutsideLawnBounds } from '../world/outside';
 import type { TimeOfDay } from '../world/timeOfDay';
 
 interface LightingTone {
@@ -17,7 +18,8 @@ const TONES: Record<TimeOfDay, LightingTone> = {
   evening: { red: 16, green: 23, blue: 56, shade: 0.63, streetLights: 1, indoorWarmth: 0.22 },
 };
 
-const AMBIENT_DEPTH = 2000;
+// Scenery sorts by world Y. Keep lighting and glow above the entire map.
+const AMBIENT_DEPTH = 1_000_000;
 export const LIGHT_GLOW_DEPTH = AMBIENT_DEPTH + 1;
 const TRANSITION_MS = 3200;
 const LIGHT_SWITCH_MS = 200;
@@ -40,26 +42,26 @@ export class WorldLighting {
   private readonly exterior: Phaser.GameObjects.Rectangle[];
   private readonly rooms = new Map<string, RoomLight>();
   private readonly tone: LightingTone;
-  private readonly panMargin: number;
   private phase: TimeOfDay;
-  private layout: HouseLayout | null = null;
-  private bounds: ReturnType<typeof getWalkableBounds> | null = null;
-  private viewWidth = 0;
-  private viewHeight = 0;
 
-  constructor(scene: Phaser.Scene, phase: TimeOfDay, panMargin: number) {
+  constructor(scene: Phaser.Scene, phase: TimeOfDay) {
     this.scene = scene;
     this.phase = phase;
-    this.panMargin = panMargin;
     this.tone = { ...TONES[phase] };
     this.exterior = Array.from({ length: 4 }, () => this.addShade('outdoor-lighting'));
   }
 
   setLayout(layout: HouseLayout, darkRooms: ReadonlySet<string>) {
     this.clearRooms();
-    this.layout = layout;
-    this.bounds = getWalkableBounds(layout);
-    this.viewWidth = 0;
+    const { x: left, y: top, width, height } = getOutsideLawnBounds(layout);
+    const houseBottom = layout.height;
+    const houseRight = layout.left + layout.width;
+    const [above, below, west, east] = this.exterior;
+    above.setPosition(left, top).setSize(width, -top);
+    below.setPosition(left, houseBottom).setSize(width, top + height - houseBottom);
+    west.setPosition(left, 0).setSize(layout.left - left, houseBottom);
+    east.setPosition(houseRight, 0).setSize(left + width - houseRight, houseBottom);
+
     for (const room of layout.rooms) {
       if (!room.lightingAreas?.length) continue;
       const enabled = !darkRooms.has(room.id);
@@ -91,9 +93,8 @@ export class WorldLighting {
     });
   }
 
-  update(camera: Phaser.Cameras.Scene2D.Camera) {
+  update() {
     const { red, green, blue, shade, streetLights, indoorWarmth } = this.tone;
-    if (shade > 0) this.fitExterior(camera.width / camera.zoomX, camera.height / camera.zoomY);
     const outdoorColor = Phaser.Display.Color.GetColor(Math.round(red), Math.round(green), Math.round(blue));
     for (const surface of this.exterior) setTint(surface, outdoorColor, shade);
 
@@ -115,24 +116,6 @@ export class WorldLighting {
 
   private addShade(name: string) {
     return this.scene.add.rectangle(0, 0, 1, 1).setOrigin(0).setDepth(AMBIENT_DEPTH).setName(name).setVisible(false);
-  }
-
-  private fitExterior(width: number, height: number) {
-    if (!this.layout || !this.bounds || (this.viewWidth === width && this.viewHeight === height)) return;
-    this.viewWidth = width;
-    this.viewHeight = height;
-    const { left: houseLeft, width: houseWidth, height: houseBottom } = this.layout;
-    const houseRight = houseLeft + houseWidth;
-    // Extend the four outdoor areas beyond every view reachable by the panning camera.
-    const left = this.bounds.x - this.panMargin - width;
-    const right = this.bounds.x + this.bounds.width + this.panMargin + width;
-    const top = this.bounds.y - this.panMargin - height;
-    const bottom = this.bounds.y + this.bounds.height + this.panMargin + height;
-    const [above, below, west, east] = this.exterior;
-    above.setPosition(left, top).setSize(right - left, -top);
-    below.setPosition(left, houseBottom).setSize(right - left, bottom - houseBottom);
-    west.setPosition(left, 0).setSize(houseLeft - left, houseBottom);
-    east.setPosition(houseRight, 0).setSize(right - houseRight, houseBottom);
   }
 
   private clearRooms() {

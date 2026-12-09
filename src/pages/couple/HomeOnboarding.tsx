@@ -1,4 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../features/auth/hooks/useAuth';
 import Icon from '../../ui/Icon';
 import VersionMark from '../../ui/VersionMark';
 import '../../styles/onboarding.css';
@@ -11,6 +13,25 @@ interface Props {
 
 export default function HomeOnboarding({ title, description, children }: Props) {
   const titleId = useId();
+  const navigate = useNavigate();
+  const { session, email, signOut } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+
+  async function leaveAccount(destination: '/' | '/login') {
+    setSigningOut(true);
+    setSignOutError(false);
+
+    try {
+      const result = await signOut('local');
+      if (result?.error) throw result.error;
+      navigate(destination, { replace: true });
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <main className="onboarding">
@@ -34,6 +55,20 @@ export default function HomeOnboarding({ title, description, children }: Props) 
             {description && <p>{description}</p>}
           </header>
           {children}
+          {session && (
+            <div className="onboarding__account" aria-busy={signingOut}>
+              {email && <p className="onboarding__hint">Signed in as <strong>{email}</strong></p>}
+              <div className="onboarding__account-actions">
+                <button className="onboarding__back" type="button" onClick={() => void leaveAccount('/login')} disabled={signingOut}>
+                  <Icon name="person" size={16} /> Switch account
+                </button>
+                <button className="onboarding__back" type="button" onClick={() => void leaveAccount('/')} disabled={signingOut}>
+                  <Icon name="logout" size={16} /> Log out
+                </button>
+              </div>
+              {signOutError && <p className="onboarding__error" role="alert">Couldn’t log out. Please try again.</p>}
+            </div>
+          )}
           <footer><VersionMark /></footer>
         </div>
       </section>

@@ -41,7 +41,7 @@ export default function ReleaseNotesPage() {
   const pattern = terms.length
     ? new RegExp(`(${literalTerms.join('|')})`, 'gi')
     : null;
-  const highlight = (text: string, active: boolean) => active && pattern
+  const highlight = (text: string) => pattern
     ? text.split(pattern).map((part, index) => index % 2 ? <mark key={index}>{part}</mark> : part)
     : text;
 
@@ -94,43 +94,33 @@ export default function ReleaseNotesPage() {
 
             <article className="release-notes__detail" aria-labelledby="release-title">
               <header className="release-notes__hero">
-                {releases.map((item) => {
-                  const active = item === release;
-                  return (
-                    <div className="release-notes__hero-content release-notes__version-text" key={item.version} aria-hidden={!active}>
-                      <div className="release-notes__hero-line">
-                        <span>Release notes</span>
-                        {item === releases[0] && <span className="release-notes__latest">Latest</span>}
-                      </div>
-                      <h1 id={active ? 'release-title' : undefined}>Version {highlight(item.version, active)}</h1>
-                      {item.summary && <p className="release-notes__summary">{highlight(item.summary, active)}</p>}
-                      <div className="release-notes__meta">
-                        {releaseDate(item.date)}
-                        {item.changeCount > 0 && (
-                          <span>{item.changeCount} {item.changeCount === 1 ? 'change' : 'changes'}</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                <div className="release-notes__version-text" key={release.version}>
+                  <div className="release-notes__hero-line">
+                    <span>Release notes</span>
+                    {release === releases[0] && <span className="release-notes__latest">Latest</span>}
+                  </div>
+                  <h1 id="release-title">Version {highlight(release.version)}</h1>
+                  {release.summary && <p className="release-notes__summary">{highlight(release.summary)}</p>}
+                  <div className="release-notes__meta">
+                    {releaseDate(release.date)}
+                    {release.changeCount > 0 && (
+                      <span>{release.changeCount} {release.changeCount === 1 ? 'change' : 'changes'}</span>
+                    )}
+                  </div>
+                </div>
               </header>
 
               <div className="release-notes__changes">
-                {releases.map((item) => {
-                  const active = item === release;
-                  return (
-                    <div className="release-notes__version-text" key={item.version} aria-hidden={!active}>
-                      {item.sections.length ? item.sections.map(({ title, notes }) => (
-                        <section key={title} className="release-notes__section">
-                          <h2>{title}</h2>
-                          <ul>
-                            {notes.map((note, index) => <li key={index}>{highlight(note, active)}</li>)}
-                          </ul>
-                        </section>
-                      )) : <p>No additional notes for this release.</p>}
-                    </div>
-                  );
-                })}
+                <div className="release-notes__version-text" key={release.version}>
+                  {release.sections.length ? release.sections.map(({ title, notes }) => (
+                    <section key={title} className="release-notes__section">
+                      <h2>{title}</h2>
+                      <ul>
+                        {notes.map((note, index) => <li key={index}>{highlight(note)}</li>)}
+                      </ul>
+                    </section>
+                  )) : <p>No additional notes for this release.</p>}
+                </div>
               </div>
             </article>
           </div>

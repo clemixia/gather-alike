@@ -37,9 +37,9 @@ export function useAuth() {
     };
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (scope: 'global' | 'local' = 'global') => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    return supabase.auth.signOut({ scope });
   }, []);
 
   return {
