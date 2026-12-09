@@ -20,6 +20,11 @@ export interface FurnitureType {
   rest?: {
     pose: RestPose;
     spots?: 2;
+    // Cushion anchors from the top-left of the trimmed, unscaled artwork. West mirrors east.
+    cushion?: {
+      south: readonly [x: number, y: number];
+      east: readonly [x: number, y: number, spotOffset?: number];
+    };
     // Measurements in pixels of the trimmed north-facing artwork, before furniture scaling.
     north?: { inset: number; openings?: readonly WallRect[] };
   };
@@ -79,7 +84,7 @@ const FLOOR_MATS = FURNITURE_MAT_SHAPES.flatMap(({ id: shape }) =>
 );
 
 const GAMING_FURNITURE = [
-  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming', floorDepth: { front: 10, side: 10 }, rest: { pose: 'sit', north: { inset: 24 } } }),
+  expansionItem({ id: 'gaming-chair', name: 'Gaming Chair', emoji: '🪑', color: 0xaa5c79, category: 'gaming', floorDepth: { front: 10, side: 10 }, rest: { pose: 'sit', cushion: { south: [14, 40], east: [13.5, 35] }, north: { inset: 24 } } }),
   expansionItem({ id: 'gaming-table', name: 'Gaming Table', emoji: '🪵', color: 0xc8946e, category: 'gaming', floorDepth: { front: 22, side: 25 }, occludesAvatar: true }),
   ...['Solo Monitor', 'Dual Monitors', 'Triple Monitors', 'Quad Monitors'].map((name, index) => expansionItem({
     id: `monitor-${index + 1}`, name, emoji: '🖥️', color: 0x626071, category: 'gaming', tabletop: true,
@@ -95,11 +100,11 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
   { id: 'sharebed', name: 'Shared Bed', emoji: '🛏️', width: 80, height: 96, color: 0xffb3c1, category: 'sleeping', floorDepth: { front: 36, side: 16 }, rest: { pose: 'lie', spots: 2 } },
 
   // Seating
-  { id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating', floorDepth: { front: 10, side: 16 }, rest: { pose: 'sit', spots: 2, north: { inset: 5 } } },
+  { id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating', floorDepth: { front: 10, side: 16 }, rest: { pose: 'sit', spots: 2, cushion: { south: [22, 15], east: [11.5, 16.5, 3.5] }, north: { inset: 5 } } },
   {
     id: 'chair', name: 'Chair', emoji: '🪑', width: 32, height: 32, color: 0xc9a96e, category: 'seating',
     floorDepth: { front: 8, side: 8 },
-    rest: { pose: 'sit', north: { inset: 11, openings: [{ x: 5, y: 16, w: 14, h: 4 }] } },
+    rest: { pose: 'sit', cushion: { south: [12, 24], east: [14, 24] }, north: { inset: 11, openings: [{ x: 5, y: 16, w: 14, h: 4 }] } },
   },
 
   // Storage & tables
@@ -116,6 +121,7 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
     floorDepth: { front: 8, side: 8 },
     rest: {
       pose: 'sit',
+      cushion: { south: [12, 27], east: [12, 28] },
       north: {
         inset: 10,
         openings: [{ x: 6, y: 9, w: 2, h: 8 }, { x: 10, y: 9, w: 4, h: 8 }, { x: 16, y: 9, w: 2, h: 8 }],

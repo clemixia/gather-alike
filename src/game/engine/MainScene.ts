@@ -1185,7 +1185,7 @@ export default class MainScene extends Phaser.Scene {
   private getRestPlacement(position: Position, approach: CompassDirection | null = null): AvatarRest | null {
     const furniture = this.findRestFurniture(position);
     if (!furniture) return null;
-    const { pose, spots, north } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
+    const { pose, spots, cushion, north } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
     const direction = furniture.getData('direction') as CompassDirection;
     const width = furniture.getData('width') as number;
     const height = furniture.getData('height') as number;
@@ -1222,6 +1222,17 @@ export default class MainScene extends Phaser.Scene {
     }
     const northSeat = direction === 'north';
     const scale = FURNITURE_SCALE_OVERRIDES[furniture.getData('type') as string] ?? 1;
+    if (!northSeat && cushion) {
+      const [cushionX, cushionY] = sideways ? cushion.east : cushion.south;
+      const offsetX = cushionX * scale - width / 2;
+      const [, , spotOffset] = cushion.east;
+      const sideSpacing = spotOffset === undefined ? height * 0.17 : spotOffset * scale;
+      return {
+        pose, direction,
+        x: x + (sideways ? offsetX * side : offsetX + spotSide * width * 0.20),
+        y: y + cushionY * scale - height / 2 + (sideways ? spotSide * sideSpacing : 0),
+      };
+    }
     const northOffset = north ? north.inset * scale - height / 2 : -height * 0.10;
     const seatOffset = northSeat ? northOffset : height * (0.15 + (sideways ? spotSide * 0.17 : 0));
     return {

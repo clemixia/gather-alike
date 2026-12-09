@@ -275,13 +275,14 @@ export class AvatarRenderer {
       return;
     }
 
-    const seatedFrame = rest.northSeat && step === REST_MOVEMENT_FRAME_COUNTS.sit - 1
-      ? this.scene.anims.get(restAnimationKey(this.currentLook, 'sit', 'north'))?.frames[0]
+    // Finish the sit and start the reverse transition on the same frame and origin as the seated pose.
+    const seatedFrame = rest.pose === 'sit' && step === REST_MOVEMENT_FRAME_COUNTS.sit - 1
+      ? this.scene.anims.get(restAnimationKey(this.currentLook, 'sit', rest.direction))?.frames[0]
       : undefined;
     const texture = seatedFrame?.textureKey ?? REST_MOVEMENT_TEXTURE;
     const frame = seatedFrame?.textureFrame ??
       restMovementFrame(this.currentLook, rest.pose, rest.direction, step, bedside?.direction === 'north');
-    if (sprite.frame !== this.scene.textures.getFrame(texture, frame)) {
+    if (sprite.anims.isPlaying || sprite.frame !== this.scene.textures.getFrame(texture, frame)) {
       sprite.stop().setTexture(texture, frame).setOrigin(0.5, seatedFrame ? REST_ORIGIN_Y : 0.5).setScale(REST_SPRITE_SCALE);
     }
     sprite.setFlipX(bedside?.direction === 'west');
@@ -289,12 +290,13 @@ export class AvatarRenderer {
     const edgeOffset = bedside ? MATTRESS_ENTRY_OFFSETS[step] ?? 0 : 0;
     if (rest.pose === 'sit') {
       // Easing between the drawn frames gives the bend weight and settles into the idle pose.
-      const progress = postureElapsed / (movement.duration - postureStartMs);
+      const bendDuration = movement.duration - postureStartMs - (rest.northSeat ? 0 : POSTURE_FRAME_MS);
+      const progress = Math.min(1, postureElapsed / bendDuration);
       const bend = Math.sin(progress * Math.PI);
       const side = rest.direction === 'east' ? 1 : rest.direction === 'west' ? -1 : 0;
-      const seatOffset = rest.northSeat ? -bend * 1.5 : bend * 1.5 - progress * 2;
+      const seatOffset = bend * (rest.northSeat ? -1.5 : 1.2);
       sprite.setPosition(
-        rest.x - this.container.x + side * bend * 2,
+        rest.x - this.container.x - side * bend * 2,
         rest.y - this.container.y + seatOffset,
       );
       if (step > 0) this.northSeat = rest.northSeat;
