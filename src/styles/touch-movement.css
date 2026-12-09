@@ -49,6 +49,11 @@
   color: #3c2433;
 }
 
+.touch-movement[data-running='true'] .touch-movement__rest {
+  border-color: #ffe1a6;
+  background: radial-gradient(circle, #ffe1a6 0 4px, transparent 5px);
+}
+
 .touch-movement__key:focus-visible {
   outline: 2px solid #ffc4db;
   outline-offset: 2px;

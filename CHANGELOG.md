@@ -8,6 +8,7 @@ Install Our Tiny Home on Android, keep voice calls going with the screen locked 
 
 ### Added
 
+- Both characters can run 75% faster than walking, with HD running animations in all four directions. Hold Shift while moving on desktop. On a phone or tablet, double-tap a direction and keep your finger down on the second tap.
 - The Android landing page offers a signed APK when one is published. Installed copies show an update button when a newer APK is available.
 - In the native Android and iOS apps, the microphone and call audio can continue during an active proximity call with the screen locked.
 - Two dogs and two cats roam the yard. Outside the fence, 25 rabbits, including young rabbits, and 15 birds explore the fields.
