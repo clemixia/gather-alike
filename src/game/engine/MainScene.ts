@@ -29,6 +29,7 @@ import {
   preloadFurnitureAssets,
   prepareFurnitureTextures,
   getFurnitureContacts,
+  occupiedSeatTexture,
 } from '../assets/assets';
 import { FURNITURE_EXPANSION_KEY } from '../assets/furnitureExpansion';
 import { REACTION_EMOJI_KEY, REACTION_EMOJI_SIZE, REACTION_EMOJI_URL } from '../assets/reactionEmoji';
@@ -157,6 +158,7 @@ export default class MainScene extends Phaser.Scene {
 
   // Furniture
   private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
+  private readonly occupiedNorthSeats = new Set<string>();
   private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
   private pendingFurniture: FurnitureInstance[] = [];
@@ -1168,7 +1170,7 @@ export default class MainScene extends Phaser.Scene {
   private getRestPlacement(position: Position, approach: CompassDirection | null = null): AvatarRest | null {
     const furniture = this.findRestFurniture(position);
     if (!furniture) return null;
-    const { pose, spots } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
+    const { pose, spots, north } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
     const direction = furniture.getData('direction') as CompassDirection;
     const width = furniture.getData('width') as number;
     const height = furniture.getData('height') as number;
@@ -1204,11 +1206,14 @@ export default class MainScene extends Phaser.Scene {
       };
     }
     const northSeat = direction === 'north';
+    const scale = FURNITURE_SCALE_OVERRIDES[furniture.getData('type') as string] ?? 1;
+    const northOffset = north ? north.inset * scale - height / 2 : -height * 0.10;
+    const seatOffset = northSeat ? northOffset : height * (0.15 + (sideways ? spotSide * 0.17 : 0));
     return {
       pose, direction,
-      x: x + (sideways ? side * width * 0.12 : spotSide * width * 0.20),
-      y: y + height * (northSeat ? -0.10 : 0.15 + (sideways ? spotSide * 0.17 : 0)),
-      northSeat: northSeat ? { id: furniture.getData('furnitureId') as string, clipY: y } : undefined,
+      x: x + (sideways ? side * width * 0.12 : spotSide * width * (northSeat ? 0.22 : 0.20)),
+      y: y + seatOffset,
+      northSeat: northSeat ? { id: furniture.getData('furnitureId') as string, centerY: y } : undefined,
     };
   }
 
@@ -1620,6 +1625,8 @@ export default class MainScene extends Phaser.Scene {
     container.setData('rest', type?.rest ?? null);
     container.setData('occludesAvatar', !!type?.occludesAvatar);
     container.setData('direction', direction);
+    container.setData('northSeatArt', direction === 'north' && type?.rest?.north?.openings && texture
+      ? texture.key : null);
     container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
@@ -1752,10 +1759,11 @@ export default class MainScene extends Phaser.Scene {
     return depth;
   };
 
-  private avatarDepth(avatar: AvatarRenderer): number {
+  private applyAvatarDepth(avatar: AvatarRenderer) {
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
     const groundY = avatar.getGroundContactY();
     const seatId = avatar.getForegroundSeatId();
+    if (seatId) this.occupiedNorthSeats.add(seatId);
     let depth = avatar.getContainer().y;
     let foregroundDepth = Infinity;
     for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
@@ -1766,17 +1774,28 @@ export default class MainScene extends Phaser.Scene {
         foregroundDepth = Math.min(foregroundDepth, sprite.depth);
       }
     }
-    return Math.min(depth + 0.1, foregroundDepth - 0.0001);
+    avatar.setDepth(Math.min(depth + 0.1, foregroundDepth - 0.0001));
   }
 
   private applyWorldObjectDepths() {
+    const hadOccupiedSeats = this.occupiedNorthSeats.size > 0;
+    this.occupiedNorthSeats.clear();
     if (this.localAvatar) {
-      this.localAvatar.setDepth(this.avatarDepth(this.localAvatar));
+      this.applyAvatarDepth(this.localAvatar);
     }
 
     this.remotePlayers.forEach((rp) => {
-      rp.avatar.setDepth(this.avatarDepth(rp.avatar));
+      this.applyAvatarDepth(rp.avatar);
     });
+
+    if (!hadOccupiedSeats && this.occupiedNorthSeats.size === 0) return;
+    for (const [id, furniture] of this.furnitureSprites) {
+      const emptyArt = furniture.getData('northSeatArt') as string | null;
+      if (!emptyArt) continue;
+      const image = furniture.getByName('furniture-art') as Phaser.GameObjects.Sprite;
+      const key = this.occupiedNorthSeats.has(id) ? occupiedSeatTexture(emptyArt) : emptyArt;
+      if (image.texture.key !== key && this.textures.exists(key)) image.setTexture(key);
+    }
   }
 
   private rebuildFurnitureCollision() {
