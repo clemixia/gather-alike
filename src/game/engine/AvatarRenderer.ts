@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import type { AvatarConfig, RestPose } from '../types';
 import {
-  getRestMovementBounds, REST_MOVEMENT_FRAME_COUNTS, REST_MOVEMENT_TEXTURE, REST_ORIGIN_Y,
-  REST_TEXTURE, REST_TEXTURE_DENSITY, restAnimationKey, restMovementFrame, type CompassDirection,
+  getRestFrameBounds, REST_MOVEMENT_FRAME_COUNTS, REST_MOVEMENT_TEXTURE, REST_ORIGIN_Y,
+  REST_TEXTURE_DENSITY, restAnimationKey, restMovementFrame, type CompassDirection,
 } from '../assets/assets';
 import type { Position } from '../world/callRange';
 import { getReactionEmojiFrame, REACTION_EMOJI_KEY } from '../assets/reactionEmoji';
@@ -19,6 +19,7 @@ const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
 const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
 const POSTURE_FRAME_MS = 76;
+const SEAT_TURN_MS = 95;
 const ALIGNMENT_SPEED = 132;
 const MATTRESS_ENTRY_OFFSETS = [1, 1, 0.88, 0.63, 0.36, 0.15, 0] as const;
 
@@ -31,6 +32,7 @@ export interface AvatarRest extends Position {
   direction: CompassDirection;
   bedside?: Bedside;
   oppositeBedside?: Bedside;
+  northSeat?: { id: string; centerY: number };
 }
 
 interface RestMovement {
@@ -40,13 +42,15 @@ interface RestMovement {
   bedside?: Bedside;
   landAtBedside?: boolean;
   walkMs: number;
+  postureStartMs: number;
   duration: number;
   elapsed: number;
 }
 
 function isSameRest(a: AvatarRest, b: AvatarRest | null) {
   return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y &&
-    a.bedside?.direction === b.bedside?.direction && a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y;
+    a.bedside?.direction === b.bedside?.direction && a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y &&
+    a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY;
 }
 
 function firstPostureFootPosition(rest: AvatarRest, bedside?: Bedside): Position {
@@ -58,11 +62,22 @@ function firstPostureFootPosition(rest: AvatarRest, bedside?: Bedside): Position
   return { x: rest.x + x * REST_SCALE, y: rest.y + y * REST_SCALE };
 }
 
-function createRestMovement(rest: AvatarRest, from: Position, bedside = rest.bedside): RestMovement {
+function directionToward(from: Position, to: Position): CompassDirection {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'west' : 'east') : (dy < 0 ? 'north' : 'south');
+}
+
+function createRestMovement(rest: AvatarRest, from: Position, facing: CompassDirection, bedside = rest.bedside): RestMovement {
   const standing = bedside ?? firstPostureFootPosition(rest);
   const distance = Phaser.Math.Distance.Between(from.x, from.y, standing.x, standing.y);
   const walkMs = distance < 1 ? 0 : distance / ALIGNMENT_SPEED * 1000;
-  return { rest, from, standing, bedside, walkMs, duration: walkMs + REST_MOVEMENT_FRAME_COUNTS[rest.pose] * POSTURE_FRAME_MS, elapsed: 0 };
+  const approach = walkMs > 0 ? directionToward(from, standing) : facing;
+  const postureStartMs = walkMs + (rest.pose === 'sit' && approach !== rest.direction ? SEAT_TURN_MS : 0);
+  return {
+    rest, from, standing, bedside, walkMs, postureStartMs,
+    duration: postureStartMs + REST_MOVEMENT_FRAME_COUNTS[rest.pose] * POSTURE_FRAME_MS, elapsed: 0,
+  };
 }
 
 type CanStandAt = (from: Position, to: Position) => boolean;
@@ -88,6 +103,7 @@ export class AvatarRenderer {
   private lastMoveTime = 0;
   private rest: AvatarRest | null = null;
   private restMovement: RestMovement | null = null;
+  private northSeat: AvatarRest['northSeat'];
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(scene: Phaser.Scene, x: number, y: number, config: AvatarConfig) {
@@ -101,6 +117,7 @@ export class AvatarRenderer {
     this.container.removeAll(true);
     this.rest = null;
     this.restMovement = null;
+    this.northSeat = undefined;
     this.sprite = null;
     this.fallbackRect = null;
 
@@ -132,16 +149,28 @@ export class AvatarRenderer {
     if (!sprite) return null;
 
     const { x, y } = this.container;
+    this.northSeat = undefined;
     if (!this.updateRest(sprite, rest, delta, direction, canStandAt)) {
       this.rest = null;
       this.updateWalkAnimation(sprite, isMoving);
       sprite.setPosition(0, 0);
     }
+    this.applySeatCrop(sprite);
     if (this.reaction) {
       const label = this.getLabelAnchor();
       this.reaction.anchor.setPosition(label.x, label.y - REACTION_OFFSET);
     }
     return this.container.x === x && this.container.y === y ? null : { x: this.container.x, y: this.container.y };
+  }
+
+  private applySeatCrop(sprite: Phaser.GameObjects.Sprite) {
+    if (this.northSeat && sprite.texture.key === REST_MOVEMENT_TEXTURE) {
+      // The bent frame still includes the shoes. Keep them forward of the chair legs.
+      const clipHeight = sprite.displayOriginY + (this.northSeat.centerY - this.container.y - sprite.y) / sprite.scaleY;
+      sprite.setCrop(0, 0, sprite.frame.realWidth, Phaser.Math.Clamp(clipHeight, 0, sprite.frame.realHeight));
+    } else if (sprite.isCropped) {
+      sprite.setCrop();
+    }
   }
 
   hasRestMovement() {
@@ -152,11 +181,15 @@ export class AvatarRenderer {
     return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
   }
 
+  getForegroundSeatId(): string | undefined {
+    return this.northSeat?.id;
+  }
+
   getGroundContactY(): number | null {
     const movement = this.restMovement;
-    const rest = this.rest ?? (movement && movement.elapsed >= movement.walkMs ? movement.rest : null);
+    const rest = this.rest ?? (movement && movement.elapsed >= movement.postureStartMs ? movement.rest : null);
     if (rest?.pose === 'lie') return null;
-    if (rest?.pose === 'sit') return rest.y + SIT_BOUNDS.bottom;
+    if (rest?.pose === 'sit') return rest.northSeat?.centerY ?? rest.y + SIT_BOUNDS.bottom;
     return this.container.y + (this.sprite?.y ?? 0);
   }
 
@@ -174,7 +207,7 @@ export class AvatarRenderer {
 
     if (!this.restMovement && rest) {
       const from = { x: this.container.x, y: this.container.y };
-      const movement = createRestMovement(rest, from);
+      const movement = createRestMovement(rest, from, this.facing);
       if (this.rest && isSameRest(this.rest, rest)) movement.elapsed = movement.duration;
       this.restMovement = movement;
     }
@@ -189,7 +222,7 @@ export class AvatarRenderer {
       const bedside = sides.find((side) => canStandAt?.(this.container, side));
       if (bedside) {
         // The pose ends at the bedside, so walking can continue from there without a return step.
-        movement = createRestMovement(movement.rest, bedside, bedside);
+        movement = createRestMovement(movement.rest, bedside, this.facing, bedside);
         movement.elapsed = movement.duration;
         movement.landAtBedside = true;
         this.restMovement = movement;
@@ -202,8 +235,8 @@ export class AvatarRenderer {
         // Recheck in case someone moved furniture during the animation.
         if (!canStandAt?.(this.container, movement.standing)) {
           const from = { x: this.container.x, y: this.container.y };
-          this.restMovement = createRestMovement(movement.rest, from, movement.bedside);
-          this.restMovement.elapsed = this.restMovement.walkMs;
+          this.restMovement = createRestMovement(movement.rest, from, this.facing, movement.bedside);
+          this.restMovement.elapsed = this.restMovement.postureStartMs;
           this.showRestMovement(sprite, this.restMovement, false, direction);
           return true;
         }
@@ -224,12 +257,9 @@ export class AvatarRenderer {
   private showRestMovement(
     sprite: Phaser.GameObjects.Sprite, movement: RestMovement, entering: boolean, departure: CompassDirection | 'idle',
   ) {
-    const { elapsed, walkMs, from, standing, rest, bedside } = movement;
+    const { elapsed, walkMs, postureStartMs, from, standing, rest, bedside } = movement;
     if (elapsed < walkMs) {
-      const dx = entering ? standing.x - from.x : from.x - standing.x;
-      const dy = entering ? standing.y - from.y : from.y - standing.y;
-      const direction = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'west' : 'east') : (dy < 0 ? 'north' : 'south');
-      this.updateWalkAnimation(sprite, true, direction);
+      this.updateWalkAnimation(sprite, true, entering ? directionToward(from, standing) : directionToward(standing, from));
       sprite.setPosition(
         Phaser.Math.Linear(from.x, standing.x, elapsed / walkMs) - this.container.x,
         Phaser.Math.Linear(from.y, standing.y, elapsed / walkMs) - this.container.y,
@@ -237,21 +267,40 @@ export class AvatarRenderer {
       return;
     }
 
-    const step = Math.min(REST_MOVEMENT_FRAME_COUNTS[rest.pose] - 1, Math.floor((elapsed - walkMs) / POSTURE_FRAME_MS));
-    if (!entering && step === 0 && departure !== 'idle') {
-      // Face the requested direction as the feet touch down, even if the input was a tap.
-      this.showStanding(sprite, departure);
+    const postureElapsed = elapsed - postureStartMs;
+    const step = Math.min(REST_MOVEMENT_FRAME_COUNTS[rest.pose] - 1, Math.floor(postureElapsed / POSTURE_FRAME_MS));
+    if (step < 0 || (!entering && step === 0 && departure !== 'idle')) {
+      // Turn toward the seat before bending, or face the requested direction as the feet touch down.
+      this.showStanding(sprite, !entering && departure !== 'idle' ? departure : rest.direction);
       sprite.setPosition(standing.x - this.container.x, standing.y - this.container.y);
       return;
     }
 
-    const frame = restMovementFrame(this.currentLook, rest.pose, rest.direction, step, bedside?.direction === 'north');
-    if (sprite.frame !== this.scene.textures.getFrame(REST_MOVEMENT_TEXTURE, frame)) {
-      sprite.stop().setTexture(REST_MOVEMENT_TEXTURE, frame).setOrigin(0.5).setScale(REST_SPRITE_SCALE);
+    const seatedFrame = rest.northSeat && step === REST_MOVEMENT_FRAME_COUNTS.sit - 1
+      ? this.scene.anims.get(restAnimationKey(this.currentLook, 'sit', 'north'))?.frames[0]
+      : undefined;
+    const texture = seatedFrame?.textureKey ?? REST_MOVEMENT_TEXTURE;
+    const frame = seatedFrame?.textureFrame ??
+      restMovementFrame(this.currentLook, rest.pose, rest.direction, step, bedside?.direction === 'north');
+    if (sprite.frame !== this.scene.textures.getFrame(texture, frame)) {
+      sprite.stop().setTexture(texture, frame).setOrigin(0.5, seatedFrame ? REST_ORIGIN_Y : 0.5).setScale(REST_SPRITE_SCALE);
     }
     sprite.setFlipX(bedside?.direction === 'west');
     const firstFoot = firstPostureFootPosition(rest, bedside);
     const edgeOffset = bedside ? MATTRESS_ENTRY_OFFSETS[step] ?? 0 : 0;
+    if (rest.pose === 'sit') {
+      // Easing between the drawn frames gives the bend weight and settles into the idle pose.
+      const progress = postureElapsed / (movement.duration - postureStartMs);
+      const bend = Math.sin(progress * Math.PI);
+      const side = rest.direction === 'east' ? 1 : rest.direction === 'west' ? -1 : 0;
+      const seatOffset = rest.northSeat ? -bend * 1.5 : bend * 1.5 - progress * 2;
+      sprite.setPosition(
+        rest.x - this.container.x + side * bend * 2,
+        rest.y - this.container.y + seatOffset,
+      );
+      if (step > 0) this.northSeat = rest.northSeat;
+      return;
+    }
     sprite.setPosition(
       rest.x - this.container.x + (standing.x - firstFoot.x) * edgeOffset,
       rest.y - this.container.y + (standing.y - firstFoot.y) * edgeOffset,
@@ -260,12 +309,13 @@ export class AvatarRenderer {
 
   private showRestPose(sprite: Phaser.GameObjects.Sprite, rest: AvatarRest) {
     this.rest = rest;
+    this.northSeat = rest.northSeat;
     const key = restAnimationKey(this.currentLook, rest.pose, rest.direction);
     sprite.setFlipX(false).setOrigin(0.5, REST_ORIGIN_Y).setScale(REST_SPRITE_SCALE);
     if (this.reducedMotion.matches) {
-      const firstFrame = this.scene.anims.get(key)?.frames[0]?.textureFrame;
-      if (firstFrame !== undefined && (sprite.anims.isPlaying || sprite.texture.key !== REST_TEXTURE || sprite.frame.name !== firstFrame)) {
-        sprite.stop().setTexture(REST_TEXTURE, firstFrame);
+      const firstFrame = this.scene.anims.get(key)?.frames[0];
+      if (firstFrame && (sprite.anims.isPlaying || sprite.frame !== firstFrame.frame)) {
+        sprite.stop().setTexture(firstFrame.textureKey, firstFrame.textureFrame);
       }
     } else if (!sprite.anims.isPlaying || sprite.anims.currentAnim?.key !== key) {
       sprite.play(key);
@@ -362,7 +412,7 @@ export class AvatarRenderer {
 
   getLabelAnchor(): Position {
     const sprite = this.sprite;
-    const movement = sprite && getRestMovementBounds(sprite.frame);
+    const movement = sprite && getRestFrameBounds(sprite.frame);
     if (movement && sprite) {
       const center = (movement.x + movement.w / 2 - sprite.displayOriginX) * REST_SPRITE_SCALE;
       return {
@@ -378,7 +428,7 @@ export class AvatarRenderer {
   }
 
   getVisualBounds(bounds: Phaser.Geom.Rectangle) {
-    const movement = this.sprite && getRestMovementBounds(this.sprite.frame);
+    const movement = this.sprite && getRestFrameBounds(this.sprite.frame);
     if (movement) {
       const anchor = this.getLabelAnchor();
       const width = movement.w * REST_SPRITE_SCALE;

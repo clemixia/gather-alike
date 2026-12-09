@@ -117,20 +117,12 @@
   --rise-index: 4;
 }
 
-/* Replayed each time the mode switches, so the new wording arrives.
-   Only the timing is overridden — the stagger delay above still applies. */
-.auth__swap {
-  animation-name: auth-rise;
-  animation-duration: 420ms;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .auth__art,
   .auth__panel,
   .auth__art-body > *,
   .auth__form-wrap > *,
-  .auth__form > *,
-  .auth__swap {
+  .auth__form > * {
     animation: none;
   }
 }
@@ -241,7 +233,8 @@
 
 .auth__panel {
   display: grid;
-  align-content: center;
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  align-items: center;
   justify-items: stretch;
   padding: 32px 22px 40px;
   background: var(--bg);
@@ -260,6 +253,7 @@
 }
 
 .auth__footer {
+  justify-self: end;
   margin-top: 16px;
 }
 
@@ -315,6 +309,20 @@
   color: var(--muted);
   line-height: 1.55;
   margin-bottom: 24px;
+}
+
+/* Size each slot to fit either mode, including when copy wraps on a narrow screen. */
+.auth__mode-copy {
+  display: grid;
+}
+
+.auth__mode-copy > span {
+  grid-area: 1 / 1;
+}
+
+.auth__mode-copy > [aria-hidden='true'],
+.auth__hint[aria-hidden='true'] {
+  visibility: hidden;
 }
 
 /* ─── Mode switch ─── */

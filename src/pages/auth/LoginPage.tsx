@@ -12,6 +12,7 @@ import '../../styles/auth.css';
 
 type Mode = 'signin' | 'signup';
 
+const MODES = ['signin', 'signup'] as const;
 const COPY: Record<Mode, { heading: string; sub: string; action: string }> = {
   signin: {
     heading: 'Welcome back',
@@ -181,12 +182,11 @@ export default function LoginPage() {
             <span>Our Tiny Home</span>
           </div>
 
-          {/* Keyed on the mode so switching replays the rise with the new wording. */}
-          <h1 className="auth__heading auth__swap" key={`heading-${mode}`}>
-            {copy.heading}
+          <h1 className="auth__heading auth__mode-copy">
+            {MODES.map((view) => <span key={view} aria-hidden={mode !== view}>{COPY[view].heading}</span>)}
           </h1>
-          <p className="auth__sub auth__swap" key={`sub-${mode}`}>
-            {copy.sub}
+          <p className="auth__sub auth__mode-copy">
+            {MODES.map((view) => <span key={view} aria-hidden={mode !== view}>{COPY[view].sub}</span>)}
           </p>
 
           <div className="auth__switch">
@@ -261,9 +261,7 @@ export default function LoginPage() {
                   <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
                 </button>
               </div>
-              {mode === 'signup' && (
-                <p className="auth__hint">Eight characters or more. Anything you can remember.</p>
-              )}
+              <p className="auth__hint" aria-hidden={mode !== 'signup'}>Eight characters or more. Anything you can remember.</p>
             </div>
 
             {error && (
@@ -295,23 +293,20 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="auth__note">
-            {mode === 'signin' ? (
-              <>
-                No home yet?{' '}
-                <button className="link-button" type="button" onClick={() => switchMode('signup')}>
-                  Create one
-                </button>
-                .
-              </>
-            ) : (
-              <>
-                After this you will name your home and invite your partner with a private code.
-              </>
-            )}
+          <p className="auth__note auth__mode-copy">
+            <span aria-hidden={mode !== 'signin'}>
+              No home yet?{' '}
+              <button className="link-button" type="button" onClick={() => switchMode('signup')}>
+                Create one
+              </button>
+              .
+            </span>
+            <span aria-hidden={mode !== 'signup'}>
+              After this you will name your home and invite your partner with a private code.
+            </span>
           </p>
-          <footer className="auth__footer"><VersionMark /></footer>
         </div>
+        <footer className="auth__footer"><VersionMark /></footer>
       </main>
     </div>
   );

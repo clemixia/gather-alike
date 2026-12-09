@@ -26,7 +26,7 @@ const REST_POSES = ['sit', 'lie'] as const;
 const REST_FRAMES_PER_POSE = 2;
 export const REST_MOVEMENT_FRAME_COUNTS = { sit: 3, lie: 7 };
 export const REST_ORIGIN_Y = 39 / REST_FRAME_SIZE;
-const restMovementBounds = new WeakMap<Phaser.Textures.Frame, Box>();
+const restFrameBounds = new WeakMap<Phaser.Textures.Frame, Box>();
 
 export function restAnimationKey(look: string, pose: RestPose, direction: CompassDirection) {
   return `${look}-${pose}-${direction}`;
@@ -44,8 +44,8 @@ export function restMovementFrame(look: string, pose: RestPose, direction: Compa
   return (row * DIRECTIONS.length + directionIndex) * REST_MOVEMENT_FRAME_COUNTS.lie + step;
 }
 
-export function getRestMovementBounds(frame: Phaser.Textures.Frame) {
-  return restMovementBounds.get(frame);
+export function getRestFrameBounds(frame: Phaser.Textures.Frame) {
+  return restFrameBounds.get(frame);
 }
 
 export function preloadCharacterAssets(scene: Phaser.Scene): void {
@@ -111,6 +111,34 @@ function crop(source: HTMLImageElement, box: Box): HTMLCanvasElement {
   if (!ctx) return canvas;
   ctx.drawImage(source, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
   return canvas;
+}
+
+function northSitFrame(scene: Phaser.Scene, look: string, sourceFrame: number) {
+  const key = `${look}-north-seat-${sourceFrame}`;
+  if (scene.textures.exists(key)) return { key };
+  const source = scene.textures.get(REST_TEXTURE).get(sourceFrame);
+  const canvas = document.createElement('canvas');
+  canvas.width = source.cutWidth;
+  canvas.height = source.cutHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { key: REST_TEXTURE, frame: sourceFrame };
+
+  const density = REST_TEXTURE_DENSITY;
+  ctx.scale(density, density);
+  ctx.imageSmoothingEnabled = false;
+
+  const image = source.source.image as HTMLImageElement;
+  const draw = (x: number, y: number, w: number, h: number) =>
+    ctx.drawImage(image, source.cutX + x * density, source.cutY + y * density, w * density, h * density, x, y, w, h);
+  draw(0, 0, REST_FRAME_SIZE, 32); // Hair, neck and shoulders.
+  draw(24, 32, 16, 14); // Torso and lap. The feet sit on the far side of the chair.
+
+  const texture = scene.textures.addCanvas(key, canvas);
+  if (!texture) return { key: REST_TEXTURE, frame: sourceFrame };
+  texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  const box = measureAlpha(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  if (box) restFrameBounds.set(texture.get(), box);
+  return { key };
 }
 
 function trimTextures(scene: Phaser.Scene, look: string, dir: CompassDirection): void {
@@ -194,7 +222,7 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
         const frame = texture.get(key);
         const { cutX: x, cutY: y, cutWidth: w, cutHeight: h } = frame;
         const bounds = measureAlpha(px.data, px.w, px.h, { x, y, w, h });
-        if (bounds) restMovementBounds.set(frame, bounds);
+        if (bounds) restFrameBounds.set(frame, bounds);
       }
     }
   }
@@ -211,7 +239,9 @@ export function createCharacterAnimations(scene: Phaser.Scene): void {
         if (scene.anims.exists(key)) return;
         scene.anims.create({
           key,
-          frames: [firstFrame, firstFrame + 1].map((frame) => ({ key: REST_TEXTURE, frame })),
+          frames: [firstFrame, firstFrame + 1].map((frame) => pose === 'sit' && direction === 'north'
+            ? northSitFrame(scene, look, frame)
+            : { key: REST_TEXTURE, frame }),
           frameRate: pose === 'lie' ? 1.5 : 2,
           repeat: -1,
         });
@@ -275,6 +305,21 @@ export function getFurnitureContacts(texture: Phaser.Textures.Texture, frame?: s
   return furnitureContacts.get(frame ? texture.get(frame) : texture);
 }
 
+export function occupiedSeatTexture(key: string) {
+  return `${key}-occupied`;
+}
+
+function prepareNorthSeatOpenings(scene: Phaser.Scene, key: string, openings: readonly Box[]) {
+  const occupied = occupiedSeatTexture(key);
+  if (scene.textures.exists(occupied) || !scene.textures.exists(key)) return;
+  const source = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const canvas = crop(source, { x: 0, y: 0, w: source.width, h: source.height });
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  for (const { x, y, w, h } of openings) ctx.clearRect(x, y, w, h);
+  scene.textures.addCanvas(occupied, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+
 function prepareFurnitureTexture(scene: Phaser.Scene, key: string) {
   const textures = scene.textures;
   if (!textures.exists(key)) return;
@@ -308,6 +353,8 @@ export function prepareFurnitureTextures(scene: Phaser.Scene): void {
     for (const dir of FURNITURE_DIRECTIONS) {
       prepareFurnitureTexture(scene, `furniture-${item.id}-${dir}`);
     }
+    const openings = item.rest?.north?.openings;
+    if (openings) prepareNorthSeatOpenings(scene, `furniture-${item.id}-north`, openings);
   }
 
   if (!scene.textures.exists(FURNITURE_EXPANSION_KEY)) return;
