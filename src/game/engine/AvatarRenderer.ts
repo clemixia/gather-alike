@@ -293,10 +293,10 @@ export class AvatarRenderer {
       const progress = postureElapsed / (movement.duration - postureStartMs);
       const bend = Math.sin(progress * Math.PI);
       const side = rest.direction === 'east' ? 1 : rest.direction === 'west' ? -1 : 0;
-      const vertical = rest.direction === 'north' ? -1 : 1;
+      const seatOffset = rest.northSeat ? -bend * 1.5 : bend * 1.5 - progress * 2;
       sprite.setPosition(
         rest.x - this.container.x + side * bend * 2,
-        rest.y - this.container.y + vertical * bend * 1.5 - progress * 2,
+        rest.y - this.container.y + seatOffset,
       );
       if (step > 0) this.northSeat = rest.northSeat;
       return;

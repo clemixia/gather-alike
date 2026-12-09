@@ -113,23 +113,6 @@ function crop(source: HTMLImageElement, box: Box): HTMLCanvasElement {
   return canvas;
 }
 
-// From above and behind, the forearms reach past the shoulders and the legs fold forward.
-const NORTH_SIT_ARM = [
-  '  ooo   ',
-  ' ohhho  ',
-  ' ohhho  ',
-  '  ocso  ',
-  '  ossao ',
-  ' osssao ',
-  ' ossssao',
-  ' ossssao',
-  ' ossssao',
-  ' osssao ',
-  ' osssao ',
-  '  ossso ',
-  '   ooo  ',
-];
-
 function northSitFrame(scene: Phaser.Scene, look: string, sourceFrame: number) {
   const key = `${look}-north-seat-${sourceFrame}`;
   if (scene.textures.exists(key)) return { key };
@@ -141,28 +124,8 @@ function northSitFrame(scene: Phaser.Scene, look: string, sourceFrame: number) {
   if (!ctx) return { key: REST_TEXTURE, frame: sourceFrame };
 
   const density = REST_TEXTURE_DENSITY;
-  const pink = look === 'girl';
-  const colors: Record<string, string> = {
-    o: '#141018', h: '#eab491', c: pink ? '#e087a5' : '#7e7e88',
-    s: pink ? '#c96483' : '#373843', a: pink ? '#ec92aa' : '#51535e',
-  };
   ctx.scale(density, density);
   ctx.imageSmoothingEnabled = false;
-
-  for (const side of [-1, 1]) {
-    ctx.save();
-    ctx.translate(REST_FRAME_SIZE / 2, 0);
-    ctx.scale(side, 1);
-    NORTH_SIT_ARM.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        const color = colors[row[x]];
-        if (!color) continue;
-        ctx.fillStyle = color;
-        ctx.fillRect(9 + x, 24 + y, 1, 1);
-      }
-    });
-    ctx.restore();
-  }
 
   const image = source.source.image as HTMLImageElement;
   const draw = (x: number, y: number, w: number, h: number) =>
