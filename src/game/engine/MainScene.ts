@@ -1203,10 +1203,12 @@ export default class MainScene extends Phaser.Scene {
         oppositeBedside: bedside(!fromNegative),
       };
     }
+    const northSeat = direction === 'north';
     return {
       pose, direction,
       x: x + (sideways ? side * width * 0.12 : spotSide * width * 0.20),
-      y: y + height * (0.15 + (sideways ? spotSide * 0.17 : 0)),
+      y: y + height * (northSeat ? -0.10 : 0.15 + (sideways ? spotSide * 0.17 : 0)),
+      northSeat: northSeat ? { id: furniture.getData('furnitureId') as string, clipY: y } : undefined,
     };
   }
 
@@ -1753,16 +1755,18 @@ export default class MainScene extends Phaser.Scene {
   private avatarDepth(avatar: AvatarRenderer): number {
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
     const groundY = avatar.getGroundContactY();
+    const seatId = avatar.getForegroundSeatId();
     let depth = avatar.getContainer().y;
-    let frontTableDepth = Infinity;
+    let foregroundDepth = Infinity;
     for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
       depth = Math.max(depth, sprite.depth);
-      if (groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY) {
-        frontTableDepth = Math.min(frontTableDepth, sprite.depth);
+      const backrest = seatId === sprite.getData('furnitureId') && sprite.getData('direction') === 'north';
+      const tableInFront = groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY;
+      if (backrest || tableInFront) {
+        foregroundDepth = Math.min(foregroundDepth, sprite.depth);
       }
     }
-    // Draw the avatar behind any overlapping table whose feet are farther forward.
-    return Math.min(depth + 0.1, frontTableDepth - 0.0001);
+    return Math.min(depth + 0.1, foregroundDepth - 0.0001);
   }
 
   private applyWorldObjectDepths() {
