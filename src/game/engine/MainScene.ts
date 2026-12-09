@@ -84,7 +84,7 @@ const POSITION_BROADCAST_MS = 100;
 const REMOTE_INTERPOLATION_MS = 140;
 const REMOTE_POSITION_HISTORY = 8;
 const MOVE_EASE_PER_SEC = 16;
-const RUN_SPEED_MULTIPLIER = 1.5;
+const RUN_SPEED_MULTIPLIER = 1.75;
 const OPPOSITE_DIRECTION: Record<CompassDirection, CompassDirection> = {
   north: 'south', south: 'north', east: 'west', west: 'east',
 };
