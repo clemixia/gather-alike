@@ -5,6 +5,7 @@ export type SignalKind =
   | 'call-end'
   | 'call-visibility'
   | 'ice-restart'
+  | 'voice-ready'
   | 'screen-share';
 
 export interface SignalMessage {
@@ -14,6 +15,8 @@ export interface SignalMessage {
   replyTo?: string;
   endReason?: 'out-of-range';
   background?: boolean;
+  voiceMode?: 'browser' | 'native';
+  transport?: 'voice';
   negotiationId?: string;
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;

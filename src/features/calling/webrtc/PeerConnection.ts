@@ -19,9 +19,11 @@ function localCandidateFragment(candidate: RTCIceCandidate, sdp: string | undefi
 interface PeerConnectionOptions {
   polite: boolean;
   iceServers: RTCIceServer[];
+  audioOnly?: boolean;
   onSignal: (message: SignalMessage) => void;
   onRemoteStream: (stream: MediaStream) => void;
   onConnectionStateChange: (state: RTCPeerConnectionState) => void;
+  onRemoteHangup?: (reason?: SignalMessage['endReason']) => void;
 }
 
 export class PeerConnection {
@@ -36,6 +38,7 @@ export class PeerConnection {
   private localOffer?: SignalMessage;
   private answeredOffer?: string;
   private localAnswer?: SignalMessage;
+  private controlChannel?: RTCDataChannel;
   private options: PeerConnectionOptions;
 
   constructor(options: PeerConnectionOptions) {
@@ -62,8 +65,9 @@ export class PeerConnection {
       this.enqueue(() => this.offer());
     };
 
-    pc.ontrack = ({ streams: [stream] }) => {
+    pc.ontrack = ({ track, streams: [stream] }) => {
       if (stream) onRemoteStream(stream);
+      else if (options.audioOnly) onRemoteStream(new MediaStream([track]));
     };
 
     const reportConnection = () => {
@@ -81,6 +85,12 @@ export class PeerConnection {
 
     const monitorCallChannel = (channel: RTCDataChannel) => {
       channel.addEventListener('open', () => onConnectionStateChange('connected'), { once: true });
+      if (!options.onRemoteHangup) return;
+      this.controlChannel = channel;
+      channel.addEventListener('message', ({ data }) => {
+        if (data === 'hangup') options.onRemoteHangup?.();
+        if (data === 'out-of-range') options.onRemoteHangup?.('out-of-range');
+      });
     };
     pc.addEventListener('datachannel', ({ channel }) => {
       if (channel.label === 'call') monitorCallChannel(channel);
@@ -90,7 +100,7 @@ export class PeerConnection {
       // The data channel keeps a transport open even if neither person has media.
       monitorCallChannel(pc.createDataChannel('call'));
       pc.addTransceiver('audio', { direction: 'recvonly' });
-      pc.addTransceiver('video', { direction: 'recvonly' });
+      if (!options.audioOnly) pc.addTransceiver('video', { direction: 'recvonly' });
     }
   }
 
@@ -102,6 +112,14 @@ export class PeerConnection {
     if (this.pc.signalingState !== 'closed') this.pc.removeTrack(sender);
   }
 
+  sendHangup(reason?: SignalMessage['endReason']) {
+    try {
+      if (this.controlChannel?.readyState === 'open') this.controlChannel.send(reason ?? 'hangup');
+    } catch {
+      // The same hangup is sent through the signaling channel.
+    }
+  }
+
   restartIce() {
     this.restartPending = true;
     this.enqueue(async () => {
@@ -111,7 +129,7 @@ export class PeerConnection {
 
   resendOffer() {
     if (this.pc.signalingState === 'have-local-offer' && this.localOffer) {
-      this.options.onSignal(this.localOffer);
+      this.options.onSignal({ ...this.localOffer, description: this.pc.localDescription?.toJSON() });
     }
   }
 

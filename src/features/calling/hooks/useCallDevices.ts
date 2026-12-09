@@ -26,6 +26,7 @@ function deviceError(device: Device, cause: unknown) {
 
 export function useCallDevices(
   peerRef: RefObject<PeerConnection | null>,
+  voicePeerRef: RefObject<PeerConnection | null>,
   onMicPreferenceChange: (enabled: boolean) => void,
   onCameraPreferenceChange: (enabled: boolean) => void,
 ) {
@@ -40,7 +41,7 @@ export function useCallDevices(
   }, []);
 
   const capture = useCallback(async (device: Device, interruptedTrack?: MediaStreamTrack) => {
-    const peer = peerRef.current;
+    const peer = (device === 'audio' ? voicePeerRef.current : null) ?? peerRef.current;
     const local = streamRef.current;
     if (!peer || !local || pending.current.has(device)) return false;
 
@@ -98,7 +99,7 @@ export function useCallDevices(
     } finally {
       if (streamRef.current === local) pending.current.delete(device);
     }
-  }, [peerRef, refreshPreview]);
+  }, [peerRef, voicePeerRef, refreshPreview]);
 
   const beginDevices = useCallback((audio: boolean, video: boolean) => {
     streamRef.current = new MediaStream();

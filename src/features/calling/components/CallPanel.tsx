@@ -11,6 +11,7 @@ interface CallPanelProps {
   localName: string;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  remoteVoiceStream: MediaStream | null;
   localScreenStream: MediaStream | null;
   remoteScreenStream: MediaStream | null;
   screenShareSupported: boolean;
@@ -196,6 +197,7 @@ export default function CallPanel({
   localName,
   localStream,
   remoteStream,
+  remoteVoiceStream,
   localScreenStream,
   remoteScreenStream,
   screenShareSupported,
@@ -214,7 +216,7 @@ export default function CallPanel({
   const [view, setView] = useState<(typeof CALL_VIEWS)[number]['id']>('default');
   const remoteVideoActive = useTrackLive(remoteStream?.getVideoTracks()[0]);
   const localVideoActive = useTrackLive(localStream?.getVideoTracks()[0]);
-  const remoteAudio = remoteStream?.getAudioTracks()[0];
+  const remoteAudio = (remoteVoiceStream ?? remoteStream)?.getAudioTracks()[0];
   const remoteScreenAudio = remoteScreenStream?.getAudioTracks()[0];
 
   useEffect(() => {

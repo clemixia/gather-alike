@@ -20,6 +20,7 @@ import ActionBar from './ActionBar';
 import TouchMovement from './TouchMovement';
 import FurnitureCatalog from '../../features/furniture/components/FurnitureCatalog';
 import CallPanel from '../../features/calling/components/CallPanel';
+import { nativeApp } from '../../lib/nativeApp';
 import type { Room } from '../../game/world/rooms';
 import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
@@ -156,6 +157,8 @@ export default function HomePage() {
     callState,
     localStream,
     remoteStream,
+    remoteVoiceStream,
+    nativeMedia,
     localScreenStream,
     remoteScreenStream,
     screenShareSupported,
@@ -185,8 +188,10 @@ export default function HomePage() {
     onRemoteEnd: dismissRemoteCall,
   });
 
-  const partnerSpeaking = useSpeakingIndicator(remoteStream, callState === 'connected');
-  const localSpeaking = useSpeakingIndicator(localStream, Boolean(localStream) && micEnabled);
+  const webPartnerSpeaking = useSpeakingIndicator(remoteVoiceStream ?? remoteStream, callState === 'connected');
+  const webLocalSpeaking = useSpeakingIndicator(localStream, Boolean(localStream) && micEnabled);
+  const partnerSpeaking = nativeMedia?.partnerSpeaking ?? webPartnerSpeaking;
+  const localSpeaking = nativeMedia?.localSpeaking ?? webLocalSpeaking;
 
   async function handleToggleMic() {
     if (localStream) {
@@ -198,7 +203,7 @@ export default function HomePage() {
     setMicPreference(next);
 
     // If turning mic on outside a call, request permission early.
-    if (next && navigator.mediaDevices?.getUserMedia) {
+    if (next && !nativeApp() && navigator.mediaDevices?.getUserMedia) {
       try {
         const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         tempStream.getTracks().forEach((track) => track.stop());
@@ -296,10 +301,16 @@ export default function HomePage() {
     };
   }, [markActive, parked]);
 
+  const lastCallPosition = useRef<typeof partnerPosition>(null);
   useLayoutEffect(() => {
     if (!sceneReady) return;
-    gameRef.current?.getScene()?.setCallPartnerPosition(partnerIsOnline ? partnerPosition ?? null : null);
-  }, [partnerPosition, partnerIsOnline, sceneReady]);
+    if (partnerIsOnline && partnerPosition) lastCallPosition.current = partnerPosition;
+    else if (callState === 'idle' || callState === 'error' || lastCallPosition.current?.userId !== partnerId) {
+      lastCallPosition.current = null;
+    }
+    // A locked partner's last position still determines whether we walk out of range.
+    gameRef.current?.getScene()?.setCallPartnerPosition(lastCallPosition.current);
+  }, [partnerPosition, partnerId, partnerIsOnline, callState, sceneReady]);
 
   useEffect(() => {
     const scene = gameRef.current?.getScene();
@@ -662,6 +673,7 @@ export default function HomePage() {
           localName={avatar.name}
           localStream={localStream}
           remoteStream={remoteStream}
+          remoteVoiceStream={remoteVoiceStream}
           localScreenStream={localScreenStream}
           remoteScreenStream={remoteScreenStream}
           screenShareSupported={screenShareSupported}
