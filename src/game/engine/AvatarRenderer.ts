@@ -35,6 +35,7 @@ export interface AvatarRest extends Position {
   bedside?: Bedside;
   oppositeBedside?: Bedside;
   northSeat?: { id: string; centerY: number };
+  armrestSeatId?: string;
 }
 
 interface RestMovement {
@@ -52,7 +53,8 @@ interface RestMovement {
 function isSameRest(a: AvatarRest, b: AvatarRest | null) {
   return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y &&
     a.bedside?.direction === b.bedside?.direction && a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y &&
-    a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY;
+    a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY &&
+    a.armrestSeatId === b.armrestSeatId;
 }
 
 function firstPostureFootPosition(rest: AvatarRest, bedside?: Bedside): Position {
@@ -186,9 +188,18 @@ export class AvatarRenderer {
     return this.northSeat?.id;
   }
 
-  getGroundContactY(): number | null {
+  private getVisibleRest(): AvatarRest | null {
     const movement = this.restMovement;
-    const rest = this.rest ?? (movement && movement.elapsed >= movement.postureStartMs ? movement.rest : null);
+    return this.rest ?? (movement && movement.elapsed >= movement.postureStartMs ? movement.rest : null);
+  }
+
+  getArmrestSeat() {
+    const rest = this.getVisibleRest();
+    return rest?.armrestSeatId ? { id: rest.armrestSeatId, direction: rest.direction } : null;
+  }
+
+  getGroundContactY(): number | null {
+    const rest = this.getVisibleRest();
     if (rest?.pose === 'lie') return null;
     if (rest?.pose === 'sit') return rest.northSeat?.centerY ?? rest.y + SIT_BOUNDS.bottom;
     return this.container.y + (this.sprite?.y ?? 0);

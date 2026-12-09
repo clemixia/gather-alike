@@ -25,6 +25,8 @@ export interface FurnitureType {
       south: readonly [x: number, y: number];
       east: readonly [x: number, y: number, spotOffset?: number];
     };
+    // Top row of the foreground armrest in the trimmed side-facing artwork.
+    sideArmrestY?: number;
     // Measurements in pixels of the trimmed north-facing artwork, before furniture scaling.
     north?: { inset: number; openings?: readonly WallRect[] };
   };
@@ -100,7 +102,17 @@ export const FURNITURE_CATALOG: FurnitureType[] = [
   { id: 'sharebed', name: 'Shared Bed', emoji: '🛏️', width: 80, height: 96, color: 0xffb3c1, category: 'sleeping', floorDepth: { front: 36, side: 16 }, rest: { pose: 'lie', spots: 2 } },
 
   // Seating
-  { id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating', floorDepth: { front: 10, side: 16 }, rest: { pose: 'sit', spots: 2, cushion: { south: [22, 15], east: [12, 19.5, 3.5] }, north: { inset: 5 } } },
+  {
+    id: 'sofa', name: 'Sofa', emoji: '🛋️', width: 80, height: 40, color: 0xb19cd9, category: 'seating',
+    floorDepth: { front: 10, side: 16 },
+    rest: {
+      pose: 'sit',
+      spots: 2,
+      cushion: { south: [22, 15], east: [12, 17.5, 3.5] },
+      sideArmrestY: 23,
+      north: { inset: 5 },
+    },
+  },
   {
     id: 'chair', name: 'Chair', emoji: '🪑', width: 32, height: 32, color: 0xc9a96e, category: 'seating',
     floorDepth: { front: 8, side: 8 },

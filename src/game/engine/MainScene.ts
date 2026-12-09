@@ -161,6 +161,7 @@ export default class MainScene extends Phaser.Scene {
 
   // Furniture
   private furnitureSprites = new Map<string, Phaser.GameObjects.Container>();
+  private readonly seatArmrests = new Map<Phaser.GameObjects.Container, Phaser.GameObjects.Sprite>();
   private readonly occupiedNorthSeats = new Set<string>();
   private furnitureBodies!: Phaser.Physics.Arcade.StaticGroup;
   private furnitureCollider!: Phaser.Physics.Arcade.Collider;
@@ -427,6 +428,8 @@ export default class MainScene extends Phaser.Scene {
     this.setTouchDirection(null);
     this.walkAway = null;
     this.setCallPartnerPosition(null);
+    this.seatArmrests.forEach((armrest) => armrest.destroy());
+    this.seatArmrests.clear();
     this.furnitureSprites.clear();
     this.remotePlayers.clear();
     this.remoteOccupants.length = 0;
@@ -1185,7 +1188,7 @@ export default class MainScene extends Phaser.Scene {
   private getRestPlacement(position: Position, approach: CompassDirection | null = null): AvatarRest | null {
     const furniture = this.findRestFurniture(position);
     if (!furniture) return null;
-    const { pose, spots, cushion, north } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
+    const { pose, spots, cushion, north, sideArmrestY } = furniture.getData('rest') as NonNullable<FurnitureType['rest']>;
     const direction = furniture.getData('direction') as CompassDirection;
     const width = furniture.getData('width') as number;
     const height = furniture.getData('height') as number;
@@ -1232,6 +1235,7 @@ export default class MainScene extends Phaser.Scene {
         pose, direction,
         x: x + (offsetX - SIDE_SIT_HIP_OFFSET.x) * side,
         y: y + offsetY + spotSide * sideSpacing - SIDE_SIT_HIP_OFFSET.y,
+        armrestSeatId: sideArmrestY === undefined ? undefined : furniture.getData('furnitureId') as string,
       };
     }
     if (direction === 'south' && cushion) {
@@ -1445,9 +1449,15 @@ export default class MainScene extends Phaser.Scene {
   private createFurnitureSprite(item: FurnitureInstance): Phaser.GameObjects.Container {
     const container = this.add.container();
     container.setData('furnitureId', item.id);
+    container.once(Phaser.GameObjects.Events.DESTROY, () => this.removeSeatArmrest(container));
     this.applyFurnitureVisual(container, item);
     this.positionFurnitureSprite(container, item);
     return container;
+  }
+
+  private removeSeatArmrest(container: Phaser.GameObjects.Container) {
+    this.seatArmrests.get(container)?.destroy();
+    this.seatArmrests.delete(container);
   }
 
   private getFurnitureDirection(rotation: number) {
@@ -1667,6 +1677,7 @@ export default class MainScene extends Phaser.Scene {
     container.setData('walkThrough', !!(type?.mat || type?.tabletop || type?.rest));
     const layer = item.props?.layer;
     container.setData('layer', typeof layer === 'number' && Number.isSafeInteger(layer) && layer > 0 ? layer : 0);
+    this.removeSeatArmrest(container);
     container.removeAll(true);
 
     // Furniture layers follow the frontmost contact with the floor.
@@ -1691,6 +1702,17 @@ export default class MainScene extends Phaser.Scene {
       sprite.setScale(scale); // EXACT PNG size
       container.add(sprite);
       container.setRotation(0);
+
+      const armrestY = type?.rest?.sideArmrestY;
+      if (item.id && armrestY !== undefined && (direction === 'east' || direction === 'west')) {
+        // Keep the complete sofa as its base. Repaint only the near arm in front of a seated avatar.
+        const armrest = this.add.sprite(0, 0, texture.key, frameName)
+          .setName('seat-armrest')
+          .setScale(scale)
+          .setCrop(0, armrestY, sprite.width, sprite.height - armrestY)
+          .setVisible(false);
+        this.seatArmrests.set(container, armrest);
+      }
     } else if (type) {
       const emoji = this.add
         .text(0, 0, type.emoji, { fontSize: `${Math.min(w, h)}px`, align: 'center' })
@@ -1819,23 +1841,42 @@ export default class MainScene extends Phaser.Scene {
     const { left, top, right, bottom } = avatar.getVisualBounds(this.avatarBounds);
     const groundY = avatar.getGroundContactY();
     const seatId = avatar.getForegroundSeatId();
+    const armrestSeat = avatar.getArmrestSeat();
     if (seatId) this.occupiedNorthSeats.add(seatId);
     let depth = avatar.getContainer().y;
     let foregroundDepth = Infinity;
+    let armrest: Phaser.GameObjects.Sprite | undefined;
     for (const sprite of this.furnitureOverlapping(left, top, right, bottom)) {
       depth = Math.max(depth, sprite.depth);
-      const backrest = seatId === sprite.getData('furnitureId') && sprite.getData('direction') === 'north';
+      const furnitureId = sprite.getData('furnitureId');
+      const direction = sprite.getData('direction');
+      const backrest = seatId === furnitureId && direction === 'north';
       const tableInFront = groundY !== null && sprite.getData('occludesAvatar') && this.furnitureFloorDepth(sprite) > groundY;
       if (backrest || tableInFront) {
         foregroundDepth = Math.min(foregroundDepth, sprite.depth);
       }
+      if (armrestSeat && armrestSeat.id === furnitureId && armrestSeat.direction === direction &&
+          this.draggingFurniture?.id !== furnitureId) {
+        armrest = this.seatArmrests.get(sprite);
+        armrest?.setPosition(sprite.x, sprite.y);
+      }
     }
-    avatar.setDepth(Math.min(depth + 0.1, foregroundDepth - 0.0001));
+    const avatarDepth = Math.min(depth + 0.1, foregroundDepth - 0.0001);
+    avatar.setDepth(avatarDepth);
+    if (armrest) {
+      const armrestDepth = avatarDepth + 0.00001;
+      // Draw after both occupants while remaining behind any table in front of them.
+      if ((!armrest.visible || armrestDepth > armrest.depth) && armrestDepth !== armrest.depth) {
+        armrest.setDepth(armrestDepth);
+      }
+      armrest.setVisible(true);
+    }
   }
 
   private applyWorldObjectDepths() {
     const hadOccupiedSeats = this.occupiedNorthSeats.size > 0;
     this.occupiedNorthSeats.clear();
+    this.seatArmrests.forEach((armrest) => armrest.setVisible(false));
     if (this.localAvatar) {
       this.applyAvatarDepth(this.localAvatar);
     }
