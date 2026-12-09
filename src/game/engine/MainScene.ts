@@ -80,6 +80,7 @@ interface FurnitureDrag {
 
 const FLOOR_MAT_DEPTH = -9;
 const BED_REENTRY_DELAY_MS = 650;
+const REST_ACTIVATION_DISTANCE = 12;
 const POSITION_BROADCAST_MS = 100;
 const REMOTE_INTERPOLATION_MS = 140;
 const REMOTE_POSITION_HISTORY = 8;
@@ -991,7 +992,7 @@ export default class MainScene extends Phaser.Scene {
       speed > 8,
       delta,
       rest,
-      this.canStandAtBedside,
+      this.canWalkBetween,
       running,
     );
     if (bedside) {
@@ -1044,7 +1045,7 @@ export default class MainScene extends Phaser.Scene {
       const direction = leavingRest ? rp.restDirection : arrived ? 'idle' : rp.compass;
       const moving = !arrived && !leavingRest;
       const running = moving && (to?.running ?? from.running);
-      const bedside = rp.avatar.updateState(direction, moving, delta, rest, this.canStandAtBedside, running);
+      const bedside = rp.avatar.updateState(direction, moving, delta, rest, this.canWalkBetween, running);
       if (bedside && arrived) {
         // The partner's final position packet may arrive just after their stand-up finishes.
         target.x = bedside.x;
@@ -1158,18 +1159,26 @@ export default class MainScene extends Phaser.Scene {
     return this.findRestFurniture(this.localPhysicsBody) !== undefined;
   }
 
-  private findRestFurniture({ x, y }: Position) {
+  private findRestFurniture(position: Position) {
+    const { x, y } = position;
     let furniture: Phaser.GameObjects.Container | undefined;
+    let bestDistanceSquared = REST_ACTIVATION_DISTANCE ** 2;
     for (const sprite of this.furnitureSprites.values()) {
       if (!sprite.getData('rest') || sprite.getData('furnitureId') === this.draggingFurniture?.id) continue;
-      if (Math.abs(x - sprite.x) <= sprite.getData('width') / 2 &&
-          Math.abs(y - sprite.y) <= sprite.getData('height') / 2 &&
-          (!furniture || sprite.depth > furniture.depth)) furniture = sprite;
+      const dx = Math.max(0, Math.abs(x - sprite.x) - sprite.getData('width') / 2);
+      const dy = Math.max(0, Math.abs(y - sprite.y) - sprite.getData('height') / 2);
+      const distanceSquared = dx * dx + dy * dy;
+      // At equal distances, keep the furniture that is drawn in front.
+      if (distanceSquared > bestDistanceSquared ||
+          (distanceSquared === bestDistanceSquared && furniture && sprite.depth <= furniture.depth)) continue;
+      if (distanceSquared > 0 && !this.canWalkBetween(position, sprite)) continue;
+      furniture = sprite;
+      bestDistanceSquared = distanceSquared;
     }
     return furniture;
   }
 
-  private readonly canStandAtBedside = (from: Position, to: Position): boolean => {
+  private readonly canWalkBetween = (from: Position, to: Position): boolean => {
     const { halfWidth, halfHeight } = this.localPhysicsBody.body as Phaser.Physics.Arcade.Body;
     const left = Math.min(from.x, to.x) - halfWidth;
     const right = Math.max(from.x, to.x) + halfWidth;
