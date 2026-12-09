@@ -36,6 +36,7 @@ interface StudyMusicProps {
 export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSidebar }: StudyMusicProps) {
   const panelId = useId();
   const audioRef = useRef<HTMLAudioElement>(null);
+  const trackPickerRef = useRef<HTMLDetailsElement>(null);
   const outputRef = useRef<{ context: AudioContext; gain: GainNode } | null>(null);
   const requestRef = useRef(0);
   const [open, setOpen] = useState(false);
@@ -70,7 +71,7 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
         ? 'Press Play to resume music.'
         : 'Couldn’t play this track. Press Play to try again.');
     }
-  }, []);
+  }, [setEnabled, setError]);
 
   useEffect(() => {
     if (callActive) {
@@ -122,15 +123,21 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
     void play();
   }
 
-  function nextTrack() {
+  function selectTrack(index: number) {
     const audio = audioRef.current;
-    if (!audio) return;
-    const next = (trackIndex + 1) % TRACKS.length;
+    if (!audio || index === trackIndex) return;
     pause(audio);
-    audio.src = TRACKS[next].src;
-    setTrackIndex(next);
+    audio.src = TRACKS[index].src;
+    setTrackIndex(index);
     setError(null);
     if (enabled && !callActive) void play();
+  }
+
+  function closeTrackPicker() {
+    const picker = trackPickerRef.current;
+    if (!picker?.open) return;
+    picker.open = false;
+    picker.querySelector('summary')?.focus();
   }
 
   function changeVolume(value: number) {
@@ -187,7 +194,7 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
             type="button"
             title="Next track"
             aria-label="Next track"
-            onClick={nextTrack}
+            onClick={() => selectTrack((trackIndex + 1) % TRACKS.length)}
           >
             <Icon name="skipForward" size={17} />
           </button>
@@ -208,6 +215,36 @@ export default function StudyMusic({ callActive, sidebarCollapsed, onExpandSideb
         <p className="hud-study-music__status" role="status" hidden={!error && !callActive}>
           {error ?? (enabled ? 'Paused for call' : 'Available after call')}
         </p>
+        <details
+          ref={trackPickerRef}
+          className="hud-study-music__picker"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeTrackPicker();
+          }}
+        >
+          <summary>All tracks</summary>
+          <ul>
+            {TRACKS.map((option, index) => (
+              <li key={option.src}>
+                <button
+                  type="button"
+                  className="hud-sidebar__action hud-study-music__choice"
+                  aria-current={index === trackIndex ? 'true' : undefined}
+                  onClick={() => {
+                    selectTrack(index);
+                    closeTrackPicker();
+                  }}
+                >
+                  {option.title}
+                  {index === trackIndex && <Icon name="check" size={15} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       </section>
       <audio
         ref={audioRef}
