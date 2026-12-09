@@ -85,6 +85,8 @@ export default function TouchMovement({ onDirectionChange }: {
   function startPointer(event: PointerEvent<HTMLDivElement>) {
     if (pressRef.current || event.button !== 0) return;
     event.preventDefault();
+    // A press on the pad returns control to the game after using a slider.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     window.clearTimeout(stepTimer.current);
     const direction = directionAtPointer(event);
     const previous = lastTap.current;
