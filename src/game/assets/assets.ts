@@ -17,6 +17,8 @@ export const INPUT_TO_COMPASS: Record<'up' | 'down' | 'left' | 'right', CompassD
 };
 
 const FRAME_COUNT = 8;
+const RUN_FRAME_WIDTH = 112;
+const RUN_FRAME_HEIGHT = 96;
 export const REST_TEXTURE = 'character-rest-poses';
 export const REST_MOVEMENT_TEXTURE = 'character-rest-movements';
 export const REST_TEXTURE_DENSITY = 2;
@@ -59,6 +61,10 @@ export function preloadCharacterAssets(scene: Phaser.Scene): void {
     endFrame: 139, // The last four cells are padding in the 12-column sheet.
   });
   for (const look of CHARACTER_LOOKS) {
+    scene.load.spritesheet(`${look}-running`, `/assets/characters/${look}/running.png`, {
+      frameWidth: RUN_FRAME_WIDTH,
+      frameHeight: RUN_FRAME_HEIGHT,
+    });
     for (const dir of DIRECTIONS) {
       scene.load.image(`${look}-idle-${dir}`, `/assets/characters/${look}/Idle/rotations/${dir}.png`);
       for (let i = 0; i < FRAME_COUNT; i++) {
@@ -196,8 +202,22 @@ function trimTextures(scene: Phaser.Scene, look: string, dir: CompassDirection):
 
 export function createCharacterAnimations(scene: Phaser.Scene): void {
   for (const look of CHARACTER_LOOKS) {
-    for (const dir of DIRECTIONS) {
+    const runTexture = `${look}-running`;
+    const hasRun = scene.textures.exists(runTexture);
+    if (hasRun) scene.textures.get(runTexture).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    for (const [index, dir] of DIRECTIONS.entries()) {
       trimTextures(scene, look, dir);
+
+      const runKey = `${look}-run-${dir}`;
+      if (hasRun && !scene.anims.exists(runKey)) {
+        const firstFrame = index * FRAME_COUNT;
+        scene.anims.create({
+          key: runKey,
+          frames: scene.anims.generateFrameNumbers(runTexture, { start: firstFrame, end: firstFrame + FRAME_COUNT - 1 }),
+          frameRate: 16,
+          repeat: -1,
+        });
+      }
 
       const keys = Array.from({ length: FRAME_COUNT }, (_, i) => `${look}-walk-${dir}-${i}`);
       if (!keys.every((k) => scene.textures.exists(k))) {
