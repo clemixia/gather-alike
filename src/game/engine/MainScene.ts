@@ -4,7 +4,7 @@ import { findWalkAwayPath } from '../world/findWalkAwayPath';
 import { isWithinCallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig, MovementDirection } from '../types';
-import { AvatarRenderer, AVATAR_HEIGHT, type AvatarRest } from './AvatarRenderer';
+import { AvatarRenderer, AVATAR_HEIGHT, SIDE_SIT_HIP_OFFSET, type AvatarRest } from './AvatarRenderer';
 import { RoomDoor } from './RoomDoor';
 import { DEFAULT_AVATAR } from '../types';
 import { FURNITURE_DIRECTIONS, FURNITURE_SCALE_OVERRIDES, getFurnitureType, type FurnitureInstance, type FurnitureType } from '../entities/furniture';
@@ -1222,15 +1222,25 @@ export default class MainScene extends Phaser.Scene {
     }
     const northSeat = direction === 'north';
     const scale = FURNITURE_SCALE_OVERRIDES[furniture.getData('type') as string] ?? 1;
-    if (!northSeat && cushion) {
-      const [cushionX, cushionY] = sideways ? cushion.east : cushion.south;
-      const offsetX = cushionX * scale - width / 2;
-      const [, , spotOffset] = cushion.east;
+    if (sideways && cushion) {
+      const [cushionX, cushionY, spotOffset] = cushion.east;
+      const art = furniture.getByName<Phaser.GameObjects.Sprite>('furniture-art');
+      const offsetX = cushionX * scale - (art?.displayWidth ?? width) / 2;
+      const offsetY = cushionY * scale - (art?.displayHeight ?? height) / 2;
       const sideSpacing = spotOffset === undefined ? height * 0.17 : spotOffset * scale;
       return {
         pose, direction,
-        x: x + (sideways ? offsetX * side : offsetX + spotSide * width * 0.20),
-        y: y + cushionY * scale - height / 2 + (sideways ? spotSide * sideSpacing : 0),
+        x: x + (offsetX - SIDE_SIT_HIP_OFFSET.x) * side,
+        y: y + offsetY + spotSide * sideSpacing - SIDE_SIT_HIP_OFFSET.y,
+      };
+    }
+    if (direction === 'south' && cushion) {
+      const [cushionX, cushionY] = cushion.south;
+      const offsetX = cushionX * scale - width / 2;
+      return {
+        pose, direction,
+        x: x + (offsetX + spotSide * width * 0.20),
+        y: y + cushionY * scale - height / 2,
       };
     }
     const northOffset = north ? north.inset * scale - height / 2 : -height * 0.10;

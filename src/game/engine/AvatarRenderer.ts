@@ -15,6 +15,8 @@ export const AVATAR_HEIGHT = 48;
 const REACTION_OFFSET = 33;
 const REST_SCALE = AVATAR_HEIGHT / 44;
 const REST_SPRITE_SCALE = REST_SCALE / REST_TEXTURE_DENSITY;
+// Hip contact relative to the seated sprite origin in the east-facing art. West mirrors x.
+export const SIDE_SIT_HIP_OFFSET = { x: -2 * REST_SCALE, y: 3.5 * REST_SCALE };
 const SIT_BOUNDS = { width: 30, top: 35, bottom: 15 };
 const LYING_SIDE_BOUNDS = { width: 54, top: 14, bottom: 14 };
 const LYING_VERTICAL_BOUNDS = { width: 28, top: 27, bottom: 27 };
