@@ -30,6 +30,7 @@ interface Bedside extends Position {
 }
 
 export interface AvatarRest extends Position {
+  furnitureId: string;
   pose: RestPose;
   direction: CompassDirection;
   bedside?: Bedside;
@@ -51,7 +52,8 @@ interface RestMovement {
 }
 
 function isSameRest(a: AvatarRest, b: AvatarRest | null) {
-  return b !== null && a.pose === b.pose && a.direction === b.direction && a.x === b.x && a.y === b.y &&
+  return b !== null && a.furnitureId === b.furnitureId && a.pose === b.pose && a.direction === b.direction &&
+    a.x === b.x && a.y === b.y &&
     a.bedside?.direction === b.bedside?.direction && a.bedside?.x === b.bedside?.x && a.bedside?.y === b.bedside?.y &&
     a.northSeat?.id === b.northSeat?.id && a.northSeat?.centerY === b.northSeat?.centerY &&
     a.armrestSeatId === b.armrestSeatId;
@@ -177,11 +179,11 @@ export class AvatarRenderer {
   }
 
   hasRestMovement() {
-    return this.getRestMovementPose() !== null;
+    return !this.reducedMotion.matches && this.restMovement !== null;
   }
 
-  getRestMovementPose(): RestPose | null {
-    return this.reducedMotion.matches ? null : this.restMovement?.rest.pose ?? null;
+  getRestingFurnitureId() {
+    return this.restMovement?.rest.furnitureId ?? this.rest?.furnitureId;
   }
 
   getForegroundSeatId(): string | undefined {
