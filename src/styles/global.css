@@ -334,7 +334,7 @@ a:hover {
   cursor: pointer;
 }
 
-.version-mark__update:hover:enabled {
+.version-mark__update:hover:not(:disabled) {
   background: #ffe2ed;
 }
 

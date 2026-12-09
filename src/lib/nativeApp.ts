@@ -5,22 +5,29 @@ interface AndroidBridge {
   onmessage: ((event: MessageEvent<string>) => void) | null;
 }
 
+interface NativeWindow extends Window {
+  webkit?: { messageHandlers?: { tinyHome?: { postMessage: (message: NativeMessage) => void } } };
+  tinyHomeAndroid?: AndroidBridge;
+}
+
 const NATIVE_LOGIN_EVENT = 'tiny-home-native-login';
+export const ANDROID_VERSION_EVENT = 'tiny-home-android-version';
 const androidBridges = new WeakSet<AndroidBridge>();
+
+export function isNativeAndroid() {
+  return typeof window !== 'undefined' && Boolean((window as NativeWindow).tinyHomeAndroid);
+}
 
 export function nativeApp() {
   if (typeof window === 'undefined') return;
-  const host = window as Window & {
-    webkit?: { messageHandlers?: { tinyHome?: { postMessage: (message: NativeMessage) => void } } };
-    tinyHomeAndroid?: AndroidBridge;
-  };
+  const host = window as NativeWindow;
   const android = host.tinyHomeAndroid;
   if (!android) return host.webkit?.messageHandlers?.tinyHome;
   if (!androidBridges.has(android)) {
     android.onmessage = ({ data }) => {
       try {
         const { event, detail } = JSON.parse(data);
-        if (event === NATIVE_CALL_EVENT || event === NATIVE_LOGIN_EVENT) {
+        if (event === NATIVE_CALL_EVENT || event === NATIVE_LOGIN_EVENT || event === ANDROID_VERSION_EVENT) {
           window.dispatchEvent(new CustomEvent(event, { detail }));
         }
       } catch {

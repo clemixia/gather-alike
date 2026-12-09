@@ -14,6 +14,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Windows users can run `gradlew.bat` in place of `./gradlew`. An updated website or native app can join the same call from the other device. For Google sign-in, allow `ourtinyhome://auth/callback` in **Supabase → Authentication → URL Configuration → Redirect URLs**.
 
+## Publish an Android download or update
+
+1. Increase `versionCode` in `app/build.gradle` for each APK you publish and set `versionName` to the release version.
+2. In Android Studio, choose **Build → Generate Signed Bundle / APK → APK**, select the release build, and sign it with your release key. Use the same key for future builds so Android can update the app in place.
+3. Rename the signed APK to `our-tiny-home-android-<versionCode>.apk`. For example, use `our-tiny-home-android-2.apk` for version code 2.
+4. Attach that APK to a published GitHub release tagged `v<versionName>`, such as `v1.2.1`. The Android landing page link will download it, and installed Android builds with a lower version code will show **Update Android app** beside the build number.
+
+Users open the downloaded APK and confirm the update in Android. GitHub Actions debug APKs use debug signing for testing. A release-signed first install requires removing an older debug install that used a different signing key.
+
 ## Verify on a phone
 
 1. Open the app and walk within call range of your partner. Grant microphone and notification access when prompted. Confirm two-way audio.

@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private static final String BRIDGE = "tinyHomeAndroid";
     private static final String CALL_EVENT = "tiny-home-native-call";
     private static final String LOGIN_EVENT = "tiny-home-native-login";
+    private static final String VERSION_EVENT = "tiny-home-android-version";
     private static final int PERMISSIONS = 1;
 
     private final Uri home = Uri.parse(BuildConfig.HOME_URL);
@@ -181,6 +182,9 @@ public final class MainActivity extends Activity {
     private void receive(JSONObject message) {
         String id = message.optString("id");
         switch (message.optString("action")) {
+            case "androidVersion":
+                send(VERSION_EVENT, CallJson.object("versionCode", BuildConfig.VERSION_CODE));
+                break;
             case "start":
                 startVoice(message);
                 break;
