@@ -8,6 +8,7 @@ import Icon, { type IconName } from '../../ui/Icon';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
+import AuthLink from './AuthLink';
 import DownloadAppButton from './DownloadAppButton';
 import HousePreview from './HousePreview';
 import SiteHeader from './SiteHeader';
@@ -256,10 +257,10 @@ export default function LandingPage() {
       <Icon name="arrowRight" size={19} />
     </Link>
   ) : (
-    <Link className="button large accent-glow" to="/login?mode=signup">
+    <AuthLink className="button large accent-glow" signup>
       Create our home
       <Icon name="arrowRight" size={19} />
-    </Link>
+    </AuthLink>
   );
 
   return (
@@ -324,7 +325,7 @@ export default function LandingPage() {
                 <DownloadAppButton />
                 {!session && (
                   <div className="hero-actions__login">
-                    <Link to="/login">I already have a home</Link>
+                    <AuthLink>I already have a home</AuthLink>
                   </div>
                 )}
               </div>
@@ -519,13 +520,13 @@ export default function LandingPage() {
                     </Link>
                   ) : (
                     <>
-                      <Link className="button secondary large" to="/login?mode=signup">
+                      <AuthLink className="button secondary large" signup>
                         Create our home
                         <Icon name="arrowRight" size={19} />
-                      </Link>
-                      <Link className="button secondary large" to="/login">
+                      </AuthLink>
+                      <AuthLink className="button secondary large">
                         Log in
-                      </Link>
+                      </AuthLink>
                     </>
                   )}
                 </div>
@@ -552,7 +553,7 @@ export default function LandingPage() {
             <a href="#how">How it works</a>
             <a href="#features">What's inside</a>
             <a href="#faq">Questions</a>
-            {!loading && !session && <Link to="/login">Log in</Link>}
+            {!loading && !session && <AuthLink>Log in</AuthLink>}
           </nav>
 
           <small className="footer-sign">
