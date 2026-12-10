@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import AuthLink from './AuthLink';
 import '../../styles/landing.css';
 
 interface Props {
@@ -24,8 +25,8 @@ export default function SiteHeader({ signedIn, loading, children }: Props) {
             <Link className="button small" to="/home">Enter our home</Link>
           ) : (
             <>
-              <Link className="button secondary small" to="/login">Log in</Link>
-              <Link className="button small" to="/login?mode=signup">Sign up</Link>
+              <AuthLink className="button secondary small">Log in</AuthLink>
+              <AuthLink className="button small" signup>Sign up</AuthLink>
             </>
           )}
         </div>
