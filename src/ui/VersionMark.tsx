@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ANDROID_VERSION_EVENT, isNativeAndroid, nativeApp } from '../lib/nativeApp';
-import { RELEASE_NOTES_PATH } from '../lib/releaseNotes';
+import { RELEASE_NOTES_PATH } from '../app/paths';
 import { useAndroidRelease } from '../lib/useAndroidRelease';
 import { APP_BUILD_CODE, APP_BUILD_LABEL, APP_VERSION, applyAppUpdate, getAvailableVersion } from '../lib/version';
 import Icon from './Icon';

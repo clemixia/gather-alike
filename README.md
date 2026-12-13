@@ -18,7 +18,11 @@ Rooms start with their lights on until someone saves a shared setting. Both devi
 2. Run `npm run release:check`. GitHub checks the version, changelog, lint, and build metadata on pull requests and on `main`.
 3. Once the release is on `main` and the matching Vercel production deployment is ready, open **Actions → App release → Run workflow**, select `main`, and enter the version from `package.json`, such as `1.1.0`. The workflow creates the matching Git tag on the checked commit and publishes that section of the changelog to GitHub Releases. Rerunning it on the same commit and version is safe.
 
-The sidebar and page footers show the release version alongside the installed build code. The build code changes on each deployment, even when the release version stays the same. Each deployment also publishes the full build ID in an uncached `/version.json`. GitHub Actions builds and Git-backed Vercel builds also include their commit SHA when the platform provides it. Visible pages check for a new build once a minute and when you return to the page or reconnect. Select **Update** to reload the page with the latest build.
+The sidebar and page footers show the release version and a short build code. `/version.json` returns the release version and a random build marker. The service worker checks for and activates new builds automatically. Public pages can reload on activation. Authentication and game screens keep the current page open, and the version marker offers **Update** when a refreshed page is available.
+
+## Password recovery
+
+Recovery uses the same `/auth/callback` redirect as web sign-in and email confirmation. In **Supabase → Authentication → URL Configuration**, allow that callback on each trusted deployment origin. Use the recovery email template’s `{{ .ConfirmationURL }}` link. Supabase verifies the email token, and the callback opens the password reset form with a temporary session.
 
 ## Call relay on Vercel
 

@@ -1,7 +1,5 @@
 import changelog from '../../CHANGELOG.md?raw';
 
-export const RELEASE_NOTES_PATH = '/release-notes';
-
 interface NoteSection {
   title: string;
   notes: string[];
