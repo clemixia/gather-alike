@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { isSupabaseConfigured } from '../../lib/env';
-import { RELEASE_NOTES_PATH, releases } from '../../lib/releaseNotes';
+import { RELEASE_NOTES_PATH } from '../../app/paths';
+import { releases } from '../../lib/releaseNotes';
 import Icon, { type IconName } from '../../ui/Icon';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
@@ -32,7 +33,7 @@ const FEATURES: Feature[] = [
     hint: 'Calls open on their own',
     title: 'Your call starts when you stand close',
     body:
-      'No links, no ringing, no "can you hear me?". Walk into the same room and step near each other, and the video call opens after about a second. Wander off and it closes just as quietly.',
+      'No links, no ringing, no "can you hear me?". Meet in the same room or walk close to each other outside and the call opens automatically. Leave the room or move apart outside to end it.',
     points: [
       'Connects automatically inside the same room',
       'Mute your mic or hide your camera whenever you like',
@@ -163,7 +164,7 @@ const FAQ = [
   },
   {
     q: 'How do the voice and video calls start?',
-    a: 'Stand in the same room, close to each other, and the call connects after about a second. Step away and it ends on its own. Your browser will ask for microphone and camera permission the first time, and calls need a secure (https) connection.',
+    a: 'Meet in the same room or walk close together outside to start a call. Walk out of the shared room or move apart outdoors to end it. Your browser will ask for microphone and camera permission the first time, and calls need a secure (https) connection.',
   },
   {
     q: 'Can we use it on our phones?',
@@ -232,8 +233,6 @@ export default function LandingPage() {
       </main>
     );
   }
-
-  const feature = FEATURES.find((f) => f.id === activeFeature) ?? FEATURES[0]!;
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const index = FEATURES.findIndex((f) => f.id === activeFeature);
@@ -410,28 +409,29 @@ export default function LandingPage() {
                 ))}
               </div>
 
-              <div
-                className="feature-panel"
-                key={feature.id}
-                role="tabpanel"
-                id={`panel-${feature.id}`}
-                aria-labelledby={`tab-${feature.id}`}
-                tabIndex={0}
-              >
-                <h3>{feature.title}</h3>
-                <p className="feature-panel__body">{feature.body}</p>
-
-                <ul className="feature-points">
-                  {feature.points.map((point) => (
-                    <li key={point}>
-                      <Icon name="check" size={17} strokeWidth={2.4} />
-                      {point}
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="feature-art">{feature.art}</div>
-              </div>
+              {FEATURES.map((feature) => (
+                <div
+                  className="feature-panel"
+                  key={feature.id}
+                  role="tabpanel"
+                  id={'panel-' + feature.id}
+                  aria-labelledby={'tab-' + feature.id}
+                  tabIndex={0}
+                  hidden={feature.id !== activeFeature}
+                >
+                  <h3>{feature.title}</h3>
+                  <p className="feature-panel__body">{feature.body}</p>
+                  <ul className="feature-points">
+                    {feature.points.map((point) => (
+                      <li key={point}>
+                        <Icon name="check" size={17} strokeWidth={2.4} />
+                        {point}
+                      </li>
+                    ))}
+                  </ul>
+                  {feature.id === activeFeature && <div className="feature-art">{feature.art}</div>}
+                </div>
+              ))}
             </Reveal>
 
             <Reveal className="extras" delay={80}>
@@ -480,11 +480,9 @@ export default function LandingPage() {
                       </span>
                     </button>
 
-                    {open && (
-                      <p className="faq-answer" id={`faq-answer-${i}`}>
-                        {item.a}
-                      </p>
-                    )}
+                    <p className="faq-answer" id={'faq-answer-' + i} hidden={!open}>
+                      {item.a}
+                    </p>
                   </div>
                 );
               })}
@@ -538,7 +536,7 @@ export default function LandingPage() {
 
       <footer className="landing-footer">
         <div className="landing-shell landing-footer__inner">
-          <span className="landing-brand">
+          <Link className="landing-brand" to="/" reloadDocument>
             <img
               className="landing-brand__logo"
               src="/assets/logo/logo.png"
@@ -547,7 +545,7 @@ export default function LandingPage() {
               height={34}
             />
             Our Tiny Home
-          </span>
+          </Link>
 
           <nav aria-label="Footer">
             <a href="#how">How it works</a>

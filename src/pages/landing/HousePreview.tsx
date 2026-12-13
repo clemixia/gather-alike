@@ -6,7 +6,7 @@ import { useReveal } from '../../hooks/useReveal';
 import { FRAME_COUNT, idlePoseSrc, walkFrameSrc } from '../../lib/sprites';
 
 const house = getHouseLayout('cozy-house');
-const view = { x: house.left - 140, y: -36, width: house.width + 280, height: house.height + 142 };
+const view = { x: house.left - 140, y: -36, width: house.width + 280, height: house.height + 180 };
 const { garden, playground } = house.property;
 const livingRoom = house.rooms.find((room) => room.id === 'living')!.bounds;
 const livingRoomY = livingRoom.y + livingRoom.height / 2;
@@ -110,14 +110,14 @@ function PreviewCouple({ visible }: { visible: boolean }) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (!visible || reducedMotion) return;
     for (const { look, direction } of avatars) {
       for (let frame = 0; frame < FRAME_COUNT; frame++) {
         const image = new Image();
         image.src = walkFrameSrc(look, direction, frame);
       }
     }
-  }, [reducedMotion]);
+  }, [visible, reducedMotion]);
 
   useEffect(() => {
     if (!visible || reducedMotion) return;

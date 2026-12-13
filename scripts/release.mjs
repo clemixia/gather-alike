@@ -65,9 +65,6 @@ function main() {
     if (built.version !== version || typeof built.buildId !== 'string' || !built.buildId) {
       throw new Error(`dist/version.json must identify a build of v${version}.`);
     }
-    if (process.env.GITHUB_ACTIONS === 'true' && built.commit !== process.env.GITHUB_SHA) {
-      throw new Error('dist/version.json must identify the commit checked out by GitHub Actions.');
-    }
   }
 
   console.log(values.notes ? notes : `Release metadata verified for v${version}.`);

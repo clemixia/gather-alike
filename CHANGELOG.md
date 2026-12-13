@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Request a password reset link from the login page and choose a new password from the recovery email.
+- The site can show a branded preview in shared links, and the mobile header includes the landing-page section links.
+
+### Fixed
+
+- Password reset requests show a one-minute retry countdown and a neutral confirmation when Supabase throttles a request.
+- Password login pauses for one minute after five incorrect attempts in five minutes or when Supabase throttles a login.
+- Unknown URLs, missing files, and unpublished release versions return a page-not-found status. Search engines can read the site’s robots file and sitemap.
+- Sign-up copy and autofill follow the current URL. The landing tabs and FAQ keep their named panels in the page.
+- The website respects the phone’s safe areas and keeps the landing headline readable in high contrast. The house preview has more room for the yard.
+- Installation caches the app shell first and loads the game on demand. Offline navigation keeps its route, and web updates activate automatically.
+
 ## [1.3.0] - 2026-12-10
 
 Play lo-fi in your home, arrange furniture with controls beside each item, and settle into improved sitting and lying animations.

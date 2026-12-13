@@ -1,9 +1,12 @@
-import { useLayoutEffect, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
 import { friendlyError } from '../../lib/errors';
+import { clearPasswordLoginFailures, getPasswordLoginRetryAt, recordPasswordLoginFailure } from '../../lib/passwordLoginLimit';
+import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
 import GoogleMark from '../../features/auth/components/GoogleMark';
 import Icon from '../../ui/Icon';
 import VersionMark from '../../ui/VersionMark';
@@ -12,7 +15,6 @@ import '../../styles/auth.css';
 
 type Mode = 'signin' | 'signup';
 
-const MODES = ['signin', 'signup'] as const;
 const COPY: Record<Mode, { heading: string; sub: string; action: string }> = {
   signin: {
     heading: 'Welcome back',
@@ -28,14 +30,17 @@ const COPY: Record<Mode, { heading: string; sub: string; action: string }> = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [mode, setMode] = useState<Mode>(params.get('mode') === 'signup' ? 'signup' : 'signin');
+  const [params, setParams] = useSearchParams();
+  const mode: Mode = params.get('mode') === 'signup' ? 'signup' : 'signin';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const submitting = useRef(false);
+  const { secondsLeft, syncCooldown } = useAuthCooldown(getPasswordLoginRetryAt);
+  const passwordCoolingDown = mode === 'signin' && secondsLeft > 0;
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -55,15 +60,20 @@ export default function LoginPage() {
   }
 
   function switchMode(next: Mode) {
-    setMode(next);
+    setParams(next === 'signup' ? { mode: 'signup' } : {}, { replace: true });
     setError(null);
     setInfo(null);
   }
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || busy || submitting.current) return;
+    if (mode === 'signin' && getPasswordLoginRetryAt() > Date.now()) {
+      syncCooldown();
+      return;
+    }
 
+    submitting.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -75,8 +85,15 @@ export default function LoginPage() {
           password,
         });
 
-        if (signInError) throw signInError;
+        if (signInError) {
+          if (recordPasswordLoginFailure(signInError)) {
+            syncCooldown();
+            return;
+          }
+          throw signInError;
+        }
 
+        clearPasswordLoginFailures();
         navigate('/home', { replace: true });
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -98,6 +115,7 @@ export default function LoginPage() {
     } catch (err) {
       setError(friendlyError(err));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -136,9 +154,150 @@ export default function LoginPage() {
   }
 
   const copy = COPY[mode];
+  const authError = passwordCoolingDown
+    ? 'Too many login attempts. Try again when the countdown ends.'
+    : error ?? (params.has('error') ? 'This sign-in link could not be used. Try again or request a new password reset link.' : null);
 
   return (
     <div className="auth">
+      <main className="auth__panel">
+        <div className="auth__form-wrap">
+          <Link className="auth__back" to="/">
+            <Icon name="arrowLeft" size={17} />
+            Back home
+          </Link>
+
+          <div className="auth__brand">
+            <img className="auth__logo" src="/assets/logo/logo.png" alt="" width={44} height={44} />
+            <span>Our Tiny Home</span>
+          </div>
+
+          <h1 className="auth__heading auth__mode-copy" data-reserve={COPY.signup.heading}><span>{copy.heading}</span></h1>
+          <p className="auth__sub auth__mode-copy" data-reserve={COPY.signup.sub}><span>{copy.sub}</span></p>
+
+          <div className="auth__switch">
+            <button
+              type="button"
+              aria-pressed={mode === 'signin'}
+              disabled={busy}
+              onClick={() => switchMode('signin')}
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'signup'}
+              disabled={busy}
+              onClick={() => switchMode('signup')}
+            >
+              Sign up
+            </button>
+          </div>
+
+          <button
+            className="button secondary"
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={busy}
+          >
+            <GoogleMark size={18} />
+            Continue with Google
+          </button>
+
+          <div className="auth__divider">or with your email</div>
+
+          <form className="auth__form" onSubmit={handleEmailSubmit}>
+            <div className="auth__field">
+              <label htmlFor="auth-email">Email</label>
+              <div className="auth__input">
+                <Icon name="mail" size={18} />
+                <input
+                  id="auth-email"
+                  name="email"
+                  className="input"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="auth__field">
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth__input auth__input--password">
+                <Icon name="key" size={18} />
+                <input
+                  id="auth-password"
+                  name="password"
+                  className="input"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  placeholder={mode === 'signin' ? 'Your password' : 'At least 8 characters'}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  minLength={8}
+                  required
+                />
+                <button
+                  className="auth__peek"
+                  type="button"
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                >
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
+                </button>
+              </div>
+              <p className="auth__hint" aria-hidden={mode !== 'signup'}>Eight characters or more. Anything you can remember.</p>
+            </div>
+
+            {authError && (
+              <p className="auth__alert auth__alert--error" role="alert">
+                <Icon name="alert" size={18} />
+                {authError}
+              </p>
+            )}
+
+            {info && (
+              <p className="auth__alert auth__alert--info" role="status">
+                <Icon name="check" size={18} strokeWidth={2.4} />
+                {info}
+              </p>
+            )}
+
+            <button className="button submit" type="submit" disabled={busy || passwordCoolingDown}>
+              {busy ? (
+                <>
+                  <span className="auth__spinner" aria-hidden="true" />
+                  Just a moment…
+                </>
+              ) : (
+                <>
+                  {passwordCoolingDown ? ('Try again in ' + secondsLeft + 's') : copy.action}
+                  {!passwordCoolingDown && <Icon name="arrowRight" size={18} />}
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="auth__note auth__mode-copy" data-reserve="After this you will name your home and invite your partner with a private code.">
+            {mode === 'signin' ? (
+              <span>
+                <Link to={FORGOT_PASSWORD_PATH}>Forgot your password?</Link>
+                {' · '}
+                <button className="link-button" type="button" onClick={() => switchMode('signup')}>
+                  Create an account
+                </button>
+              </span>
+            ) : <span>After this you will name your home and invite your partner with a private code.</span>}
+          </p>
+        </div>
+        <footer className="auth__footer"><VersionMark /></footer>
+      </main>
+
       <aside className="auth__art">
         <span className="auth__glow auth__glow--top" aria-hidden="true" />
         <span className="auth__glow auth__glow--bottom" aria-hidden="true" />
@@ -173,145 +332,6 @@ export default function LoginPage() {
           </div>
         </div>
       </aside>
-
-      <main className="auth__panel">
-        <div className="auth__form-wrap">
-          <Link className="auth__back" to="/">
-            <Icon name="arrowLeft" size={17} />
-            Back home
-          </Link>
-
-          <div className="auth__brand">
-            <img className="auth__logo" src="/assets/logo/logo.png" alt="" width={44} height={44} />
-            <span>Our Tiny Home</span>
-          </div>
-
-          <h1 className="auth__heading auth__mode-copy">
-            {MODES.map((view) => <span key={view} aria-hidden={mode !== view}>{COPY[view].heading}</span>)}
-          </h1>
-          <p className="auth__sub auth__mode-copy">
-            {MODES.map((view) => <span key={view} aria-hidden={mode !== view}>{COPY[view].sub}</span>)}
-          </p>
-
-          <div className="auth__switch">
-            <button
-              type="button"
-              aria-pressed={mode === 'signin'}
-              onClick={() => switchMode('signin')}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === 'signup'}
-              onClick={() => switchMode('signup')}
-            >
-              Sign up
-            </button>
-          </div>
-
-          <button
-            className="button secondary"
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={busy}
-          >
-            <GoogleMark size={18} />
-            Continue with Google
-          </button>
-
-          <div className="auth__divider">or with your email</div>
-
-          <form className="auth__form" onSubmit={handleEmailSubmit}>
-            <div className="auth__field">
-              <label htmlFor="auth-email">Email</label>
-              <div className="auth__input">
-                <Icon name="mail" size={18} />
-                <input
-                  id="auth-email"
-                  className="input"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="auth__field">
-              <label htmlFor="auth-password">Password</label>
-              <div className="auth__input">
-                <Icon name="key" size={18} />
-                <input
-                  id="auth-password"
-                  className="input"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  placeholder={mode === 'signin' ? 'Your password' : 'At least 8 characters'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  minLength={8}
-                  required
-                />
-                <button
-                  className="auth__peek"
-                  type="button"
-                  onClick={() => setShowPassword((shown) => !shown)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-pressed={showPassword}
-                >
-                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
-                </button>
-              </div>
-              <p className="auth__hint" aria-hidden={mode !== 'signup'}>Eight characters or more. Anything you can remember.</p>
-            </div>
-
-            {error && (
-              <p className="auth__alert auth__alert--error" role="alert">
-                <Icon name="alert" size={18} />
-                {error}
-              </p>
-            )}
-
-            {info && (
-              <p className="auth__alert auth__alert--info" role="status">
-                <Icon name="check" size={18} strokeWidth={2.4} />
-                {info}
-              </p>
-            )}
-
-            <button className="button submit" type="submit" disabled={busy}>
-              {busy ? (
-                <>
-                  <span className="auth__spinner" aria-hidden="true" />
-                  Just a moment…
-                </>
-              ) : (
-                <>
-                  {copy.action}
-                  <Icon name="arrowRight" size={18} />
-                </>
-              )}
-            </button>
-          </form>
-
-          <p className="auth__note auth__mode-copy">
-            <span aria-hidden={mode !== 'signin'}>
-              No home yet?{' '}
-              <button className="link-button" type="button" onClick={() => switchMode('signup')}>
-                Create one
-              </button>
-              .
-            </span>
-            <span aria-hidden={mode !== 'signup'}>
-              After this you will name your home and invite your partner with a private code.
-            </span>
-          </p>
-        </div>
-        <footer className="auth__footer"><VersionMark /></footer>
-      </main>
     </div>
   );
 }
