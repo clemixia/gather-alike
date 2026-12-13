@@ -7,6 +7,7 @@ import { useMultiplayer } from '../../features/multiplayer/hooks/useMultiplayer'
 import { useAvatar } from '../../features/avatar/hooks/useAvatar';
 import { useChat } from '../../features/chat/hooks/useChat';
 import { useActions, type ActionEvent } from '../../features/interactions/hooks/useActions';
+import { useReactionSounds } from '../../features/interactions/hooks/useReactionSounds';
 import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
 import { useCall } from '../../features/calling/hooks/useCall';
@@ -234,21 +235,23 @@ export default function HomePage() {
     }
   }
 
-  // Handle incoming reactions/waves
+  const playReactionSound = useReactionSounds(sceneReady && !parked);
+
+  // Handle reactions once through the same path for the sender and partner.
   const handleAction = useCallback(
     (action: ActionEvent) => {
       if (!sceneReady) return;
       const scene = gameRef.current?.getScene();
       if (!scene) return;
 
-      const userId = action.userId === session?.user.id ? null : action.userId;
-      if (action.type === 'reaction') {
-        scene.playReaction(userId, action.emoji);
-      } else if (action.type === 'wave') {
-        scene.playReaction(userId, WAVE_EMOJI, true);
+      const local = action.userId === session?.user.id;
+      const waving = action.type === 'wave';
+      const emoji = waving ? WAVE_EMOJI : action.emoji;
+      if (scene.playReaction(local ? null : action.userId, emoji, waving)) {
+        playReactionSound(emoji, local);
       }
     },
-    [sceneReady, session?.user.id]
+    [sceneReady, session?.user.id, playReactionSound]
   );
 
   const { sendReaction, sendWave } = useActions(

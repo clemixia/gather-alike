@@ -1466,7 +1466,9 @@ export default class MainScene extends Phaser.Scene {
 
   public playReaction(userId: string | null, emoji: string, waving = false) {
     const avatar = userId === null ? this.localAvatar : this.remotePlayers.get(userId)?.avatar;
-    avatar?.playReaction(emoji, waving);
+    if (!avatar) return false;
+    avatar.playReaction(emoji, waving);
+    return true;
   }
 
   // ─── Furniture ───

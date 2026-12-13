@@ -19,6 +19,8 @@ export const EMOJI_GROUPS = [
   ] },
 ] as const;
 
+export type ReactionEmoji = (typeof EMOJI_GROUPS)[number]['items'][number][0];
+
 export const REACTION_EMOJI_COLUMNS = EMOJI_GROUPS[0].items.length;
 export const REACTION_EMOJIS = EMOJI_GROUPS.flatMap((group, row) =>
   group.items.map(([emoji, label], column) => ({ emoji, label, row, column }))
