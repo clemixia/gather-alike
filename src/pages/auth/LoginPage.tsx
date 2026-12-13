@@ -1,10 +1,12 @@
-import { useLayoutEffect, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
 import { friendlyError } from '../../lib/errors';
+import { clearPasswordLoginFailures, getPasswordLoginRetryAt, recordPasswordLoginFailure } from '../../lib/passwordLoginLimit';
+import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
 import GoogleMark from '../../features/auth/components/GoogleMark';
 import Icon from '../../ui/Icon';
 import VersionMark from '../../ui/VersionMark';
@@ -36,6 +38,9 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const submitting = useRef(false);
+  const { secondsLeft, syncCooldown } = useAuthCooldown(getPasswordLoginRetryAt);
+  const passwordCoolingDown = mode === 'signin' && secondsLeft > 0;
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -62,8 +67,13 @@ export default function LoginPage() {
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
+    if (!supabase || busy || submitting.current) return;
+    if (mode === 'signin' && getPasswordLoginRetryAt() > Date.now()) {
+      syncCooldown();
+      return;
+    }
 
+    submitting.current = true;
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -75,8 +85,15 @@ export default function LoginPage() {
           password,
         });
 
-        if (signInError) throw signInError;
+        if (signInError) {
+          if (recordPasswordLoginFailure(signInError)) {
+            syncCooldown();
+            return;
+          }
+          throw signInError;
+        }
 
+        clearPasswordLoginFailures();
         navigate('/home', { replace: true });
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -98,6 +115,7 @@ export default function LoginPage() {
     } catch (err) {
       setError(friendlyError(err));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -136,7 +154,9 @@ export default function LoginPage() {
   }
 
   const copy = COPY[mode];
-  const authError = error ?? (params.has('error') ? 'This sign-in link could not be used. Try again or request a new password reset link.' : null);
+  const authError = passwordCoolingDown
+    ? 'Too many login attempts. Try again when the countdown ends.'
+    : error ?? (params.has('error') ? 'This sign-in link could not be used. Try again or request a new password reset link.' : null);
 
   return (
     <div className="auth">
@@ -248,7 +268,7 @@ export default function LoginPage() {
               </p>
             )}
 
-            <button className="button submit" type="submit" disabled={busy}>
+            <button className="button submit" type="submit" disabled={busy || passwordCoolingDown}>
               {busy ? (
                 <>
                   <span className="auth__spinner" aria-hidden="true" />
@@ -256,8 +276,8 @@ export default function LoginPage() {
                 </>
               ) : (
                 <>
-                  {copy.action}
-                  <Icon name="arrowRight" size={18} />
+                  {passwordCoolingDown ? ('Try again in ' + secondsLeft + 's') : copy.action}
+                  {!passwordCoolingDown && <Icon name="arrowRight" size={18} />}
                 </>
               )}
             </button>

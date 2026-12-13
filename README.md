@@ -26,6 +26,8 @@ Recovery uses the same `/auth/callback` redirect as web sign-in and email confir
 
 Supabase Auth enforces the recovery limits server-side, including direct requests to `/auth/v1/recover`. Its default per-user interval is 60 seconds. Check the deployed project under **Authentication → Rate Limits** for its configured limits. The reset form also pauses retries for 60 seconds in the current browser and uses the same confirmation for accepted and throttled requests. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
 
+The password login form pauses for 60 seconds in the current browser after five incorrect attempts within five minutes, or when Supabase throttles a password sign-in. A successful password login clears the recent failure count. Supabase Auth enforces its configured `/auth/v1/token` rate limit server-side. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+
 ## Call relay on Vercel
 
 Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.
