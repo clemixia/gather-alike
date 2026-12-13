@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { getReactionSound, loadReactionSoundBank, scheduleReactionSound } from '../audio/reactionSounds';
+import {
+  getReactionSound, loadReactionSoundBank, ROOM_CALL_CONNECTED_SOUND, scheduleReactionSound, type SoundCue,
+} from '../audio/reactionSounds';
 
 const VOLUME = .42;
 const MIN_PARTNER_INTERVAL_MS = 180;
-const FIRST_TAP_TIMEOUT_MS = 600;
+const MAX_SOUND_DELAY_MS = 600;
 
 interface AudioOutput {
   context: AudioContext;
@@ -16,7 +18,7 @@ interface SoundBank {
   buffer?: AudioBuffer;
 }
 
-export function useReactionSounds(enabled: boolean) {
+export function useHomeSounds(enabled: boolean) {
   const outputRef = useRef<AudioOutput | null>(null);
   const bankRef = useRef<SoundBank | null>(null);
   const lastPartnerSoundAt = useRef(-Infinity);
@@ -39,11 +41,8 @@ export function useReactionSounds(enabled: boolean) {
       }
     }
 
-    if (output.context.state !== 'running' && !output.resume) {
-      const current = output;
-      current.resume = current.context.resume().catch(() => undefined).finally(() => {
-        current.resume = undefined;
-      });
+    if (output.context.state !== 'running') {
+      output.resume = output.context.resume().catch(() => undefined);
     }
     return output;
   }, []);
@@ -58,7 +57,7 @@ export function useReactionSounds(enabled: boolean) {
     void bank.loading.then((buffer) => {
       if (buffer) bank.buffer = buffer;
     });
-    // A tap or key press unlocks playback for later reactions from the partner.
+    // A tap or key press unlocks playback for later call and partner sounds.
     const onInteract = (event: Event) => {
       if (event.isTrusted && !document.hidden) unlock();
     };
@@ -76,29 +75,37 @@ export function useReactionSounds(enabled: boolean) {
     };
   }, [enabled, unlock]);
 
-  return useCallback((emoji: string, local: boolean) => {
+  const play = useCallback((sound: SoundCue, trigger: 'local' | 'partner' | 'room-call') => {
     if (!enabled || document.hidden) return;
-    const sound = getReactionSound(emoji);
     const bank = bankRef.current;
-    if (!sound || !bank) return;
-    const output = local ? unlock() : outputRef.current;
+    if (!bank) return;
+    const output = trigger === 'partner' ? outputRef.current : unlock();
     if (!output) return;
 
     const now = performance.now();
-    if (!local) {
+    if (trigger === 'partner') {
       if (!bank.buffer || output.context.state !== 'running' || now - lastPartnerSoundAt.current < MIN_PARTNER_INTERVAL_MS) return;
       lastPartnerSoundAt.current = now;
     }
 
     if (bank.buffer && output.context.state === 'running') {
       scheduleReactionSound(output.context, output.gain, bank.buffer, sound);
-    } else if (local) {
-      // Safari can finish unlocking while the first clip is still decoding.
+    } else if (trigger !== 'partner') {
+      // Safari can finish unlocking while the first clip is still decoding. Drop late sounds.
       void Promise.all([bank.loading, output.resume]).then(([buffer]) => {
         if (!buffer) return;
         if (outputRef.current !== output || output.context.state !== 'running' || document.hidden) return;
-        if (performance.now() - now <= FIRST_TAP_TIMEOUT_MS) scheduleReactionSound(output.context, output.gain, buffer, sound);
+        if (performance.now() - now <= MAX_SOUND_DELAY_MS) scheduleReactionSound(output.context, output.gain, buffer, sound);
       });
     }
   }, [enabled, unlock]);
+
+  const playReactionSound = useCallback((emoji: string, local: boolean) => {
+    const sound = getReactionSound(emoji);
+    if (sound) play(sound, local ? 'local' : 'partner');
+  }, [play]);
+
+  const playRoomCallSound = useCallback(() => play(ROOM_CALL_CONNECTED_SOUND, 'room-call'), [play]);
+
+  return { playReactionSound, playRoomCallSound };
 }

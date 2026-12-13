@@ -5,6 +5,7 @@
 ### Added
 
 - Emoji reactions play cartoon sound effects in the home, including a double swish for Wave, bubble pops for Two hearts, and a trumpet wah-wah for Crying.
+- A short chime plays when a call that starts in a shared room first connects.
 - Request a password reset link from the login page and choose a new password from the recovery email.
 - The site can show a branded preview in shared links, and the mobile header includes the landing-page section links.
 

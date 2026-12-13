@@ -1,6 +1,6 @@
 # Emoji reaction audio
 
-The cues in `reactionSounds.ts` index a single MP3. The home loads and decodes it when the scene is ready. The first user interaction enables playback. The cartoon effects combine voiced expressions with exaggerated Foley and percussion. The clips are edited for pitch, timing, and loudness.
+The cues in `reactionSounds.ts` index a single MP3. The home loads and decodes it when the scene is ready. The first user interaction enables playback. The cartoon effects combine voiced expressions with exaggerated Foley and percussion. The room call chime uses the glockenspiel and crystal bell. The clips are edited for pitch, timing, and loudness.
 
 The recordings are available under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

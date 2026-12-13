@@ -2,7 +2,7 @@ import { getReactionEmojiFrame, REACTION_EMOJIS, type ReactionEmoji } from '../.
 
 import reactionSoundUrl from './reaction-sounds.mp3';
 
-type ReactionSound = readonly [offsetSeconds: number, durationSeconds: number];
+export type SoundCue = readonly [offsetSeconds: number, durationSeconds: number];
 
 // Cue boundaries in reaction-sounds.mp3. Gaps keep adjacent clips from bleeding into one another.
 const SOUNDS = {
@@ -30,9 +30,11 @@ const SOUNDS = {
   '🔥': [18.503, 1.176],
   '🌙': [19.8, 1.16],
   '⭐': [21.08, 0.549],
-} satisfies Record<ReactionEmoji, ReactionSound>;
+} satisfies Record<ReactionEmoji, SoundCue>;
 
-export function getReactionSound(emoji: string): ReactionSound | undefined {
+export const ROOM_CALL_CONNECTED_SOUND: SoundCue = [21.748, 0.575];
+
+export function getReactionSound(emoji: string): SoundCue | undefined {
   const reaction = REACTION_EMOJIS[getReactionEmojiFrame(emoji)];
   return reaction && SOUNDS[reaction.emoji];
 }
@@ -47,7 +49,7 @@ export async function loadReactionSoundBank(signal: AbortSignal): Promise<AudioB
 }
 
 export function scheduleReactionSound(
-  context: BaseAudioContext, output: AudioNode, bank: AudioBuffer, sound: ReactionSound,
+  context: BaseAudioContext, output: AudioNode, bank: AudioBuffer, sound: SoundCue,
 ) {
   const [offset, duration] = sound;
   const source = context.createBufferSource();
