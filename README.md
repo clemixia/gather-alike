@@ -24,6 +24,8 @@ The sidebar and page footers show the release version and a short build code. `/
 
 Recovery uses the same `/auth/callback` redirect as web sign-in and email confirmation. In **Supabase → Authentication → URL Configuration**, allow that callback on each trusted deployment origin. Use the recovery email template’s `{{ .ConfirmationURL }}` link. Supabase verifies the email token, and the callback opens the password reset form with a temporary session.
 
+Supabase Auth enforces the recovery limits server-side, including direct requests to `/auth/v1/recover`. Its default per-user interval is 60 seconds. Check the deployed project under **Authentication → Rate Limits** for its configured limits. The reset form also pauses retries for 60 seconds in the current browser and uses the same confirmation for accepted and throttled requests. [Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+
 ## Call relay on Vercel
 
 Supabase Realtime exchanges call offers, answers, and ICE candidates. WebRTC can connect directly on a LAN. Calls between different networks may need a TURN server that both devices can reach. The Vercel function verifies the signed-in session through your current Supabase project and supplies TURN credentials to the browsers.

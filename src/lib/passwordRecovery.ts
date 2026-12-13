@@ -1,9 +1,22 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, isAuthError, type SupabaseClient } from '@supabase/supabase-js';
 import { AUTH_CALLBACK_PATH } from '../app/paths';
 import { env, isSupabaseConfigured } from './env';
 
 let recoveryClient: SupabaseClient;
 let verification: Promise<boolean> | undefined;
+const RESET_COOLDOWN_MS = 60_000;
+const RESET_RETRY_KEY = 'our-tiny-home:password-reset-retry-at';
+let resetRetryAt = 0;
+
+export function getPasswordResetRetryAt() {
+  try {
+    const saved = Number(localStorage.getItem(RESET_RETRY_KEY));
+    if (Number.isFinite(saved)) return Math.max(saved, resetRetryAt);
+  } catch {
+    // Keep the cooldown in memory when browser storage is unavailable.
+  }
+  return resetRetryAt;
+}
 
 export function isRecoveryCallback(url: URL) {
   if (url.pathname.replace(/\/$/, '') !== AUTH_CALLBACK_PATH) return false;
@@ -26,11 +39,29 @@ function recoveryAuth() {
   return recoveryClient.auth;
 }
 
-export async function sendPasswordReset(email: string) {
-  const { error } = await recoveryAuth().resetPasswordForEmail(email, {
+export async function sendPasswordReset(email: string): Promise<'requested' | 'cooldown'> {
+  const now = Date.now();
+  if (getPasswordResetRetryAt() > now) return 'cooldown';
+
+  const auth = recoveryAuth();
+  // Reserve before the request so a double tap or page reload cannot send it again.
+  resetRetryAt = now + RESET_COOLDOWN_MS;
+  try {
+    localStorage.setItem(RESET_RETRY_KEY, String(resetRetryAt));
+  } catch {
+    // Supabase still applies its server-side limits.
+  }
+
+  const { error } = await auth.resetPasswordForEmail(email, {
     redirectTo: window.location.origin + AUTH_CALLBACK_PATH,
   });
-  if (error) throw error;
+  if (error) {
+    const neutral = isAuthError(error) && (error.status === 429 || error.code === 'over_request_rate_limit' ||
+      error.code === 'over_email_send_rate_limit' || error.code === 'user_not_found');
+    if (!neutral) throw error;
+  }
+  // Use the same confirmation for accepted, unknown, and rate-limited addresses.
+  return 'requested';
 }
 
 async function verifyLink() {

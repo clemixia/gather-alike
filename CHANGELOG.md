@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Password reset requests show a one-minute retry countdown and a neutral confirmation when Supabase throttles a request.
 - Unknown URLs, missing files, and unpublished release versions return a page-not-found status. Search engines can read the site’s robots file and sitemap.
 - Sign-up copy and autofill follow the current URL. The landing tabs and FAQ keep their named panels in the page.
 - The website respects the phone’s safe areas and keeps the landing headline readable in high contrast. The house preview has more room for the yard.
