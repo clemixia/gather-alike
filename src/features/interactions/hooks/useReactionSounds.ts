@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { getReactionSound, scheduleReactionSound } from '../audio/reactionSounds';
+import { getReactionSound, loadReactionSoundBank, scheduleReactionSound } from '../audio/reactionSounds';
 
 const VOLUME = .42;
 const MIN_PARTNER_INTERVAL_MS = 180;
-const FIRST_TAP_TIMEOUT_MS = 500;
+const FIRST_TAP_TIMEOUT_MS = 600;
 
 interface AudioOutput {
   context: AudioContext;
@@ -11,8 +11,14 @@ interface AudioOutput {
   resume?: Promise<void>;
 }
 
+interface SoundBank {
+  loading: Promise<AudioBuffer | null>;
+  buffer?: AudioBuffer;
+}
+
 export function useReactionSounds(enabled: boolean) {
   const outputRef = useRef<AudioOutput | null>(null);
+  const bankRef = useRef<SoundBank | null>(null);
   const lastPartnerSoundAt = useRef(-Infinity);
 
   const unlock = useCallback(() => {
@@ -44,6 +50,14 @@ export function useReactionSounds(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
+    const controller = new AbortController();
+    const bank: SoundBank = {
+      loading: loadReactionSoundBank(controller.signal).catch(() => null),
+    };
+    bankRef.current = bank;
+    void bank.loading.then((buffer) => {
+      if (buffer) bank.buffer = buffer;
+    });
     // A tap or key press unlocks playback for later reactions from the partner.
     const onInteract = (event: Event) => {
       if (event.isTrusted && !document.hidden) unlock();
@@ -53,6 +67,8 @@ export function useReactionSounds(enabled: boolean) {
     return () => {
       window.removeEventListener('pointerup', onInteract, true);
       window.removeEventListener('keydown', onInteract, true);
+      controller.abort();
+      bankRef.current = null;
       const output = outputRef.current;
       outputRef.current = null;
       lastPartnerSoundAt.current = -Infinity;
@@ -63,23 +79,25 @@ export function useReactionSounds(enabled: boolean) {
   return useCallback((emoji: string, local: boolean) => {
     if (!enabled || document.hidden) return;
     const sound = getReactionSound(emoji);
-    if (!sound) return;
+    const bank = bankRef.current;
+    if (!sound || !bank) return;
     const output = local ? unlock() : outputRef.current;
     if (!output) return;
 
     const now = performance.now();
     if (!local) {
-      if (output.context.state !== 'running' || now - lastPartnerSoundAt.current < MIN_PARTNER_INTERVAL_MS) return;
+      if (!bank.buffer || output.context.state !== 'running' || now - lastPartnerSoundAt.current < MIN_PARTNER_INTERVAL_MS) return;
       lastPartnerSoundAt.current = now;
     }
 
-    if (output.context.state === 'running') {
-      scheduleReactionSound(output.context, output.gain, sound);
-    } else if (local && output.resume) {
-      // Safari can finish unlocking after the first gesture. Drop stale audio.
-      void output.resume.then(() => {
+    if (bank.buffer && output.context.state === 'running') {
+      scheduleReactionSound(output.context, output.gain, bank.buffer, sound);
+    } else if (local) {
+      // Safari can finish unlocking while the first clip is still decoding.
+      void Promise.all([bank.loading, output.resume]).then(([buffer]) => {
+        if (!buffer) return;
         if (outputRef.current !== output || output.context.state !== 'running' || document.hidden) return;
-        if (performance.now() - now <= FIRST_TAP_TIMEOUT_MS) scheduleReactionSound(output.context, output.gain, sound);
+        if (performance.now() - now <= FIRST_TAP_TIMEOUT_MS) scheduleReactionSound(output.context, output.gain, buffer, sound);
       });
     }
   }, [enabled, unlock]);

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Reactions play short sound effects in the home. Wave makes a double swoosh, and each emoji has its own sound.
+- Emoji reactions play short vocal and Foley effects in the home, including laughter, a double swoosh for Wave, and hand claps.
 - Request a password reset link from the login page and choose a new password from the recovery email.
 - The site can show a branded preview in shared links, and the mobile header includes the landing-page section links.
 
