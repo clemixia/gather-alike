@@ -274,8 +274,8 @@ export default function LandingPage() {
 
       <main>
         <section className="landing-hero" ref={heroRef}>
-          <span className="hero-blob hero-blob--sky" aria-hidden="true" />
-          <span className="hero-blob hero-blob--sand" aria-hidden="true" />
+          <span className="hero-blob hero-blob--pink" aria-hidden="true" />
+          <span className="hero-blob hero-blob--butter" aria-hidden="true" />
 
           <div className="floating-hearts" aria-hidden="true">
             {HEARTS.map((heart) => (

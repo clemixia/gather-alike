@@ -3,13 +3,13 @@ html:has(.release-notes) {
 }
 
 .release-notes {
-  --release-ink: var(--text);
-  --release-muted: var(--muted);
-  --release-accent: var(--accent-dark);
-  --release-line: var(--border);
+  --release-ink: #382b33;
+  --release-muted: #735a66;
+  --release-accent: #8c3f5d;
+  --release-line: #edcdd9;
   min-height: 100dvh;
   color: var(--release-ink);
-  background: radial-gradient(ellipse at 86% 0%, var(--sky-soft) 0%, transparent 52%), var(--bg);
+  background: radial-gradient(ellipse at 86% 0%, #ffe6ed 0%, transparent 52%), #fff9f6;
 }
 
 .release-notes .landing-nav__cta--end {
@@ -45,7 +45,7 @@ html:has(.release-notes) {
   width: min(100%, 380px);
   min-height: 46px;
   padding-inline: 14px;
-  background: var(--card);
+  background: #fffdfc;
   border: 1px solid var(--release-line);
   border-radius: 14px;
   color: var(--release-accent);
@@ -118,13 +118,13 @@ html:has(.release-notes) {
 }
 
 .release-notes__history a:hover {
-  background: var(--sky-soft);
+  background: #fff0f4;
   text-decoration: none;
 }
 
 .release-notes__history a[aria-current='page'] {
   border-color: var(--release-line);
-  background: var(--sky);
+  background: #ffe8ef;
   box-shadow: inset 3px 0 0 var(--release-accent);
 }
 
@@ -148,8 +148,8 @@ html:has(.release-notes) {
 }
 
 .release-notes__hero {
-  background: linear-gradient(120deg, var(--sky), var(--card) 74%, var(--cream));
-  box-shadow: 0 12px 30px rgba(var(--shadow-rgb), 0.08);
+  background: linear-gradient(120deg, #ffe4ee, #fff4f1 74%, #fff8e9);
+  box-shadow: 0 12px 30px rgba(135, 62, 90, 0.07);
 }
 
 .release-notes__hero-line,
@@ -172,7 +172,7 @@ html:has(.release-notes) {
 .release-notes__latest {
   padding: 4px 9px;
   border-radius: 999px;
-  background: var(--accent-dark);
+  background: #8c3f5d;
   color: #fff;
   font-size: 0.72rem;
   letter-spacing: 0;
@@ -206,12 +206,12 @@ html:has(.release-notes) {
   padding: 6px 10px;
   border: 1px solid var(--release-line);
   border-radius: 999px;
-  background: var(--card);
+  background: #fffaf9;
 }
 
 .release-notes__changes,
 .release-notes__empty {
-  background: var(--card);
+  background: #fffdfc;
 }
 
 .release-notes__changes {
@@ -274,7 +274,7 @@ html:has(.release-notes) {
 
 .release-notes mark {
   border-radius: 3px;
-  background: var(--warning-soft);
+  background: #ffe3a9;
   color: var(--release-ink);
 }
 

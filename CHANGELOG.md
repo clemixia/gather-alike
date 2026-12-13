@@ -9,10 +9,6 @@
 - Request a password reset link from the login page and choose a new password from the recovery email.
 - The site can show a branded preview in shared links, and the mobile header includes the landing-page section links.
 
-### Changed
-
-- Oak & Sky brings warm cream, moss green, and oak to the website, with ivory panels and slate-blue controls in the home.
-
 ### Fixed
 
 - Password reset requests show a one-minute retry countdown and a neutral confirmation when Supabase throttles a request.

@@ -1804,7 +1804,7 @@ export default class MainScene extends Phaser.Scene {
   private addFurnitureSelectionOutline(sprite: Phaser.GameObjects.Container) {
     const w = sprite.getData('width') as number;
     const h = sprite.getData('height') as number;
-    const outline = this.add.rectangle(0, 0, w + 8, h + 8).setStrokeStyle(2, 0x31546a);
+    const outline = this.add.rectangle(0, 0, w + 8, h + 8).setStrokeStyle(2, 0xff8fab);
     sprite.add(outline);
     this.selectionIndicator = outline;
   }

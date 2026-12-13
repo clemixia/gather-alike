@@ -130,7 +130,7 @@ function MiniMap({ getScene, clock, roomId }: Props) {
           <rect {...crosswalk} fill="#efe2cc" />
           <rect x={layout.left} y={0} width={layout.width} height={layout.height} fill="#c5ad8a" />
           {layout.rooms.map((room) => (
-            <rect key={room.id} {...room.bounds} fill={room.id === roomId ? 'var(--sky)' : '#eedec6'} />
+            <rect key={room.id} {...room.bounds} fill={room.id === roomId ? '#ecb3ab' : '#eedec6'} />
           ))}
           {layout.walls.map(({ x, y, w, h }) => (
             <rect key={`${x}-${y}`} x={x - w / 2} y={y - h / 2} width={w} height={h} fill="#8b7355" />

@@ -521,7 +521,7 @@ export default function HomePage() {
             <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
               <p className="hud-couple__name">{couple.couple_name}</p>
               <p className="hud-couple__you">{profile?.display_name}</p>
-              <p className="hud-status" data-presence={displayPartnerStatus}>
+              <p className="hud-status" style={{ color: STATUS_ART[displayPartnerStatus].color }}>
                 <StatusIcon status={displayPartnerStatus} size={12} />
                 {couple.partner_id ? `Partner ${STATUS_ART[displayPartnerStatus].label.toLowerCase()}` : 'Partner hasn’t joined'}
               </p>

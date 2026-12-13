@@ -61,7 +61,7 @@ export default function ChatPanel({ messages, loading, userId, partnerName, part
       positionKey="our-tiny-home:chat-position"
       icon="message"
       title={partnerName}
-      detail={<span className="chat-panel__presence"><span className="chat-panel__presence-dot" aria-hidden="true" data-presence={partnerStatus} />{status.label}</span>}
+      detail={<span className="chat-panel__presence"><span className="chat-panel__presence-dot" aria-hidden="true" style={{ backgroundColor: status.color }} />{status.label}</span>}
       closeLabel="Close chat"
       onClose={onClose}
     >
