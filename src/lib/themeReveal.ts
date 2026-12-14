@@ -3,6 +3,10 @@ import { getTheme, setTheme, type Theme } from './theme';
 const instantTheme = window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');
 let cancelReveal: (() => void) | undefined;
 
+export function isThemeRevealActive() {
+  return Boolean(cancelReveal);
+}
+
 function setWaveGeometry(element: HTMLElement, x: number, y: number) {
   const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
   element.style.setProperty('--theme-reveal-origin', `${x}px ${y}px`);
@@ -39,12 +43,16 @@ function revealPage(theme: Theme, x: number, y: number) {
   void transition.finished.then(cleanup, cleanup);
 }
 
-function revealWithColor(theme: Theme, x: number, y: number) {
+function revealWithColor(theme: Theme, x: number, y: number, sameTheme: boolean) {
   const layer = document.createElement('div');
-  layer.className = 'theme-reveal-fill';
+  layer.className = sameTheme ? 'theme-reveal-pulse' : 'theme-reveal-fill';
   layer.dataset.destination = theme;
   layer.setAttribute('aria-hidden', 'true');
   setWaveGeometry(layer, x, y);
+  if (sameTheme) {
+    layer.style.left = `${x}px`;
+    layer.style.top = `${y}px`;
+  }
 
   function cancel() {
     layer.remove();
@@ -53,7 +61,7 @@ function revealWithColor(theme: Theme, x: number, y: number) {
 
   function finish() {
     if (cancelReveal !== cancel) return;
-    setTheme(theme);
+    if (!sameTheme) setTheme(theme);
     cancel();
   }
 
@@ -65,11 +73,16 @@ function revealWithColor(theme: Theme, x: number, y: number) {
 
 export function revealTheme(theme: Theme, x: number, y: number) {
   cancelReveal?.();
-  if (theme === getTheme() || instantTheme.matches) {
+  if (instantTheme.matches) {
     setTheme(theme);
     return;
   }
 
-  if (typeof document.startViewTransition === 'function') revealPage(theme, x, y);
-  else revealWithColor(theme, x, y);
+  const sameTheme = theme === getTheme();
+  if (sameTheme) setTheme(theme);
+  if (!sameTheme && typeof document.startViewTransition === 'function') {
+    revealPage(theme, x, y);
+  } else {
+    revealWithColor(theme, x, y, sameTheme);
+  }
 }
