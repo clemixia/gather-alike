@@ -23,6 +23,8 @@ interface UseCallOptions {
   accessToken?: string;
   near: boolean;
   outOfRange: boolean;
+  inSameRoom: boolean;
+  onRoomCallConnected: () => void;
   preferredMicEnabled: boolean;
   preferredCameraEnabled: boolean;
   onMicPreferenceChange: (enabled: boolean) => void;
@@ -60,6 +62,8 @@ export function useCall({
   accessToken,
   near,
   outOfRange,
+  inSameRoom,
+  onRoomCallConnected,
   preferredMicEnabled,
   preferredCameraEnabled,
   onMicPreferenceChange,
@@ -77,6 +81,7 @@ export function useCall({
 
   const callStateRef = useRef<CallState>('idle');
   const nearRef = useRef(near);
+  const inSameRoomRef = useRef(inSameRoom);
   const accessTokenRef = useRef(accessToken);
   const preferencesRef = useRef({ mic: preferredMicEnabled, camera: preferredCameraEnabled });
   const endedByRef = useRef<'manual' | 'out-of-range' | null>(null);
@@ -104,7 +109,10 @@ export function useCall({
     deviceNotice,
   } = useCallDevices(peerRef, voicePeerRef, onMicPreferenceChange, onCameraPreferenceChange);
 
-  useEffect(() => { nearRef.current = near; }, [near]);
+  useEffect(() => {
+    nearRef.current = near;
+    inSameRoomRef.current = inSameRoom;
+  }, [near, inSameRoom]);
   useEffect(() => {
     accessTokenRef.current = accessToken;
     const attempt = attemptRef.current;
@@ -293,6 +301,7 @@ export function useCall({
     if (!supported || !coupleId || !userId || !partnerId || !nearRef.current ||
       endedByRef.current || attemptRef.current) return;
 
+    const startedInRoom = inSameRoomRef.current;
     const polite = userId > partnerId;
     const attempt: CallAttempt = {
       id: crypto.randomUUID(),
@@ -393,7 +402,10 @@ export function useCall({
           attempt.connected = true;
           attempt.deadline = Infinity;
           updateState('connected');
-          if (firstConnection) publishVisibility();
+          if (firstConnection) {
+            publishVisibility();
+            if (startedInRoom && inSameRoomRef.current) onRoomCallConnected();
+          }
         } else if (state === 'closed') {
           fail('The call disconnected. Try again when your partner is nearby.');
         } else if ((state === 'disconnected' || state === 'failed') &&
@@ -482,7 +494,7 @@ export function useCall({
     }
   }, [
     supported, coupleId, userId, partnerId, sendCallStart, flushSignals, queueSignal, cleanupCall,
-    updateState, localStreamRef, getShareId, receiveRemoteStream, beginDevices, publishVisibility,
+    updateState, localStreamRef, getShareId, receiveRemoteStream, beginDevices, publishVisibility, onRoomCallConnected,
   ]);
 
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import Icon from '../../ui/Icon';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import VersionMark from '../../ui/VersionMark';
 import '../../styles/onboarding.css';
 
@@ -46,9 +47,12 @@ export default function HomeOnboarding({ title, description, children }: Props) 
           </div>
         </div>
         <div className="onboarding__content">
-          <div className="onboarding__brand">
-            <img src="/assets/logo/logo.png" alt="" width={38} height={38} />
-            <span>Our Tiny Home</span>
+          <div className="onboarding__toolbar">
+            <div className="onboarding__brand">
+              <img src="/assets/logo/logo.png" alt="" width={38} height={38} />
+              <span>Our Tiny Home</span>
+            </div>
+            <ThemeSwitch />
           </div>
           <header className="onboarding__heading">
             <h1 id={titleId}>{title}</h1>

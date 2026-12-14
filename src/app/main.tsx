@@ -2,13 +2,31 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+import { RELEASE_NOTES_PATH } from './paths';
+import { initializeTheme } from '../lib/theme';
 import '../styles/global.css';
+
+initializeTheme();
 
 if ('serviceWorker' in navigator) {
   registerSW({
     immediate: true,
-    // Only the update button reloads the tab. Other tabs can continue using the app.
-    onNeedReload: () => {},
+    onNeedReload: () => {
+      const { pathname } = window.location;
+      // Leave active calls, edits, and auth forms open while the worker updates.
+      if (pathname === '/' || pathname === RELEASE_NOTES_PATH || pathname.startsWith(`${RELEASE_NOTES_PATH}/`)) {
+        window.location.reload();
+      }
+    },
+    onRegisteredSW: (_url, registration) => {
+      if (!registration) return;
+      const checkForUpdate = () => {
+        if (!document.hidden && navigator.onLine) void registration.update().catch(() => {});
+      };
+      window.setInterval(checkForUpdate, 60_000);
+      document.addEventListener('visibilitychange', checkForUpdate);
+      window.addEventListener('online', checkForUpdate);
+    },
   });
 }
 

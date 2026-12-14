@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../features/auth/hooks/useAuth';
-import { RELEASE_NOTES_PATH, releases } from '../../lib/releaseNotes';
+import { useSiteAuth } from '../../features/auth/hooks/useSiteAuth';
+import { RELEASE_NOTES_PATH } from '../../app/paths';
+import { releases } from '../../lib/releaseNotes';
 import Icon from '../../ui/Icon';
 import SiteHeader from '../landing/SiteHeader';
 import '../../styles/release-notes.css';
@@ -17,19 +18,20 @@ function releaseDate(date: string | undefined) {
 }
 
 export default function ReleaseNotesPage() {
-  const { session, loading } = useAuth();
+  const auth = useSiteAuth();
   const { version } = useParams();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = releases.filter((item) => terms.every((term) => item.searchableText.includes(term)));
-  const release = matches.find((item) => item.version === version) ?? matches[0];
+  const release = version ? releases.find((item) => item.version === version) : matches[0];
+  const releaseMissing = Boolean(version && !release);
 
   useEffect(() => {
     const previous = document.title;
-    document.title = 'Release notes | Our Tiny Home';
+    document.title = releaseMissing ? 'Release not found | Our Tiny Home' : 'Release notes | Our Tiny Home';
     return () => { document.title = previous; };
-  }, []);
+  }, [releaseMissing]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -47,7 +49,7 @@ export default function ReleaseNotesPage() {
 
   return (
     <div className="landing release-notes">
-      <SiteHeader signedIn={Boolean(session)} loading={loading} />
+      <SiteHeader {...auth} />
 
       <main className="landing-shell release-notes__main">
         <div className="release-notes__toolbar">
@@ -126,9 +128,10 @@ export default function ReleaseNotesPage() {
           </div>
         ) : (
           <div className="release-notes__empty">
-            <h1>Release notes</h1>
-            <p role="status">{terms.length ? 'No releases match your search.' : 'Release notes will appear here once they’re available.'}</p>
-            {terms.length > 0 && <button className="button secondary small" type="button" onClick={() => setQuery('')}>Clear search</button>}
+            <h1>{version ? 'Release not found' : 'Release notes'}</h1>
+            <p role="status">{version ? 'There are no published notes for this version.' : terms.length ? 'No releases match your search.' : 'Release notes will appear here once they’re available.'}</p>
+            {version ? <Link className="button secondary small" to={RELEASE_NOTES_PATH}>Browse releases</Link>
+              : terms.length > 0 && <button className="button secondary small" type="button" onClick={() => setQuery('')}>Clear search</button>}
           </div>
         )}
       </main>

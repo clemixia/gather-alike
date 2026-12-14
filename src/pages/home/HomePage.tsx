@@ -7,10 +7,13 @@ import { useMultiplayer } from '../../features/multiplayer/hooks/useMultiplayer'
 import { useAvatar } from '../../features/avatar/hooks/useAvatar';
 import { useChat } from '../../features/chat/hooks/useChat';
 import { useActions, type ActionEvent } from '../../features/interactions/hooks/useActions';
+import { useHomeSounds } from '../../features/interactions/hooks/useHomeSounds';
 import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
 import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
+import { getHomePalette, saveHomePalette } from '../../lib/homePalette';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import VersionMark from '../../ui/VersionMark';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
 import AvatarCustomizer from '../../features/avatar/components/AvatarCustomizer';
@@ -27,7 +30,7 @@ import type { Room } from '../../game/world/rooms';
 import { WAVE_EMOJI } from '../../game/assets/reactionEmoji';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { FurnitureType } from '../../game/entities/furniture';
-import type { Position } from '../../game/world/callRange';
+import type { CallRange, Position } from '../../game/world/callRange';
 import { useSpeakingIndicator } from '../../features/calling/hooks/useSpeakingIndicator';
 import { useMediaSettings } from '../../features/calling/hooks/useMediaSettings';
 import MediaControls from '../../features/calling/components/MediaControls';
@@ -44,6 +47,7 @@ import StandbyOverlay from './StandbyOverlay';
 import Icon from '../../ui/Icon';
 import { HomeSetupError, HomeSetupLoading } from '../couple/HomeOnboarding';
 import '../../styles/hud.css';
+import '../../styles/home-palettes.css';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
@@ -82,8 +86,9 @@ export default function HomePage() {
     setRoomLight,
   } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
+  const [homePalette, setHomePalette] = useState(getHomePalette);
   const [sceneReady, setSceneReady] = useState(false);
-  const [partnerInCallRange, setPartnerInCallRange] = useState<boolean | null>(null);
+  const [partnerCallRange, setPartnerCallRange] = useState<CallRange | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [ambientMusicOpen, setAmbientMusicOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -137,7 +142,9 @@ export default function HomePage() {
 
   const partnerId = couple?.partner_id ?? null;
   const partnerPosition = partnerId ? remotePlayers.get(partnerId) : null;
-  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) && partnerInCallRange === true;
+  const inSameRoom = partnerCallRange === 'same-room';
+  const near = !offline && sceneReady && partnerIsOnline && Boolean(partnerPosition) &&
+    (inSameRoom || partnerCallRange === 'outdoor');
   const callNear = near && !callDismissed &&
     allowsProximityCall(localStatus, callAnswer) && allowsProximityCall(partnerStatus, partnerAnswer);
 
@@ -153,6 +160,7 @@ export default function HomePage() {
 
   const dismissCall = useCallback(() => setCallDismissed(true), []);
   const dismissRemoteCall = useCallback(() => { if (near) dismissCall(); }, [near, dismissCall]);
+  const { playReactionSound, playRoomCallSound } = useHomeSounds(sceneReady && !parked);
   const {
     supported: webrtcSupported,
     callState,
@@ -181,7 +189,9 @@ export default function HomePage() {
     partnerId: couple?.partner_id ?? null,
     accessToken: session?.access_token,
     near: callNear,
-    outOfRange: partnerInCallRange === false,
+    outOfRange: partnerCallRange === 'out-of-range',
+    inSameRoom,
+    onRoomCallConnected: playRoomCallSound,
     preferredMicEnabled: micPreference,
     preferredCameraEnabled: cameraPreference,
     onMicPreferenceChange: setMicPreference,
@@ -234,21 +244,21 @@ export default function HomePage() {
     }
   }
 
-  // Handle incoming reactions/waves
+  // Handle reactions once through the same path for the sender and partner.
   const handleAction = useCallback(
     (action: ActionEvent) => {
       if (!sceneReady) return;
       const scene = gameRef.current?.getScene();
       if (!scene) return;
 
-      const userId = action.userId === session?.user.id ? null : action.userId;
-      if (action.type === 'reaction') {
-        scene.playReaction(userId, action.emoji);
-      } else if (action.type === 'wave') {
-        scene.playReaction(userId, WAVE_EMOJI, true);
+      const local = action.userId === session?.user.id;
+      const waving = action.type === 'wave';
+      const emoji = waving ? WAVE_EMOJI : action.emoji;
+      if (scene.playReaction(local ? null : action.userId, emoji, waving)) {
+        playReactionSound(emoji, local);
       }
     },
-    [sceneReady, session?.user.id]
+    [sceneReady, session?.user.id, playReactionSound]
   );
 
   const { sendReaction, sendWave } = useActions(
@@ -371,7 +381,7 @@ export default function HomePage() {
         }
       }
     },
-    onCallRangeChange: setPartnerInCallRange,
+    onCallRangeChange: setPartnerCallRange,
     onRoomChange: (room: Room | null) => {
       setCurrentRoom(room);
     },
@@ -494,7 +504,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className={`hud-home${touchControls ? ' hud-home--tablet' : ''}`} inert={parked}>
+    <div className={`hud-home${touchControls ? ' hud-home--tablet' : ''}`} data-home-palette={homePalette} inert={parked}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
       <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
@@ -515,7 +525,7 @@ export default function HomePage() {
             <div className="hud-couple__meta" id="home-sidebar-identity" inert={sidebarCollapsed}>
               <p className="hud-couple__name">{couple.couple_name}</p>
               <p className="hud-couple__you">{profile?.display_name}</p>
-              <p className="hud-status" style={{ color: STATUS_ART[displayPartnerStatus].color }}>
+              <p className="hud-status" data-presence={displayPartnerStatus}>
                 <StatusIcon status={displayPartnerStatus} size={12} />
                 {couple.partner_id ? `Partner ${STATUS_ART[displayPartnerStatus].label.toLowerCase()}` : 'Partner hasn’t joined'}
               </p>
@@ -523,6 +533,10 @@ export default function HomePage() {
           </header>
 
           <div className="hud-sidebar__content" id="home-sidebar-actions">
+            <div className="hud-sidebar__theme">
+              <span className="hud-sidebar__theme-label" aria-hidden="true">Theme</span>
+              <ThemeSwitch />
+            </div>
             <div className="hud-sidebar__actions" role="group" aria-label="Home actions">
               <button className="hud-sidebar__action" type="button" aria-label="Edit furniture" title="Furniture"
                 aria-pressed={editMode} aria-expanded={editMode} aria-controls="furniture-picker"
@@ -552,7 +566,7 @@ export default function HomePage() {
                   <span className="hud-sidebar__label">Invite partner</span>
                 </Link>
               )}
-              <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut()}>
+              <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut('local')}>
                 <Icon name="logout" size={17} />
                 <span className="hud-sidebar__label">Log out</span>
               </button>
@@ -701,7 +715,7 @@ export default function HomePage() {
       />
 
       {parked && (
-        <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady}
+        <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady} palette={homePalette}
           onReturn={() => handleStatusSelection('online')} onStay={() => setSleepNoticeDismissed(true)} />
       )}
 
@@ -710,6 +724,11 @@ export default function HomePage() {
         <AvatarCustomizer
           initial={avatar}
           onSave={handleSaveAvatar}
+          palette={homePalette}
+          onPaletteChange={(palette) => {
+            setHomePalette(palette);
+            saveHomePalette(palette);
+          }}
           onClose={() => setShowCustomizer(false)}
         />
       )}

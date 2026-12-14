@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+Make the home your own with Oak & Sky, five in-game palettes, and cartoon reaction sounds. This release also adds password recovery, support forms, and a dashboard for superadmins.
+
+### Added
+
+- Choose from five palettes for the in-game menus and controls. Your choice is saved on your device, and the pixel-art world keeps its original colors.
+- Switch between light and dark mode on the landing page, in the home sidebar, and throughout sign-in, password recovery, and home onboarding. The home sidebar keeps the switch available when collapsed.
+- Emoji reactions play cartoon sounds, including a double swish for Wave, bubble pops for Two hearts, and a trumpet wah-wah for Crying. A short chime marks the first connection of an automatic call that starts in a shared room.
+- Use “Forgot your password?” to request a recovery email and choose a new password from the link.
+- Open Feedback, Help, or Report a problem from the landing footer. Feedback includes a name, a five-point satisfaction rating, and a suggestion. The forms accept an optional screenshot.
+- Open “Superadmin login” from the regular login page. Staff can sign in with Google or a password and keep a separate player session in the same browser.
+- The superadmin dashboard lists accounts, couples, support requests, and recent activity. Staff can update display names, rename homes, and create, pair, or delete test accounts.
+- Superadmins can review submissions in the Support inbox. Resolved or deleted submissions move to the separate Recycle bin, where staff can restore them or permanently delete them along with their screenshots.
+- The separate Audit page retains support history and records test-account creation and deletion. Entries keep the account reference, staff member, and timestamp after deletion.
+
+### Changed
+
+- Oak & Sky brings warm cream, moss green, and oak to the website, with ivory panels and slate-blue controls in the home. The theme follows your device until you choose one.
+- The redesigned landing page uses a sage backdrop in light mode and a forest backdrop in dark mode. Its house preview keeps the same shaded grass in both modes.
+- The theme switch slides into place, and a ripple reveals the selected theme as it spreads from the button.
+- “See what’s new” sits above the landing headline, and the footer links to the release archive and support pages. The mobile header includes the landing-page section links.
+- Shared links can show the site title, description, and preview image. Supported browsers can also show screenshots and shortcuts in the app install experience.
+
+### Fixed
+
+- Light and dark mode buttons respond during an active ripple. A new tap starts the ripple from the selected button.
+- Signed-in superadmins can return to the dashboard from the public site header. Players with a separate home session can still enter their home from the landing page.
+- Sign-up copy and password autofill match the selected route from the first render. The landing tabs and FAQ keep their associated panels available to assistive technology.
+- Password reset requests show a one-minute retry countdown and a neutral confirmation when Supabase throttles a request. Password login pauses for one minute after five failed attempts within five minutes or when Supabase throttles a login.
+- Unknown URLs, missing files, and unpublished release versions return a page-not-found status. Search engines can read the site’s robots file and sitemap.
+- Mobile layouts respect the camera notch and home indicator. The landing headline stays readable in high contrast, the chat preview stays readable in both themes, and the garden fits inside the house preview.
+- The first visit caches the app shell and loads the game when you enter the home. Offline navigation preserves the requested route, and web updates activate automatically.
+
 ## [1.3.0] - 2026-12-10
 
 Play lo-fi in your home, arrange furniture with controls beside each item, and settle into improved sitting and lying animations.

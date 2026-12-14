@@ -1,16 +1,16 @@
 .onboarding {
-  --onboarding-ink: #352331;
-  --onboarding-muted: #755969;
-  --onboarding-border: #e6cad6;
-  --onboarding-action: #793957;
+  --onboarding-ink: var(--text);
+  --onboarding-muted: var(--muted);
+  --onboarding-border: var(--border);
+  --onboarding-action: var(--accent-dark);
   display: grid;
   min-height: 100dvh;
   place-items: center;
   padding: 24px 24px 56px;
   background:
-    radial-gradient(ellipse at 16% 18%, #ffe1e9, transparent 59%),
-    radial-gradient(ellipse at 90% 85%, #ffecd9, transparent 52%),
-    #fff7f5;
+    radial-gradient(ellipse at 16% 18%, var(--sky-soft), transparent 59%),
+    radial-gradient(ellipse at 90% 85%, var(--cream), transparent 52%),
+    var(--bg);
   color: var(--onboarding-ink);
 }
 
@@ -21,8 +21,8 @@
   overflow: hidden;
   border: 1px solid var(--onboarding-border);
   border-radius: 26px;
-  background: #fffaf9;
-  box-shadow: 0 24px 70px rgba(96, 43, 70, 0.14);
+  background: var(--card);
+  box-shadow: 0 24px 70px rgba(var(--shadow-rgb), 0.14);
 }
 
 .onboarding__art {
@@ -31,8 +31,8 @@
   min-height: 300px;
   padding: 30px;
   background:
-    radial-gradient(ellipse at 50% 36%, #705064, transparent 70%),
-    linear-gradient(145deg, #493041, #251c29 90%);
+    radial-gradient(ellipse at 50% 36%, #52664a, transparent 70%),
+    linear-gradient(145deg, var(--hero-forest), var(--hero-shadow) 90%);
 }
 
 .onboarding__room {
@@ -41,12 +41,12 @@
   aspect-ratio: 1.23;
   isolation: isolate;
   overflow: hidden;
-  border: 5px solid #a77777;
+  border: 5px solid var(--oak);
   border-radius: 15px;
   background: url('/assets/house/cozy-house/floor.png') repeat left top;
   background-size: 144px;
   image-rendering: pixelated;
-  box-shadow: 0 0 0 2px #2b1a29, 0 18px 32px rgba(18, 10, 18, 0.42);
+  box-shadow: 0 0 0 2px var(--oak-dark), 0 18px 32px rgba(var(--shadow-rgb), 0.42);
   transform: rotate(-4deg);
 }
 
@@ -54,7 +54,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 25%;
-  border-bottom: 4px solid #795754;
+  border-bottom: 4px solid var(--oak-dark);
   background: url('/assets/house/cozy-house/wall-h.png') repeat-x top left / auto 100%;
   content: '';
 }
@@ -64,7 +64,7 @@
   width: 29%;
   height: auto;
   image-rendering: pixelated;
-  filter: drop-shadow(0 4px 1px rgba(70, 41, 41, 0.28));
+  filter: drop-shadow(0 4px 1px rgba(var(--shadow-rgb), 0.28));
 }
 
 .onboarding__room .onboarding__shelf {
@@ -96,10 +96,10 @@
   width: 34px;
   height: 34px;
   place-items: center;
-  border: 1px solid #ffb8cd;
+  border: 1px solid var(--sage-border);
   border-radius: 12px;
-  background: #65374f;
-  color: #ffafc8;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .onboarding__content {
@@ -110,17 +110,26 @@
   padding: clamp(22px, 4vw, 42px);
 }
 
+.onboarding__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .onboarding__brand {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #6d4560;
+  color: var(--accent-dark);
   font-size: 0.9rem;
   font-weight: 800;
 }
 
 .onboarding__brand img {
   image-rendering: pixelated;
+  filter: var(--brand-filter);
 }
 
 .onboarding__heading {
@@ -155,7 +164,7 @@
   padding: 10px 13px;
   border: 1px solid var(--onboarding-border);
   border-radius: 13px;
-  background: #fffdfb;
+  background: var(--card);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -163,13 +172,13 @@
 }
 
 .onboarding__choice:hover:enabled {
-  border-color: #b46c8a;
-  background: #fff0f4;
+  border-color: var(--sky-border);
+  background: var(--sky-soft);
 }
 
 .onboarding__choice--primary {
-  border-color: #e5b9cb;
-  background: #fae4ec;
+  border-color: var(--sage-border);
+  background: var(--sage);
 }
 
 .onboarding__choice-icon {
@@ -178,13 +187,13 @@
   height: 39px;
   place-items: center;
   border-radius: 10px;
-  background: #f4d9e4;
+  background: var(--sage);
   color: var(--onboarding-action);
 }
 
 .onboarding__choice--primary .onboarding__choice-icon {
   background: var(--onboarding-action);
-  color: #fff6fa;
+  color: var(--on-accent);
 }
 
 .onboarding__choice small {
@@ -208,7 +217,7 @@
   border: 1px solid transparent;
   border-radius: 12px;
   background: var(--onboarding-action);
-  color: #fff8fc;
+  color: var(--on-accent);
   cursor: pointer;
   font: inherit;
   font-weight: 800;
@@ -216,18 +225,18 @@
 }
 
 .onboarding__button:hover:not(:disabled) {
-  background: #642943;
+  background: var(--accent);
   text-decoration: none;
 }
 
 .onboarding__button--secondary {
-  border-color: #debbcc;
-  background: #fffafd;
-  color: #6f3450;
+  border-color: var(--sky-border);
+  background: var(--card);
+  color: var(--slate-dark);
 }
 
 .onboarding__button--secondary:hover:enabled {
-  background: #f6dfe9;
+  background: var(--sky-soft);
 }
 
 .onboarding button:disabled {
@@ -236,7 +245,7 @@
 }
 
 .onboarding :is(button, a):focus-visible {
-  outline: 2px solid #a34c73;
+  outline: 2px solid var(--slate);
   outline-offset: 3px;
 }
 
@@ -250,7 +259,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #783859;
+  color: var(--accent-dark);
   cursor: pointer;
   font: inherit;
   font-size: 0.88rem;
@@ -287,15 +296,15 @@
   align-items: center;
   gap: 9px;
   padding: 0 12px;
-  border: 1px solid #d2a8bd;
+  border: 1px solid var(--panel-edge);
   border-radius: 12px;
-  background: #fffefd;
+  background: var(--card);
   color: var(--onboarding-action);
 }
 
 .onboarding__input:focus-within {
-  border-color: #a34c73;
-  box-shadow: 0 0 0 2px #f5d7e5;
+  border-color: var(--slate);
+  box-shadow: 0 0 0 2px var(--sky);
 }
 
 .onboarding__input .icon {
@@ -315,7 +324,7 @@
 }
 
 .onboarding__input input::placeholder {
-  color: #876677;
+  color: var(--muted);
   font: 400 1rem system-ui, sans-serif;
 }
 
@@ -323,9 +332,9 @@
   display: grid;
   gap: 9px;
   padding: 13px;
-  border: 1px dashed #ca8daa;
+  border: 1px dashed var(--sky-border);
   border-radius: 13px;
-  background: #fceaf1;
+  background: var(--sky-soft);
   text-align: center;
 }
 
@@ -337,7 +346,7 @@
 
 .onboarding__code code {
   overflow-wrap: anywhere;
-  color: #60263f;
+  color: var(--slate-dark);
   font: 800 clamp(1.25rem, 4.25vw, 1.9rem) ui-monospace, monospace;
   letter-spacing: 0.075em;
   user-select: all;
@@ -345,10 +354,10 @@
 
 .onboarding__error {
   padding: 9px 11px;
-  border: 1px solid #edbaca;
+  border: 1px solid var(--danger-border);
   border-radius: 9px;
-  background: #ffe7ed;
-  color: #8a294a;
+  background: var(--danger-soft);
+  color: var(--danger);
   font-size: 0.85rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -358,7 +367,7 @@
   height: 7px;
   overflow: hidden;
   border-radius: 999px;
-  background: #eed4e0;
+  background: var(--sky-soft);
 }
 
 .onboarding__track::before {
@@ -366,7 +375,7 @@
   width: 38%;
   height: 100%;
   border-radius: inherit;
-  background: #a6547a;
+  background: var(--slate);
   animation: onboarding-loading 1.15s ease-in-out infinite alternate;
   content: '';
 }

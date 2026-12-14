@@ -1,21 +1,23 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import type { HomePalette } from '../../lib/homePalette';
 import StatusIcon from './StatusIcon';
 
 interface Props {
   status: 'offline' | 'sleeping';
   caller?: string;
   ready: boolean;
+  palette: HomePalette;
   onReturn: () => void;
   onStay: () => void;
 }
 
-export default function StandbyOverlay({ status, caller, ready, onReturn, onStay }: Props) {
+export default function StandbyOverlay({ status, caller, ready, palette, onReturn, onStay }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => { dialogRef.current?.focus(); }, []);
 
   return createPortal(
-    <div className="status-standby" ref={dialogRef} role="dialog" aria-modal="true"
+    <div className="status-standby" data-home-palette={palette} ref={dialogRef} role="dialog" aria-modal="true"
       aria-labelledby="status-standby-title" tabIndex={-1}>
       <div className="status-standby__controls hud-card">
         <StatusIcon status={status} size={25} />

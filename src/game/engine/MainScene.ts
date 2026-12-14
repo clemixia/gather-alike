@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { getRoomAtPosition, getRoomInLightingArea, type Room } from '../world/rooms';
 import { findWalkAwayPath } from '../world/findWalkAwayPath';
-import { isWithinCallRange, type Position } from '../world/callRange';
+import { getCallRange, isWithinCallRange, type CallRange, type Position } from '../world/callRange';
 import type { PlayerPosition } from '../../features/multiplayer/hooks/useMultiplayer';
 import type { AvatarConfig, MovementDirection } from '../types';
 import { AvatarRenderer, AVATAR_HEIGHT, SIDE_SIT_HIP_OFFSET, type AvatarRest } from './AvatarRenderer';
@@ -52,7 +52,7 @@ export interface MainSceneConfig {
   furniture?: FurnitureInstance[];
   onPositionUpdate?: (pos: Omit<PlayerPosition, 'userId'>) => void;
   onRoomChange?: (room: Room | null) => void;
-  onCallRangeChange?: (inRange: boolean | null) => void;
+  onCallRangeChange?: (range: CallRange | null) => void;
   onReady?: () => void;
   onFurnitureMove?: (id: string, x: number, y: number, layer: number) => void;
 }
@@ -190,7 +190,7 @@ export default class MainScene extends Phaser.Scene {
   private playerIsMoving = false;
   private walkAway: { roomId: string | null; waypoints: Position[] } | null = null;
   private callPartnerPosition: Position | null = null;
-  private partnerInCallRange: boolean | null = null;
+  private partnerCallRange: CallRange | null = null;
 
   // Broadcast throttling
   private lastBroadcastTime = 0;
@@ -1398,12 +1398,12 @@ export default class MainScene extends Phaser.Scene {
   }
 
   private updateCallRange() {
-    const inRange = this.callPartnerPosition === null ? null
-      : isWithinCallRange(this.localPhysicsBody, this.callPartnerPosition, this.currentLayout?.rooms);
-    if (inRange === this.partnerInCallRange) return false;
+    const range = this.callPartnerPosition === null ? null
+      : getCallRange(this.localPhysicsBody, this.callPartnerPosition, this.currentLayout?.rooms);
+    if (range === this.partnerCallRange) return false;
 
-    this.partnerInCallRange = inRange;
-    this.callbacksRef.onCallRangeChange?.(inRange);
+    this.partnerCallRange = range;
+    this.callbacksRef.onCallRangeChange?.(range);
     return true;
   }
 
@@ -1466,7 +1466,9 @@ export default class MainScene extends Phaser.Scene {
 
   public playReaction(userId: string | null, emoji: string, waving = false) {
     const avatar = userId === null ? this.localAvatar : this.remotePlayers.get(userId)?.avatar;
-    avatar?.playReaction(emoji, waving);
+    if (!avatar) return false;
+    avatar.playReaction(emoji, waving);
+    return true;
   }
 
   // ─── Furniture ───
@@ -1802,7 +1804,7 @@ export default class MainScene extends Phaser.Scene {
   private addFurnitureSelectionOutline(sprite: Phaser.GameObjects.Container) {
     const w = sprite.getData('width') as number;
     const h = sprite.getData('height') as number;
-    const outline = this.add.rectangle(0, 0, w + 8, h + 8).setStrokeStyle(2, 0xff8fab);
+    const outline = this.add.rectangle(0, 0, w + 8, h + 8).setStrokeStyle(2, 0x31546a);
     sprite.add(outline);
     this.selectionIndicator = outline;
   }

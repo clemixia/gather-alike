@@ -1,0 +1,177 @@
+.theme-switch {
+  --theme-button-width: 34px;
+  --theme-button-height: 34px;
+  --theme-switch-gap: 2px;
+  --theme-switch-padding: 3px;
+  --theme-thumb-offset: translateX(calc(100% + var(--theme-switch-gap)));
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--theme-switch-gap);
+  padding: var(--theme-switch-padding);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sand);
+}
+
+.theme-switch::before {
+  position: absolute;
+  top: var(--theme-switch-padding);
+  left: var(--theme-switch-padding);
+  box-sizing: border-box;
+  width: var(--theme-button-width);
+  height: var(--theme-button-height);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 2px 5px rgba(var(--shadow-rgb), 0.14);
+  transform: translate(0, 0);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  content: '';
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .theme-switch::before {
+  transform: var(--theme-thumb-offset);
+}
+
+.theme-switch button {
+  position: relative;
+  display: grid;
+  width: var(--theme-button-width);
+  height: var(--theme-button-height);
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.theme-switch button:hover {
+  color: var(--text);
+}
+
+.theme-switch button[aria-pressed='true'] {
+  color: var(--accent-dark);
+}
+
+.theme-switch button:focus-visible {
+  outline: 2px solid var(--slate);
+  outline-offset: -2px;
+}
+
+@property --theme-reveal-progress {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+:root[data-theme-reveal],
+.theme-reveal-fill,
+.theme-reveal-pulse {
+  --theme-reveal-timing: 800ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-theme-reveal]::view-transition {
+  background: var(--bg);
+  pointer-events: none;
+}
+
+:root[data-theme-reveal]::view-transition-group(root) {
+  animation: none;
+}
+
+:root[data-theme-reveal]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: theme-reveal-circle var(--theme-reveal-timing);
+  mix-blend-mode: normal;
+}
+
+/* The space between the two snapshots shows a thin rim in the incoming palette. */
+:root[data-theme-reveal='rim']::view-transition-old(root) {
+  animation: theme-reveal-rim var(--theme-reveal-timing);
+  mask-image: radial-gradient(circle at var(--theme-reveal-origin),
+    transparent calc(var(--theme-reveal-progress) + 3px),
+    black calc(var(--theme-reveal-progress) + 8px));
+}
+
+.theme-reveal-fill,
+.theme-reveal-pulse {
+  --theme-wave-color: var(--theme-light-bg);
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+}
+
+.theme-reveal-fill[data-destination='dark'],
+.theme-reveal-pulse[data-destination='dark'] {
+  --theme-wave-color: var(--theme-dark-bg);
+}
+
+.theme-reveal-fill {
+  inset: 0;
+  background: var(--theme-wave-color);
+  animation: theme-reveal-circle var(--theme-reveal-timing);
+}
+
+.theme-reveal-pulse {
+  box-sizing: border-box;
+  width: calc(2 * var(--theme-reveal-distance));
+  height: calc(2 * var(--theme-reveal-distance));
+  border: 4px solid var(--theme-wave-color);
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgba(var(--shadow-rgb), 0.45);
+  animation: theme-reveal-pulse var(--theme-reveal-timing);
+}
+
+@keyframes theme-reveal-circle {
+  from { clip-path: circle(0px at var(--theme-reveal-origin)); }
+  to { clip-path: circle(var(--theme-reveal-distance) at var(--theme-reveal-origin)); }
+}
+
+@keyframes theme-reveal-rim {
+  to { --theme-reveal-progress: var(--theme-reveal-distance); }
+}
+
+@keyframes theme-reveal-pulse {
+  from { transform: translate(-50%, -50%) scale(0); }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+.theme-switch .icon {
+  position: relative;
+  transition: transform 130ms ease;
+}
+
+.theme-switch button:active .icon {
+  transform: scale(0.87);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch::before,
+  .theme-switch .icon { transition: none; }
+  .theme-switch button:active .icon { transform: none; }
+}
+
+@media (forced-colors: active) {
+  .theme-switch::before { display: none; }
+  .theme-switch button[aria-pressed='true'] { border-color: Highlight; }
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .theme-reveal-fill,
+  .theme-reveal-pulse { display: none; }
+  :root[data-theme-reveal]::view-transition-old(root),
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation: none;
+    mask-image: none;
+  }
+}
