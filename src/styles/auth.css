@@ -607,3 +607,7 @@
     calc(24px + env(safe-area-inset-bottom, 0px))
     calc(24px + env(safe-area-inset-left, 0px));
 }
+
+.auth-recovery .theme-switch {
+  justify-self: end;
+}

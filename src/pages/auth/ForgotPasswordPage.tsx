@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
 import { getPasswordResetRetryAt, sendPasswordReset } from '../../lib/passwordRecovery';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import '../../styles/auth.css';
 
 export default function ForgotPasswordPage() {
@@ -26,6 +27,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="page auth-recovery">
       <section className="card stack">
+        <ThemeSwitch />
         <h1>Forgot your password?</h1>
         <p>Enter your email to get a password reset link.</p>
         <form className="stack auth__field" onSubmit={submit}>

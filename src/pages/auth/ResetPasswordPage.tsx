@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { friendlyError } from '../../lib/errors';
 import { saveNewPassword, verifyPasswordReset } from '../../lib/passwordRecovery';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import '../../styles/auth.css';
 
 export default function ResetPasswordPage() {
@@ -41,6 +42,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="page auth-recovery">
       <section className="card stack">
+        <ThemeSwitch />
         <h1>Reset your password</h1>
         {status === 'checking' && <p role="status">Checking your reset link…</p>}
         {status === 'invalid' && (
