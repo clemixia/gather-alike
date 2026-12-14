@@ -1,7 +1,9 @@
 /* Oak & Sky */
 :root {
   color-scheme: light;
-  --bg: #f7f1e4;
+  --theme-light-bg: #f7f1e4;
+  --theme-dark-bg: #192622;
+  --bg: var(--theme-light-bg);
   --card: #fffaf0;
   --text: #2c2b21;
   --muted: #5d6356;
@@ -55,7 +57,7 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #192622;
+  --bg: var(--theme-dark-bg);
   --card: #25332d;
   --text: #f2eddf;
   --muted: #bdc9bc;
