@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { ADMIN_PATH, AUTH_CALLBACK_PATH, FORGOT_PASSWORD_PATH } from '../../app/paths';
+import { FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
 import { friendlyError } from '../../lib/errors';
@@ -33,9 +33,6 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const mode: Mode = params.get('mode') === 'signup' ? 'signup' : 'signin';
-  const target = params.get('next') === ADMIN_PATH ? ADMIN_PATH : '/home';
-  const callbackUrl = new URL(AUTH_CALLBACK_PATH, window.location.origin);
-  if (target === ADMIN_PATH) callbackUrl.searchParams.set('next', ADMIN_PATH);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -64,10 +61,7 @@ export default function LoginPage() {
   }
 
   function switchMode(next: Mode) {
-    const nextParams = new URLSearchParams();
-    if (next === 'signup') nextParams.set('mode', 'signup');
-    if (target === ADMIN_PATH) nextParams.set('next', ADMIN_PATH);
-    setParams(nextParams, { replace: true });
+    setParams(next === 'signup' ? { mode: 'signup' } : {}, { replace: true });
     setError(null);
     setInfo(null);
   }
@@ -101,20 +95,20 @@ export default function LoginPage() {
         }
 
         clearPasswordLoginFailures();
-        navigate(target, { replace: true });
+        navigate('/home', { replace: true });
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: callbackUrl.href,
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
           },
         });
 
         if (signUpError) throw signUpError;
 
         if (data.session) {
-          navigate(target, { replace: true });
+          navigate('/home', { replace: true });
         } else {
           setInfo('Account created. Check your email to confirm it, then come back and log in.');
         }
@@ -139,7 +133,7 @@ export default function LoginPage() {
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: embedded ? NATIVE_AUTH_REDIRECT : callbackUrl.href,
+          redirectTo: embedded ? NATIVE_AUTH_REDIRECT : `${window.location.origin}/auth/callback`,
           skipBrowserRedirect: embedded,
           queryParams: {
             prompt: 'select_account',
@@ -152,7 +146,7 @@ export default function LoginPage() {
         const code = await openNativeLogin(data.url);
         const { error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
         if (sessionError) throw sessionError;
-        navigate(target, { replace: true });
+        navigate('/home', { replace: true });
       }
     } catch (err) {
       setError(friendlyError(err));

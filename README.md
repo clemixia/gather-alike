@@ -5,7 +5,7 @@
 Use the Supabase project configured for the deployment you want to administer. If preview and production share a Supabase project, an account grant applies to both deployments once they include the admin page.
 
 1. In Supabase, open **SQL Editor → New query**, paste the [superadmin migration](supabase/migrations/20261214000000_superadmins.sql), and run it.
-2. In **Authentication → Users**, find your confirmed Our Tiny Home account and copy its **User UID**. If you want a dedicated staff account, create it through the regular app sign-up and confirm its email first.
+2. In **Authentication → Users → Add user**, create a staff account with an email and password separate from your player account. Confirm the staff email and copy the new account’s **User UID**.
 3. Run the following in **SQL Editor**, replacing `YOUR_USER_UID` with the UID you copied.
 
    ```sql
@@ -14,9 +14,9 @@ Use the Supabase project configured for the deployment you want to administer. I
    on conflict (user_id) do nothing;
    ```
 
-4. Log in with that account and open `/admin` on the deployed app. The page should show **Superadmin access is active**. For web Google sign-in or email confirmation started from the admin page, include `<deployment-origin>/auth/callback?next=%2Fadmin` under **Authentication → URL Configuration → Redirect URLs** if your current allowlist only covers the exact callback URL.
+4. Open `/admin/login` on the deployed app and log in with the staff email and password. The page should show **Superadmin access is active**. Use `/login` for your player account. Both sessions can stay signed in on the same browser.
 
-To revoke access, run `delete from public.superadmins where user_id = 'YOUR_USER_UID';` in SQL Editor. The database helper `public.is_superadmin()` checks the caller's current grant. Use it in database policies for any future staff tools.
+If you already granted the role to your player account, verify the staff login first. Then revoke the player account’s grant by running `delete from public.superadmins where user_id = 'PLAYER_USER_UID';` in SQL Editor with the player account’s UID. The database helper `public.is_superadmin()` checks the caller’s current grant. Use it in database policies for any future staff tools.
 
 ## Supabase setup for shared room lights
 

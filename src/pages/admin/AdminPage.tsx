@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ADMIN_PATH } from '../../app/paths';
+import { Link, Navigate } from 'react-router-dom';
+import { ADMIN_LOGIN_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
-import { supabase } from '../../lib/supabase';
+import { adminSupabase } from '../../lib/adminSupabase';
 import ThemeSwitch from '../../ui/ThemeSwitch';
 import '../../styles/auth.css';
 
@@ -17,7 +17,7 @@ function AdminAccess({ email }: { email: string | null }) {
 
     async function checkAccess() {
       try {
-        const { data, error } = await supabase.rpc('is_superadmin').abortSignal(request.signal);
+        const { data, error } = await adminSupabase.rpc('is_superadmin').abortSignal(request.signal);
         if (!request.signal.aborted) {
           setAccess(error ? 'unavailable' : data === true ? 'allowed' : 'denied');
         }
@@ -47,12 +47,7 @@ function AdminAccess({ email }: { email: string | null }) {
   }
 
   if (access === 'denied') {
-    return (
-      <>
-        <p role="status">This account doesn’t have superadmin access.</p>
-        <Link className="button" to={`/login?next=${ADMIN_PATH}`}>Log in with another account</Link>
-      </>
-    );
+    return <p role="status">This account doesn’t have superadmin access.</p>;
   }
 
   return (
@@ -64,19 +59,37 @@ function AdminAccess({ email }: { email: string | null }) {
 }
 
 export default function AdminPage() {
-  const { loading, userId, email } = useAuth();
+  const { loading, userId, email, signOut } = useAuth(adminSupabase);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+
+  if (!loading && !userId) return <Navigate to={ADMIN_LOGIN_PATH} replace />;
+
+  async function logOut() {
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      const result = await signOut('local');
+      setSignOutError(Boolean(result?.error));
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <main className="page auth-recovery">
       <section className="card stack" aria-labelledby="admin-title">
         <ThemeSwitch />
         <h1 id="admin-title">Superadmin</h1>
-        {loading ? <p role="status">Checking sign-in…</p> : userId ? (
-          <AdminAccess key={userId} email={email} />
-        ) : (
+        {loading ? <p role="status">Checking sign-in…</p> : (
           <>
-            <p>Log in to check your superadmin access.</p>
-            <Link className="button" to={`/login?next=${ADMIN_PATH}`}>Log in</Link>
+            <AdminAccess key={userId} email={email} />
+            <button type="button" className="button secondary" disabled={signingOut} onClick={() => void logOut()}>
+              {signingOut ? 'Logging out…' : 'Log out of superadmin'}
+            </button>
+            {signOutError && <p role="alert">We couldn’t log out. Please try again.</p>}
           </>
         )}
         <Link to="/">Back to Our Tiny Home</Link>
