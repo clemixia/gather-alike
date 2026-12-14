@@ -10,7 +10,8 @@ import ReleaseNotesPage from '../pages/releases/ReleaseNotesPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from '../pages/auth/ResetPasswordPage';
-import { AUTH_CALLBACK_PATH, FORGOT_PASSWORD_PATH, RELEASE_NOTES_PATH, RESET_PASSWORD_PATH } from './paths';
+import AdminPage from '../pages/admin/AdminPage';
+import { ADMIN_PATH, AUTH_CALLBACK_PATH, FORGOT_PASSWORD_PATH, RELEASE_NOTES_PATH, RESET_PASSWORD_PATH } from './paths';
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path={RESET_PASSWORD_PATH} element={<ResetPasswordPage />} />
         <Route path={`${RELEASE_NOTES_PATH}/:version?`} element={<ReleaseNotesPage />} />
         <Route path={AUTH_CALLBACK_PATH} element={<AuthCallbackPage />} />
+        <Route path={ADMIN_PATH} element={<AdminPage />} />
         
         {/* Couple Onboarding */}
         <Route path="/couple/setup" element={<CoupleSetupPage />} />

@@ -1,5 +1,23 @@
 # React + TypeScript + Vite
 
+## Set up the first superadmin
+
+Use the Supabase project configured for the deployment you want to administer. If preview and production share a Supabase project, an account grant applies to both deployments once they include the admin page.
+
+1. In Supabase, open **SQL Editor → New query**, paste the [superadmin migration](supabase/migrations/20261214000000_superadmins.sql), and run it.
+2. In **Authentication → Users**, find your confirmed Our Tiny Home account and copy its **User UID**. If you want a dedicated staff account, create it through the regular app sign-up and confirm its email first.
+3. Run the following in **SQL Editor**, replacing `YOUR_USER_UID` with the UID you copied.
+
+   ```sql
+   insert into public.superadmins (user_id)
+   values ('YOUR_USER_UID')
+   on conflict (user_id) do nothing;
+   ```
+
+4. Log in with that account and open `/admin` on the deployed app. The page should show **Superadmin access is active**. For web Google sign-in or email confirmation started from the admin page, include `<deployment-origin>/auth/callback?next=%2Fadmin` under **Authentication → URL Configuration → Redirect URLs** if your current allowlist only covers the exact callback URL.
+
+To revoke access, run `delete from public.superadmins where user_id = 'YOUR_USER_UID';` in SQL Editor. The database helper `public.is_superadmin()` checks the caller's current grant. Use it in database policies for any future staff tools.
+
 ## Supabase setup for shared room lights
 
 1. Open the Supabase project the app already uses and go to **SQL Editor → New query**.
