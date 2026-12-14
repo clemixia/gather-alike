@@ -11,6 +11,7 @@
 
 ### Changed
 
+- The landing page uses a forest backdrop and a framed house preview. Light and dark mode follow your device until you pick a theme.
 - Oak & Sky brings warm cream, moss green, and oak to the website, with ivory panels and slate-blue controls in the home.
 
 ### Fixed

@@ -141,7 +141,7 @@
   overflow: hidden;
   padding: 44px;
   color: #fff;
-  background: linear-gradient(145deg, var(--accent-dark), #354c3c 62%, var(--slate-dark));
+  background: linear-gradient(145deg, var(--hero-forest), var(--hero-shadow));
 }
 
 @media (min-width: 920px) {
@@ -546,8 +546,8 @@
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.45);
-  border-top-color: #fff;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
   animation: auth-spin 700ms linear infinite;
 }
 

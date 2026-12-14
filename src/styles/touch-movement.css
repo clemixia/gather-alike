@@ -22,7 +22,7 @@
   padding: 7px;
   border: 1px solid var(--panel-edge);
   border-radius: 26px;
-  background: rgba(251, 247, 237, 0.94);
+  background: var(--panel-glass);
   box-shadow: 0 8px 22px rgba(var(--shadow-rgb), 0.28);
   touch-action: none;
   user-select: none;

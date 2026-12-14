@@ -58,7 +58,7 @@
 .furniture-categories button[aria-pressed='true'] {
   border-color: transparent;
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .furniture-panel__content {
@@ -122,7 +122,7 @@
   place-items: center;
   min-height: 51px;
   border-radius: 6px;
-  background: radial-gradient(ellipse at 50% 30%, var(--cream), var(--oak-light));
+  background: radial-gradient(ellipse at 50% 30%, #fbf1de, #e0caaa);
   cursor: grab;
   user-select: none;
 }
@@ -141,7 +141,7 @@
   width: 32px;
   height: 32px;
   border-radius: 0 6px 0 8px;
-  background: var(--cream);
+  background: var(--card);
   color: var(--oak-dark);
   touch-action: none;
 }
@@ -230,7 +230,7 @@
 
 .furniture-filter__option input:checked + span {
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .furniture-categories button:focus-visible,

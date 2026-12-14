@@ -10,7 +10,7 @@
   gap: 7px;
   width: var(--hud-map-width, 160px);
   padding: 9px;
-  background: rgba(251, 247, 237, 0.97);
+  background: var(--panel-glass);
   user-select: none;
 }
 

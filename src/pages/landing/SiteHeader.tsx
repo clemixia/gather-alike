@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import AuthLink from './AuthLink';
 import '../../styles/landing.css';
 
@@ -19,6 +20,7 @@ export default function SiteHeader({ signedIn, loading, children }: Props) {
         </Link>
         {children}
         <div className={`landing-nav__cta${children ? '' : ' landing-nav__cta--end'}`}>
+          <ThemeSwitch />
           {loading ? (
             <span className="muted">Checking…</span>
           ) : signedIn ? (

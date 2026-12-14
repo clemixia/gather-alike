@@ -1,7 +1,6 @@
 /* In-game HUD with ivory surfaces and slate controls. */
 
 .hud-home {
-  color-scheme: light;
   --accent: var(--slate);
   --accent-dark: var(--slate-dark);
   --hud-top: max(14px, env(safe-area-inset-top, 0px));
@@ -41,7 +40,7 @@
 
 .hud-card,
 .hud-cluster {
-  background: rgba(251, 247, 237, 0.97);
+  background: var(--panel-glass);
   border: 1px solid var(--panel-edge);
   color: var(--slate-ink);
   box-shadow: 0 10px 24px rgba(var(--shadow-rgb), 0.18);
@@ -87,7 +86,7 @@
 
 .hud-btn.is-on {
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .hud-btn.is-on:hover {
@@ -101,7 +100,7 @@
 
 .hud-btn.is-danger:hover {
   background: var(--danger);
-  color: var(--card);
+  color: var(--on-danger);
 }
 
 .hud-btn:disabled {
@@ -289,6 +288,7 @@
 [data-presence='busy'] { color: var(--danger); }
 [data-presence='gaming'] { color: #624775; }
 [data-presence='sleeping'] { color: var(--slate); }
+:root[data-theme='dark'] [data-presence='gaming'] { color: #d3b8e5; }
 
 .hud-room-stack {
   position: fixed;
@@ -497,7 +497,7 @@
   width: 40px;
   height: 40px;
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .ambient-music__play:hover {
@@ -641,7 +641,7 @@
   padding: 2px 5px;
   border-radius: 999px;
   background: var(--danger);
-  color: var(--card);
+  color: var(--on-danger);
   font-size: 0.62rem;
   font-weight: 800;
   line-height: 1;
@@ -686,7 +686,7 @@
 
 .furniture-actions .hud-btn.is-danger:hover {
   background: var(--danger);
-  color: var(--card);
+  color: var(--on-danger);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -743,7 +743,7 @@
   border: 0;
   border-radius: 10px;
   background: var(--sand);
-  color: var(--card);
+  color: var(--slate-ink);
   font: inherit;
   font-size: 0.84rem;
   font-weight: 700;
@@ -816,7 +816,7 @@
 
 .status-action--primary {
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .status-action--primary:enabled:hover {
@@ -1096,7 +1096,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
   cursor: pointer;
 }
 
@@ -1249,13 +1249,13 @@
   padding: 4px 6px;
   border-radius: 7px;
   background: rgba(30, 39, 43, 0.93);
-  color: var(--card);
+  color: #fffaf0;
   font-size: 0.68rem;
   overflow-wrap: anywhere;
 }
 
 .call-share__label span:last-child {
-  color: var(--sky);
+  color: #d5e4ea;
 }
 
 .call-panel__previews {
@@ -1394,7 +1394,7 @@
   padding: 4px 7px;
   border-radius: 7px;
   background: rgba(30, 39, 43, 0.9);
-  color: var(--card);
+  color: #fffaf0;
 }
 
 .call-preview .speaking-indicator {
@@ -1709,7 +1709,7 @@
 .emoji-picker__categories button[aria-pressed='true'] {
   border-color: transparent;
   background: var(--slate);
-  color: var(--card);
+  color: var(--on-slate);
 }
 
 .emoji-picker__grid {

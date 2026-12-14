@@ -9,6 +9,8 @@
   --accent: var(--moss);
   --accent-dark: #29422d;
   --on-accent: #fffaf0;
+  --on-slate: #fffaf0;
+  --on-danger: #fffaf0;
   --sage: #e4ead9;
   --sage-border: #aebe9c;
   --border: #d5cab5;
@@ -26,6 +28,14 @@
   --slate-muted: #4c6168;
   --slate-rgb: 49, 84, 106;
   --panel: #fbf7ed;
+  --panel-glass: rgba(251, 247, 237, 0.97);
+  --nav-surface: rgba(247, 241, 228, 0.96);
+  --body-glow: rgba(162, 196, 207, 0.26);
+  --body-warmth: rgba(231, 194, 136, 0.22);
+  --landing-paper: #ede3cb;
+  --hero-forest: #2a4133;
+  --hero-shadow: #1d3027;
+  --hero-light: rgba(175, 156, 92, 0.29);
   --panel-edge: #b9af99;
   --panel-header: #dfe9ea;
   --danger: #963f36;
@@ -43,6 +53,56 @@
   --display-font: Georgia, serif;
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #192622;
+  --card: #25332d;
+  --text: #f2eddf;
+  --muted: #bdc9bc;
+  --moss: #acc594;
+  --accent-dark: #cadfb9;
+  --on-accent: #1a2a1f;
+  --on-slate: #1b2c34;
+  --on-danger: #321c18;
+  --sage: #304337;
+  --sage-border: #647d68;
+  --border: #4d6256;
+  --oak: #b68960;
+  --oak-dark: #dcc09d;
+  --oak-light: #695038;
+  --cream: #46392e;
+  --sand: #354139;
+  --sky: #344d56;
+  --sky-soft: #2b3e44;
+  --sky-border: #7896a1;
+  --slate: #a8cbd7;
+  --slate-dark: #c9e0e9;
+  --slate-ink: #e8edf0;
+  --slate-muted: #b8c8cc;
+  --slate-rgb: 168, 203, 215;
+  --panel: #263630;
+  --panel-glass: rgba(38, 54, 48, 0.97);
+  --nav-surface: rgba(25, 38, 34, 0.97);
+  --body-glow: rgba(71, 109, 114, 0.23);
+  --body-warmth: rgba(122, 96, 57, 0.18);
+  --landing-paper: #202d27;
+  --hero-forest: #1c302a;
+  --hero-shadow: #142429;
+  --hero-light: rgba(164, 134, 65, 0.23);
+  --panel-edge: #556b60;
+  --panel-header: #304645;
+  --danger: #f7b3a2;
+  --danger-soft: #482e2a;
+  --danger-hover: #543630;
+  --danger-border: #966b61;
+  --success: #b1d7ae;
+  --success-soft: #304632;
+  --success-border: #5f805e;
+  --warning: #f3d197;
+  --warning-soft: #493a29;
+  --shadow-rgb: 5, 13, 10;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -56,8 +116,8 @@ body,
 body {
   margin: 0;
   background:
-    radial-gradient(circle at top left, rgba(162, 196, 207, 0.35), transparent 30%),
-    radial-gradient(circle at bottom right, rgba(231, 194, 136, 0.28), transparent 28%),
+    radial-gradient(circle at top left, var(--body-glow), transparent 30%),
+    radial-gradient(circle at bottom right, var(--body-warmth), transparent 28%),
     var(--bg);
   color: var(--text);
   font-family:
@@ -191,6 +251,7 @@ a:hover {
 
 .button.danger {
   background: var(--danger);
+  color: var(--on-danger);
 }
 
 .button.small {
