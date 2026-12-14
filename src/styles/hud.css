@@ -243,8 +243,9 @@
 }
 
 .hud-sidebar.is-collapsed .hud-sidebar__theme .theme-switch {
+  --theme-switch-padding: 2px;
+  --theme-thumb-offset: translateY(calc(100% + var(--theme-switch-gap)));
   flex-direction: column;
-  padding: 2px;
 }
 
 .version-mark--hud {

@@ -159,7 +159,7 @@
   .landing-nav__inner .landing-brand__logo { width: 25px; height: 25px; }
   .landing-nav__cta { gap: 5px; }
   .landing-nav__cta .button { padding-inline: 8px; font-size: 0.82rem; }
-  .landing-nav__cta .theme-switch button { width: 30px; height: 32px; }
+  .landing-nav__cta .theme-switch { --theme-button-width: 30px; --theme-button-height: 32px; }
 }
 
 @media (min-width: 860px) {

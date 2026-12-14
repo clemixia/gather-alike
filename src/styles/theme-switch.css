@@ -1,19 +1,49 @@
 .theme-switch {
+  --theme-button-width: 34px;
+  --theme-button-height: 34px;
+  --theme-switch-gap: 2px;
+  --theme-switch-padding: 3px;
+  --theme-thumb-offset: translateX(calc(100% + var(--theme-switch-gap)));
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--theme-switch-gap);
+  padding: var(--theme-switch-padding);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--sand);
 }
 
+.theme-switch::before {
+  position: absolute;
+  top: var(--theme-switch-padding);
+  left: var(--theme-switch-padding);
+  box-sizing: border-box;
+  width: var(--theme-button-width);
+  height: var(--theme-button-height);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 2px 5px rgba(var(--shadow-rgb), 0.14);
+  transform: translate(0, 0);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  content: '';
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .theme-switch::before {
+  transform: var(--theme-thumb-offset);
+}
+
 .theme-switch button {
+  position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--theme-button-width);
+  height: var(--theme-button-height);
   place-items: center;
+  overflow: hidden;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -27,10 +57,7 @@
 }
 
 .theme-switch button[aria-pressed='true'] {
-  border-color: var(--border);
-  background: var(--card);
   color: var(--accent-dark);
-  box-shadow: 0 2px 5px rgba(var(--shadow-rgb), 0.14);
 }
 
 .theme-switch button:focus-visible {
@@ -38,6 +65,34 @@
   outline-offset: -2px;
 }
 
+.theme-switch__ripple {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--slate-rgb), 0.48), rgba(var(--slate-rgb), 0.22) 57%, transparent 73%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.theme-switch .icon {
+  position: relative;
+  transition: transform 130ms ease;
+}
+
+.theme-switch button:active .icon {
+  transform: scale(0.87);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch::before,
+  .theme-switch .icon { transition: none; }
+  .theme-switch button:active .icon { transform: none; }
+  .theme-switch__ripple { visibility: hidden; }
+}
+
 @media (forced-colors: active) {
+  .theme-switch::before,
+  .theme-switch__ripple { visibility: hidden; }
   .theme-switch button[aria-pressed='true'] { border-color: Highlight; }
 }
