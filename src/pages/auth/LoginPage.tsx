@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
+import { clearAdminGoogleFlow } from '../../lib/adminGoogleFlow';
 import { friendlyError } from '../../lib/errors';
 import { clearPasswordLoginFailures, getPasswordLoginRetryAt, recordPasswordLoginFailure } from '../../lib/passwordLoginLimit';
 import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
@@ -123,6 +124,7 @@ export default function LoginPage() {
 
   async function handleGoogleLogin() {
     if (!supabase) return;
+    clearAdminGoogleFlow();
 
     setBusy(true);
     setError(null);

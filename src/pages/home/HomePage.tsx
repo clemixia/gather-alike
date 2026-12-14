@@ -566,7 +566,7 @@ export default function HomePage() {
                   <span className="hud-sidebar__label">Invite partner</span>
                 </Link>
               )}
-              <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut()}>
+              <button className="hud-sidebar__action" type="button" title="Log out" onClick={() => void signOut('local')}>
                 <Icon name="logout" size={17} />
                 <span className="hud-sidebar__label">Log out</span>
               </button>

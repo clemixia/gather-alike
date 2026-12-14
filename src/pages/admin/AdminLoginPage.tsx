@@ -1,9 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ADMIN_PATH, FORGOT_PASSWORD_PATH } from '../../app/paths';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ADMIN_PATH, AUTH_CALLBACK_PATH, FORGOT_PASSWORD_PATH } from '../../app/paths';
+import GoogleMark from '../../features/auth/components/GoogleMark';
 import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
-import { adminSupabase } from '../../lib/adminSupabase';
+import { saveAdminGoogleFlow } from '../../lib/adminGoogleFlow';
+import { adminSupabase, finishAdminGoogleSignIn, verifyAdminSignIn } from '../../lib/adminSupabase';
 import { friendlyError } from '../../lib/errors';
+import { NATIVE_AUTH_REDIRECT, nativeApp, openNativeLogin } from '../../lib/nativeApp';
 import { createPasswordLoginLimit } from '../../lib/passwordLoginLimit';
 import ThemeSwitch from '../../ui/ThemeSwitch';
 import '../../styles/auth.css';
@@ -16,9 +19,10 @@ const {
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(typeof state?.error === 'string' ? state.error : '');
   const { secondsLeft, syncCooldown } = useAuthCooldown(getPasswordLoginRetryAt);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -48,16 +52,50 @@ export default function AdminLoginPage() {
       }
 
       clearPasswordLoginFailures();
-      const { data: allowed, error: accessError } = await adminSupabase.rpc('is_superadmin');
-      if (accessError || allowed !== true) {
-        await adminSupabase.auth.signOut({ scope: 'local' });
-        setError(accessError
-          ? 'We couldn’t verify superadmin access. Please try again.'
-          : 'This account doesn’t have superadmin access.');
+      const accessError = await verifyAdminSignIn();
+      if (accessError) {
+        setError(accessError);
         return;
       }
 
       navigate(ADMIN_PATH, { replace: true });
+    } catch (failure) {
+      setError(friendlyError(failure));
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function signInWithGoogle() {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const embedded = Boolean(nativeApp());
+      const { data, error: oauthError } = await adminSupabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: embedded ? NATIVE_AUTH_REDIRECT : window.location.origin + AUTH_CALLBACK_PATH,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (oauthError || !data.url || !data.flowId) {
+        throw oauthError ?? new Error('We couldn’t start Google sign-in. Please try again.');
+      }
+
+      if (!embedded) {
+        saveAdminGoogleFlow(data.flowId);
+        window.location.assign(data.url);
+        return;
+      }
+
+      const code = await openNativeLogin(data.url);
+      const accessError = await finishAdminGoogleSignIn(code, data.flowId);
+      if (accessError) setError(accessError);
+      else navigate(ADMIN_PATH, { replace: true });
     } catch (failure) {
       setError(friendlyError(failure));
     } finally {
@@ -71,7 +109,12 @@ export default function AdminLoginPage() {
       <section className="card stack" aria-labelledby="admin-login-title">
         <ThemeSwitch />
         <h1 id="admin-login-title">Superadmin login</h1>
-        <p className="muted">Sign in with your staff email and password.</p>
+        <button className="button secondary" type="button" onClick={() => void signInWithGoogle()} disabled={busy}>
+          <GoogleMark />
+          Continue with Google
+        </button>
+        <div className="auth__divider">or with your email</div>
+        {error && <p className="auth__alert auth__alert--error" role="alert">{error}</p>}
         <form className="stack auth__field" onSubmit={signIn}>
           <div>
             <label htmlFor="admin-email">Staff email</label>
@@ -81,7 +124,6 @@ export default function AdminLoginPage() {
             <label htmlFor="admin-password">Password</label>
             <input className="input" id="admin-password" name="password" type="password" autoComplete="section-superadmin current-password" required />
           </div>
-          {error && secondsLeft === 0 && <p className="auth__alert auth__alert--error" role="alert">{error}</p>}
           {secondsLeft > 0 && <p role="status">Too many login attempts. Try again when the countdown ends.</p>}
           <button type="submit" className="button" disabled={busy || secondsLeft > 0}>
             {busy ? 'Signing in…' : secondsLeft > 0 ? `Try again in ${secondsLeft}s` : 'Log in as superadmin'}

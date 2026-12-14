@@ -4,7 +4,7 @@
 
 ### Added
 
-- Superadmins can sign in with a staff account and use a separate player account in the same browser.
+- Superadmins can sign in with Google or a password and keep a separate player session in the same browser.
 - Customize the in-game menus and controls with five home palettes saved on your device.
 - Light and dark mode buttons are available on the login, signup, password recovery, and home onboarding pages.
 - The home sidebar has light and dark mode buttons in both its expanded and collapsed layouts.

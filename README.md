@@ -5,7 +5,7 @@
 Use the Supabase project configured for the deployment you want to administer. If preview and production share a Supabase project, an account grant applies to both deployments once they include the admin page.
 
 1. In Supabase, open **SQL Editor → New query**, paste the [superadmin migration](supabase/migrations/20261214000000_superadmins.sql), and run it.
-2. In **Authentication → Users → Add user**, create a staff account with an email and password separate from your player account. Confirm the staff email and copy the new account’s **User UID**.
+2. In **Authentication → Users**, copy the **User UID** of the account you want to grant access to. You can use your current Google account or create a dedicated staff account under **Add user**.
 3. Run the following in **SQL Editor**, replacing `YOUR_USER_UID` with the UID you copied.
 
    ```sql
@@ -14,9 +14,11 @@ Use the Supabase project configured for the deployment you want to administer. I
    on conflict (user_id) do nothing;
    ```
 
-4. Open `/admin/login` on the deployed app and log in with the staff email and password. The page should show **Superadmin access is active**. Use `/login` for your player account. Both sessions can stay signed in on the same browser.
+4. Open `/admin/login` on the deployed app and choose **Continue with Google** or enter your email and password. The page should show **Superadmin access is active**. Use `/login` for the player session. Both sessions can stay signed in on the same browser, even when they use the same account.
 
-If you already granted the role to your player account, verify the staff login first. Then revoke the player account’s grant by running `delete from public.superadmins where user_id = 'PLAYER_USER_UID';` in SQL Editor with the player account’s UID. The database helper `public.is_superadmin()` checks the caller’s current grant. Use it in database policies for any future staff tools.
+Google uses the existing `/auth/callback` redirect for the web app and the existing native redirect for iOS and Android.
+
+To revoke a role grant, run `delete from public.superadmins where user_id = 'USER_UID';` in SQL Editor. The database helper `public.is_superadmin()` checks the caller’s current grant. Use it in database policies for future staff tools.
 
 ## Supabase setup for shared room lights
 
