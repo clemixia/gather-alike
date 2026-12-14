@@ -4,6 +4,7 @@
 
 ### Added
 
+- Customize the in-game menus and controls with five home palettes saved on your device.
 - Light and dark mode buttons are available on the login, signup, password recovery, and home onboarding pages.
 - The home sidebar has light and dark mode buttons in both its expanded and collapsed layouts.
 - Emoji reactions play cartoon sound effects in the home, including a double swish for Wave, bubble pops for Two hearts, and a trumpet wah-wah for Crying.

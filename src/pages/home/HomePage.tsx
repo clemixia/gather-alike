@@ -12,6 +12,7 @@ import { usePresence } from '../../features/multiplayer/hooks/usePresence';
 import { useFurniture } from '../../features/furniture/hooks/useFurniture';
 import { useCall } from '../../features/calling/hooks/useCall';
 import { isSupabaseConfigured } from '../../lib/env';
+import { getHomePalette, saveHomePalette } from '../../lib/homePalette';
 import ThemeSwitch from '../../ui/ThemeSwitch';
 import VersionMark from '../../ui/VersionMark';
 import GameCanvas, { type GameCanvasHandle } from './GameCanvas';
@@ -46,6 +47,7 @@ import StandbyOverlay from './StandbyOverlay';
 import Icon from '../../ui/Icon';
 import { HomeSetupError, HomeSetupLoading } from '../couple/HomeOnboarding';
 import '../../styles/hud.css';
+import '../../styles/home-palettes.css';
 
 export default function HomePage() {
   const { session, loading: authLoading, signOut } = useAuth();
@@ -84,6 +86,7 @@ export default function HomePage() {
     setRoomLight,
   } = useRoomLights(couple?.house_id ?? null);
   const [showCustomizer, setShowCustomizer] = useState(false);
+  const [homePalette, setHomePalette] = useState(getHomePalette);
   const [sceneReady, setSceneReady] = useState(false);
   const [partnerCallRange, setPartnerCallRange] = useState<CallRange | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -501,7 +504,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className={`hud-home${touchControls ? ' hud-home--tablet' : ''}`} inert={parked}>
+    <div className={`hud-home${touchControls ? ' hud-home--tablet' : ''}`} data-home-palette={homePalette} inert={parked}>
       <GameCanvas ref={gameRef} sceneConfig={sceneConfig} />
 
       <aside className={`hud-sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`} aria-label="Home controls">
@@ -712,7 +715,7 @@ export default function HomePage() {
       />
 
       {parked && (
-        <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady}
+        <StandbyOverlay status={offline ? 'offline' : 'sleeping'} caller={sleepCaller} ready={sceneReady} palette={homePalette}
           onReturn={() => handleStatusSelection('online')} onStay={() => setSleepNoticeDismissed(true)} />
       )}
 
@@ -721,6 +724,11 @@ export default function HomePage() {
         <AvatarCustomizer
           initial={avatar}
           onSave={handleSaveAvatar}
+          palette={homePalette}
+          onPaletteChange={(palette) => {
+            setHomePalette(palette);
+            saveHomePalette(palette);
+          }}
           onClose={() => setShowCustomizer(false)}
         />
       )}
