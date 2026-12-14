@@ -242,6 +242,7 @@ export default function LandingPage() {
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-shell landing-hero__grid">
             <div className="landing-hero__copy">
+              <VersionMark releaseLabel="See what’s new" />
               <p className="section-kicker">A shared pixel-art home</p>
 
               <h1 id="landing-title">Come home to <em>each other.</em></h1>
@@ -463,8 +464,6 @@ export default function LandingPage() {
             <a href="#faq">Questions</a>
             {!loading && !session && <AuthLink>Log in</AuthLink>}
           </nav>
-
-          <VersionMark releaseLabel="See what’s new" />
         </div>
       </footer>
     </div>

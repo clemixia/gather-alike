@@ -88,7 +88,12 @@ export default function VersionMark({ tone = 'page', releaseLabel }: { tone?: 'h
         rel={tone === 'hud' ? 'noopener' : undefined}
       >
         <span className="version-mark__number">{APP_VERSION}</span>
-        {releaseLabel ? <span>{releaseLabel}</span> : <span className="version-mark__build">Build {APP_BUILD_CODE}</span>}
+        {releaseLabel ? (
+          <>
+            <span>{releaseLabel}</span>
+            <Icon name="arrowRight" size={16} />
+          </>
+        ) : <span className="version-mark__build">Build {APP_BUILD_CODE}</span>}
       </Link>
       {androidUpdate && (
         <a className="version-mark__update" href={androidUpdate.downloadUrl}
