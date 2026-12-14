@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { APP_PAGE_PATHS, RELEASE_NOTES_PATH } from './src/app/paths.ts';
+import { APP_PAGE_PATHS, HELP_PATH, RELEASE_NOTES_PATH } from './src/app/paths.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8')) as { version: string };
@@ -15,7 +15,7 @@ const versionPaths = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)]
   .map(([, version]) => RELEASE_NOTES_PATH + '/' + version);
 const pagePaths = new Set([...APP_PAGE_PATHS, ...versionPaths]);
 const siteUrl = 'https://gather-alike.vercel.app';
-const publicPaths = ['/', RELEASE_NOTES_PATH, ...versionPaths];
+const publicPaths = ['/', HELP_PATH, RELEASE_NOTES_PATH, ...versionPaths];
 const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   publicPaths.map((path) => '  <url><loc>' + siteUrl + path + '</loc></url>').join('\n') + '\n</urlset>\n';

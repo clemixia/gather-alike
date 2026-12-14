@@ -1,0 +1,34 @@
+export const SUPPORT_BUCKET = 'support-attachments';
+export const SUPPORT_IMAGE_LIMIT = 2 * 1024 * 1024;
+export const SUPPORT_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+export const SUPPORT_KINDS = {
+  feedback: 'Feedback',
+  help: 'Help request',
+  report: 'Problem report',
+} as const;
+
+export const SUPPORT_STATUSES = {
+  new: 'New',
+  in_review: 'In review',
+  resolved: 'Resolved',
+} as const;
+
+export type SupportKind = keyof typeof SUPPORT_KINDS;
+export type SupportStatus = keyof typeof SUPPORT_STATUSES;
+
+export type SupportSubmission = {
+  id: string;
+  kind: SupportKind;
+  status: SupportStatus;
+  name: string;
+  email: string | null;
+  rating: number | null;
+  message: string;
+  expected: string | null;
+  steps: string | null;
+  app_version: string | null;
+  browser: string | null;
+  attachment_path: string | null;
+  created_at: string;
+};

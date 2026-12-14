@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ADMIN_LOGIN_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
+import SupportInbox from '../../features/support/SupportInbox';
 import { adminSupabase } from '../../lib/adminSupabase';
 import ThemeSwitch from '../../ui/ThemeSwitch';
 import '../../styles/auth.css';
@@ -54,6 +55,7 @@ function AdminAccess({ email }: { email: string | null }) {
     <>
       <p role="status">Superadmin access is active.</p>
       {email && <p className="muted">Signed in as {email}</p>}
+      <SupportInbox />
     </>
   );
 }
@@ -80,7 +82,7 @@ export default function AdminPage() {
 
   return (
     <main className="page auth-recovery">
-      <section className="card stack" aria-labelledby="admin-title">
+      <section className="card stack support-admin" aria-labelledby="admin-title">
         <ThemeSwitch />
         <h1 id="admin-title">Superadmin</h1>
         {loading ? <p role="status">Checking sign-in…</p> : (

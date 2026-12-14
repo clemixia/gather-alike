@@ -4,6 +4,7 @@
 
 ### Added
 
+- Send feedback from the landing footer, contact us through Help, or report a problem with an optional screenshot. Superadmins can review submissions and track their status in the support inbox.
 - Superadmins can sign in with Google or a password and keep a separate player session in the same browser.
 - Customize the in-game menus and controls with five home palettes saved on your device.
 - Light and dark mode buttons are available on the login, signup, password recovery, and home onboarding pages.

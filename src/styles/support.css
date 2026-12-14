@@ -1,0 +1,239 @@
+.support-page {
+  min-height: 100%;
+}
+
+.support-page__main {
+  padding-block: clamp(30px, 6vw, 76px) calc(48px + env(safe-area-inset-bottom, 0px));
+}
+
+.support-page__heading {
+  margin-bottom: 28px;
+}
+
+.support-page__heading h1 {
+  font-family: var(--display-font);
+  font-size: clamp(2.2rem, 5.5vw, 3.7rem);
+  line-height: 1.1;
+}
+
+.support-page__report {
+  max-width: 690px;
+}
+
+.support-page__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(16px, 3vw, 30px);
+}
+
+.support-surface {
+  padding: clamp(18px, 3vw, 30px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 19px;
+  box-shadow: var(--shadow);
+}
+
+.support-topic {
+  border-bottom: 1px solid var(--border);
+}
+
+.support-topic summary,
+.support-entry summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 750;
+}
+
+.support-topic p {
+  margin: 0 0 14px;
+}
+
+.support-form,
+.support-form__fields {
+  display: grid;
+  gap: 16px;
+}
+
+.support-form__fields,
+.support-rating {
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.support-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.support-field label,
+.support-rating legend {
+  font-weight: 750;
+}
+
+.support-field textarea {
+  resize: vertical;
+}
+
+.support-field input[type='file'] {
+  max-width: 100%;
+  font: inherit;
+  color: var(--text);
+}
+
+.support-field input::file-selector-button {
+  min-height: 44px;
+  margin-right: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sage);
+  color: var(--accent-dark);
+  padding-inline: 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.support-rating__choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.support-rating__choices label {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  padding: 6px 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  text-align: center;
+  cursor: pointer;
+}
+
+.support-rating__choices input {
+  accent-color: var(--accent-dark);
+}
+
+.support-rating__choices label:has(:checked) {
+  background: var(--sage);
+  border-color: var(--accent-dark);
+}
+
+.support-rating__choices small {
+  font-size: 0.75rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.support-form > .button,
+.support-confirmation > .button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.support-reference {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.support-admin {
+  width: min(100%, 870px);
+}
+
+.support-inbox {
+  border-block: 1px solid var(--border);
+  padding-block: 20px;
+  margin-block: 10px;
+}
+
+.support-inbox__filters,
+.support-inbox__pagination,
+.support-entry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.support-inbox select {
+  padding-block: 8px;
+}
+
+.support-inbox__pagination {
+  align-items: center;
+}
+
+.support-entry {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.support-entry summary {
+  padding-inline: 12px;
+  line-height: 1.55;
+}
+
+.support-entry summary > * {
+  display: inline-block;
+  margin-inline: 4px 9px;
+}
+
+.support-entry summary .muted {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.support-entry__body {
+  border-top: 1px solid var(--border);
+  padding: 14px;
+}
+
+.support-message {
+  white-space: pre-wrap;
+}
+
+.support-status {
+  border-radius: 24px;
+  padding: 2px 9px;
+  font-size: 0.8rem;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.support-status[data-status='in_review'] {
+  background: var(--sky);
+  color: var(--slate-ink);
+}
+
+.support-status[data-status='resolved'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.support-attachment button {
+  justify-self: start;
+}
+
+.support-attachment img {
+  max-width: 100%;
+  max-height: 480px;
+  border-radius: 10px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+@media (max-width: 700px) {
+  .support-page__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

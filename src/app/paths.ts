@@ -4,6 +4,8 @@ export const RESET_PASSWORD_PATH = '/reset-password';
 export const AUTH_CALLBACK_PATH = '/auth/callback';
 export const ADMIN_PATH = '/admin';
 export const ADMIN_LOGIN_PATH = `${ADMIN_PATH}/login`;
+export const HELP_PATH = '/help';
+export const REPORT_PROBLEM_PATH = '/report-a-problem';
 
 export const APP_PAGE_PATHS = [
   '/',
@@ -17,5 +19,7 @@ export const APP_PAGE_PATHS = [
   '/home',
   ADMIN_PATH,
   ADMIN_LOGIN_PATH,
+  HELP_PATH,
+  REPORT_PROBLEM_PATH,
   RELEASE_NOTES_PATH,
 ];
