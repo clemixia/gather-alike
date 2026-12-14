@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ADMIN_LOGIN_PATH, ADMIN_PATH, RESET_PASSWORD_PATH } from '../../app/paths';
 import { clearAdminGoogleFlow, readAdminGoogleFlow } from '../../lib/adminGoogleFlow';
+import { finishAdminGoogleSignIn } from '../../lib/adminSupabase';
 import { supabase } from '../../lib/supabase';
 import { isRecoveryCallback } from '../../lib/passwordRecovery';
 import VersionMark from '../../ui/VersionMark';
@@ -23,9 +24,8 @@ export default function AuthCallbackPage() {
         const code = new URLSearchParams(search).get('code');
         window.history.replaceState(window.history.state, '', window.location.pathname);
         const signInError = 'We couldn’t complete Google sign-in. Please try again.';
-        adminCallback.current = code ? import('../../lib/adminSupabase')
-          .then(({ finishAdminGoogleSignIn }) => finishAdminGoogleSignIn(code, adminFlowId))
-          .catch(() => signInError) : Promise.resolve(signInError);
+        adminCallback.current = code ? finishAdminGoogleSignIn(code, adminFlowId).catch(() => signInError)
+          : Promise.resolve(signInError);
       }
       void adminCallback.current.then((error) => {
         if (!active) return;

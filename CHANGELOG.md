@@ -28,6 +28,7 @@ Make the home your own with Oak & Sky, five in-game palettes, and cartoon reacti
 
 ### Fixed
 
+- Signed-in superadmins can return to the dashboard from the public site header. Players with a separate home session can still enter their home from the landing page.
 - Sign-up copy and password autofill match the selected route from the first render. The landing tabs and FAQ keep their associated panels available to assistive technology.
 - Password reset requests show a one-minute retry countdown and a neutral confirmation when Supabase throttles a request. Password login pauses for one minute after five failed attempts within five minutes or when Supabase throttles a login.
 - Unknown URLs, missing files, and unpublished release versions return a page-not-found status. Search engines can read the site’s robots file and sitemap.

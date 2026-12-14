@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { FEEDBACK_PATH, HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
-import { useAuth } from '../../features/auth/hooks/useAuth';
+import { ADMIN_PATH, FEEDBACK_PATH, HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
+import { useSiteAuth } from '../../features/auth/hooks/useSiteAuth';
 import { isSupabaseConfigured } from '../../lib/env';
 import Icon, { type IconName } from '../../ui/Icon';
 import Reveal from '../../ui/Reveal';
@@ -174,7 +174,7 @@ const FAQ = [
 ];
 
 export default function LandingPage() {
-  const { session, loading } = useAuth();
+  const auth = useSiteAuth();
   const configured = isSupabaseConfigured();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [activeFeature, setActiveFeature] = useState(FEATURES[0]!.id);
@@ -216,9 +216,13 @@ export default function LandingPage() {
     tabRefs.current[next]?.focus();
   }
 
-  const primaryCta = session ? (
-    <Link className="button large accent-glow" to="/home">
-      Enter our home
+  const entry = auth.signedIn ? { path: '/home', label: 'Enter our home' }
+    : auth.adminSignedIn ? { path: ADMIN_PATH, label: 'Enter dashboard' } : null;
+  const primaryCta = auth.loading ? (
+    <button className="button large" type="button" disabled>Checking…</button>
+  ) : entry ? (
+    <Link className="button large accent-glow" to={entry.path}>
+      {entry.label}
       <Icon name="arrowRight" size={19} />
     </Link>
   ) : (
@@ -230,7 +234,7 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
-      <SiteHeader signedIn={Boolean(session)} loading={loading}>
+      <SiteHeader {...auth}>
         <nav className="landing-nav__links" aria-label="Sections">
           <a href="#how">How it works</a>
           <a href="#features">What's inside</a>
@@ -422,9 +426,11 @@ export default function LandingPage() {
 
 
                 <div className="hero-actions">
-                  {session ? (
-                    <Link className="button large" to="/home">
-                      Enter our home
+                  {auth.loading ? (
+                    <button className="button large" type="button" disabled>Checking…</button>
+                  ) : entry ? (
+                    <Link className="button large" to={entry.path}>
+                      {entry.label}
                       <Icon name="arrowRight" size={19} />
                     </Link>
                   ) : (

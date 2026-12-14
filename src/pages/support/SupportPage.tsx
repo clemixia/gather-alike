@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { FORGOT_PASSWORD_PATH, HELP_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
-import { useAuth } from '../../features/auth/hooks/useAuth';
+import { useSiteAuth } from '../../features/auth/hooks/useSiteAuth';
 import SupportForm from '../../features/support/SupportForm';
 import type { SupportKind } from '../../features/support/support';
 import SiteHeader from '../landing/SiteHeader';
@@ -32,7 +32,7 @@ const PAGE_COPY = {
 };
 
 export default function SupportPage({ kind }: { kind: SupportKind }) {
-  const { session, loading } = useAuth();
+  const auth = useSiteAuth();
   const help = kind === 'help';
   const { title, description, formLabel } = PAGE_COPY[kind];
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,7 +44,7 @@ export default function SupportPage({ kind }: { kind: SupportKind }) {
 
   return (
     <div className="landing support-page">
-      <SiteHeader signedIn={Boolean(session)} loading={loading} />
+      <SiteHeader {...auth} />
       <main className="landing-shell support-page__main">
         <div className="support-page__heading stack">
           <Link to="/">Back to Our Tiny Home</Link>
