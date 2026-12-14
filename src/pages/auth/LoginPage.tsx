@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { FORGOT_PASSWORD_PATH } from '../../app/paths';
+import { ADMIN_LOGIN_PATH, FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
 import { clearAdminGoogleFlow } from '../../lib/adminGoogleFlow';
@@ -300,6 +300,13 @@ export default function LoginPage() {
               </span>
             ) : <span>After this you will name your home and invite your partner with a private code.</span>}
           </p>
+
+          {mode === 'signin' && (
+            <Link className="button secondary auth__staff-login" to={ADMIN_LOGIN_PATH}>
+              <Icon name="lock" size={18} />
+              Superadmin login
+            </Link>
+          )}
         </div>
         <footer className="auth__footer"><VersionMark /></footer>
       </main>

@@ -578,6 +578,10 @@
   text-align: center;
 }
 
+.auth__staff-login {
+  margin-top: 14px;
+}
+
 .auth .link-button {
   appearance: none;
   border: none;
