@@ -110,6 +110,14 @@
   padding: clamp(22px, 4vw, 42px);
 }
 
+.onboarding__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .onboarding__brand {
   display: flex;
   align-items: center;
