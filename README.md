@@ -39,6 +39,12 @@ To test Feedback, Help, and Report a problem locally, set `VITE_SUPABASE_URL` an
 4. In **Accounts → Create test account**, use a reserved email such as `alex@example.test` and a strong test password. The tool confirms the synthetic account through Supabase Auth. Sign in on `/login` with the resulting test credentials.
 5. In **Couples → Create test couple**, enter the emails of two confirmed, unpaired accounts created through the test account tool. Both accounts can then enter the new home through `/home`.
 
+## Manage resolved submissions and test accounts
+
+1. Run the [recycle bin and test account deletion migration](supabase/migrations/20261214030000_admin_recycle_bin.sql) after the admin dashboard migration.
+2. In **Support inbox → Inbox**, set a submission to **Resolved** or choose **Delete submission** to move it to **Recycle bin**. Use **Restore to inbox** to bring it back. Restoring a resolved submission reopens it as **In review**. **Audit** shows the submission reference, action, staff email, and time for each new change.
+3. In **Accounts**, expand a test account and choose **Delete test account**. This permanently removes its login, profile, sent messages, invitations it created, and home membership. It uses the same server credentials as test account creation.
+
 ## Supabase setup for shared room lights
 
 1. Open the Supabase project the app already uses and go to **SQL Editor → New query**.

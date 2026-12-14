@@ -4,12 +4,27 @@ import { readJsonBody, sendJson } from '../server/http.js';
 const TEST_EMAIL = /^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.test$/i;
 const AUTH_OPTIONS = { persistSession: false, autoRefreshToken: false };
 const MAX_BODY_BYTES = 4096;
+const USER_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+async function deleteTestAccount(body, caller, service, response) {
+  const id = body?.id;
+  if (typeof id !== 'string' || !USER_ID.test(id)) return sendJson(response, 400, { error: 'Select a valid test account.' });
+  const { data: canDelete, error: checkError } = await caller.rpc('admin_check_test_account_delete', { p_user_id: id });
+  if (checkError?.code === '42501') return sendJson(response, 403, { error: checkError.message });
+  if (checkError?.code === 'PGRST202') return sendJson(response, 503, { error: 'Run the recycle bin and test account deletion migration first.' });
+  if (checkError) return sendJson(response, 503, { error: 'Couldn’t verify that this test account can be deleted.' });
+  if (!canDelete) return sendJson(response, 200, { id });
+
+  const { error } = await service.auth.admin.deleteUser(id);
+  if (error && error.code !== 'user_not_found') return sendJson(response, 503, { error: 'Couldn’t delete the test account. Please try again.' });
+  return sendJson(response, 200, { id });
+}
 
 export async function handleAdminTestAccount(request, response, env) {
   response.setHeader('Cache-Control', 'no-store');
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST');
-    return sendJson(response, 405, { error: 'Use POST to create a test account.' });
+  if (request.method !== 'POST' && request.method !== 'DELETE') {
+    response.setHeader('Allow', 'POST, DELETE');
+    return sendJson(response, 405, { error: 'Use POST to create or DELETE to remove a test account.' });
   }
 
   const authorization = request.headers.authorization;
@@ -21,7 +36,7 @@ export async function handleAdminTestAccount(request, response, env) {
   const publicKey = env.VITE_SUPABASE_ANON_KEY;
   const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !publicKey || !serviceKey) {
-    return sendJson(response, 503, { error: 'Test account creation needs the server-side Supabase key.' });
+    return sendJson(response, 503, { error: 'Test account management needs the server-side Supabase key.' });
   }
 
   try {
@@ -43,6 +58,10 @@ export async function handleAdminTestAccount(request, response, env) {
       return sendJson(response, 400, { error: 'Send a valid JSON request.' });
     }
     if (body === undefined) return sendJson(response, 413, { error: 'The test account request is too large.' });
+    if (request.method === 'DELETE') {
+      const service = createClient(url, serviceKey, { auth: AUTH_OPTIONS });
+      return await deleteTestAccount(body, caller, service, response);
+    }
 
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -72,7 +91,7 @@ export async function handleAdminTestAccount(request, response, env) {
     if (error || !data.user) return sendJson(response, 503, { error: 'Couldn’t create the test account. Check that the dashboard migration is installed before retrying.' });
     return sendJson(response, 201, { id: data.user.id, email });
   } catch {
-    return sendJson(response, 503, { error: 'Couldn’t create the test account. Please try again.' });
+    return sendJson(response, 503, { error: 'Couldn’t complete the test account request. Please try again.' });
   }
 }
 

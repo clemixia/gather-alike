@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ADMIN_PATH } from '../../app/paths';
 import { adminSupabase } from '../../lib/adminSupabase';
 import { friendlyError } from '../../lib/errors';
-import { TestAccountForm, TestCoupleForm } from './AdminProvisioning';
+import { DeleteTestAccount, TestAccountForm, TestCoupleForm } from './AdminProvisioning';
 
 const PAGE_SIZE = 20;
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -74,7 +74,7 @@ function NameForm({ row, onSaved }: { row: Account | Couple; onSaved: (name: str
   );
 }
 
-function AccountRow({ row, onSaved }: { row: Account; onSaved: (name: string) => void }) {
+function AccountRow({ row, onSaved, onDeleted }: { row: Account; onSaved: (name: string) => void; onDeleted: () => void }) {
   return (
     <details className="admin-entry">
       <summary>
@@ -91,6 +91,7 @@ function AccountRow({ row, onSaved }: { row: Account; onSaved: (name: string) =>
         </dl>
         {row.couple_id && <Link to={`${ADMIN_PATH}?view=couples&search=${encodeURIComponent(row.couple_id)}`}>View couple</Link>}
         <NameForm row={row} onSaved={onSaved} />
+        {row.test_account && <DeleteTestAccount id={row.id} label={row.email ?? row.display_name ?? 'this test account'} onDeleted={onDeleted} />}
       </div>
     </details>
   );
@@ -135,6 +136,7 @@ export default function AdminDirectory({ kind, initialSearch }: { kind: 'account
   const [onlyTests, setOnlyTests] = useState(false);
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState('');
   const [result, setResult] = useState<{ key: string; rows: (Account | Couple)[]; error: boolean }>();
   const requestKey = JSON.stringify([kind, search, onlyTests, page, revision]);
   const loading = result?.key !== requestKey;
@@ -193,6 +195,7 @@ export default function AdminDirectory({ kind, initialSearch }: { kind: 'account
           }} /> Test accounts only
         </label>}
       </form>
+      {notice && <p role="status">{notice}</p>}
       {loading && <p role="status">Loading {kind}…</p>}
       {!loading && (result.error ? (
         <div className="stack">
@@ -201,7 +204,10 @@ export default function AdminDirectory({ kind, initialSearch }: { kind: 'account
         </div>
       ) : rows.length === 0 && <p role="status" className="muted">No {kind} match this search.</p>)}
       {rows.slice(0, PAGE_SIZE).map((row) => 'email' in row
-        ? <AccountRow key={row.id} row={row} onSaved={(name) => updateName(row.id, name)} />
+        ? <AccountRow key={row.id} row={row} onSaved={(name) => updateName(row.id, name)} onDeleted={() => {
+          setNotice('Test account deleted.');
+          refresh();
+        }} />
         : <CoupleRow key={row.id} row={row} onSaved={(name) => updateName(row.id, name)} />)}
       {(page > 0 || rows.length > PAGE_SIZE) && (
         <div className="admin-pagination">

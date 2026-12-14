@@ -2,6 +2,49 @@ import { useId, useState, type FormEvent } from 'react';
 import { adminSupabase } from '../../lib/adminSupabase';
 import { friendlyError } from '../../lib/errors';
 
+async function requestTestAccount(method: 'POST' | 'DELETE', body: object) {
+  const { data: { session } } = await adminSupabase.auth.getSession();
+  if (!session) throw new Error('Sign in again as a superadmin.');
+  const result = await fetch('/api/admin-test-account', {
+    method,
+    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await result.json().catch(() => null);
+  if (!result.ok || typeof data?.id !== 'string') {
+    throw new Error(typeof data?.error === 'string' ? data.error : 'Couldn’t complete the test account request.');
+  }
+  return data;
+}
+
+export function DeleteTestAccount({ id, label, onDeleted }: { id: string; label: string; onDeleted: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    if (pending || !window.confirm(`Permanently delete ${label}? This removes the test login, profile, sent messages, invitations it created, and home membership.`)) return;
+    setPending(true);
+    setError('');
+    try {
+      await requestTestAccount('DELETE', { id });
+      onDeleted();
+    } catch (error) {
+      setError(friendlyError(error));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <button type="button" className="button danger small" disabled={pending} onClick={() => void remove()}>
+        {pending ? 'Deleting…' : 'Delete test account'}
+      </button>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export function TestAccountForm({ onCreated }: { onCreated: () => void }) {
   const id = useId();
   const [password, setPassword] = useState('');
@@ -19,17 +62,8 @@ export function TestAccountForm({ onCreated }: { onCreated: () => void }) {
     setError('');
     setCreated(undefined);
     try {
-      const { data: { session } } = await adminSupabase.auth.getSession();
-      if (!session) throw new Error('Sign in again as a superadmin.');
-      const result = await fetch('/api/admin-test-account', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: fields.get('name'), email: fields.get('email'), password }),
-      });
-      const data = await result.json().catch(() => null);
-      if (!result.ok || typeof data?.email !== 'string') {
-        throw new Error(typeof data?.error === 'string' ? data.error : 'Couldn’t create the test account.');
-      }
+      const data = await requestTestAccount('POST', { name: fields.get('name'), email: fields.get('email'), password });
+      if (typeof data.email !== 'string') throw new Error('Couldn’t create the test account.');
       setCreated({ email: data.email, password });
       form.reset();
       setPassword('');

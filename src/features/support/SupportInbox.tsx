@@ -1,14 +1,15 @@
 import { useEffect, useId, useState } from 'react';
 import { adminSupabase } from '../../lib/adminSupabase';
-import { SUPPORT_BUCKET, SUPPORT_KINDS, SUPPORT_STATUSES, type SupportKind, type SupportStatus, type SupportSubmission } from './support';
+import { SUPPORT_ACTIVITY_LABELS, SUPPORT_BUCKET, SUPPORT_KINDS, SUPPORT_STATUSES, type SupportKind, type SupportStatus, type SupportSubmission } from './support';
 import '../../styles/support.css';
 
 const PER_PAGE = 20;
 const DATES = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+type SubmissionAction = SupportStatus | 'delete' | 'restore';
 
-function SubmissionDetails({ submission, onStatusChange }: {
+function SubmissionDetails({ submission, onChange }: {
   submission: SupportSubmission;
-  onStatusChange: (status: SupportStatus) => void;
+  onChange: (action: SubmissionAction) => void;
 }) {
   const statusId = useId();
   const [saving, setSaving] = useState(false);
@@ -18,18 +19,23 @@ function SubmissionDetails({ submission, onStatusChange }: {
   const [notice, setNotice] = useState('');
   const [statusError, setStatusError] = useState('');
 
-  async function changeStatus(status: SupportStatus) {
+  async function change(action: SubmissionAction) {
     setSaving(true);
     setNotice('');
     setStatusError('');
     try {
-      const { data, error } = await adminSupabase.from('support_submissions')
-        .update({ status }).eq('id', submission.id).select('status').single();
-      if (error || !data) throw new Error('Status update failed');
-      setNotice('Status saved.');
-      onStatusChange(status);
+      if (action === 'delete' || action === 'restore') {
+        const { error } = await adminSupabase.rpc('admin_move_support_submission', { p_id: submission.id, p_action: action });
+        if (error) throw error;
+      } else {
+        const { error } = await adminSupabase.from('support_submissions')
+          .update({ status: action }).eq('id', submission.id).select('status').single();
+        if (error) throw error;
+        if (action !== 'resolved') setNotice('Status saved.');
+      }
+      onChange(action);
     } catch {
-      setStatusError('Couldn’t update the status. Please try again.');
+      setStatusError('Couldn’t update the submission. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -57,8 +63,12 @@ function SubmissionDetails({ submission, onStatusChange }: {
       <summary>
         <span className="support-entry__name">{submission.name}</span>
         <span className="muted">{SUPPORT_KINDS[submission.kind]}{submission.rating && ` · ${submission.rating}/5`}</span>
-        <span className="support-status" data-status={submission.status}>{SUPPORT_STATUSES[submission.status]}</span>
-        <time className="muted" dateTime={submission.created_at}>{DATES.format(new Date(submission.created_at))}</time>
+        <span className="support-status" data-status={submission.status}>
+          {submission.trashed_at && submission.status !== 'resolved' ? 'Deleted' : SUPPORT_STATUSES[submission.status]}
+        </span>
+        <time className="muted" dateTime={submission.trashed_at ?? submission.created_at}>
+          {DATES.format(new Date(submission.trashed_at ?? submission.created_at))}
+        </time>
       </summary>
       <div className="support-entry__body stack">
         <p className="support-message">{submission.message}</p>
@@ -79,14 +89,23 @@ function SubmissionDetails({ submission, onStatusChange }: {
           </div>
         )}
         <div className="support-entry__actions">
-          <div className="support-field">
-            <label htmlFor={statusId}>Status</label>
-            <select id={statusId} className="input" value={submission.status} disabled={saving}
-              onChange={(event) => void changeStatus(event.target.value as SupportStatus)}>
-              {Object.entries(SUPPORT_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          {submission.email && <a className="button secondary small" href={`mailto:${encodeURIComponent(submission.email).replace('%40', '@')}`}>Reply by email</a>}
+          {submission.trashed_at ? (
+            <button type="button" className="button secondary small" disabled={saving} onClick={() => void change('restore')}>
+              Restore to inbox
+            </button>
+          ) : (
+            <>
+              <div className="support-field">
+                <label htmlFor={statusId}>Status</label>
+                <select id={statusId} className="input" value={submission.status} disabled={saving}
+                  onChange={(event) => void change(event.target.value as SupportStatus)}>
+                  {Object.entries(SUPPORT_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
+              {submission.email && <a className="button secondary small" href={`mailto:${encodeURIComponent(submission.email).replace('%40', '@')}`}>Reply by email</a>}
+              <button type="button" className="button danger small" disabled={saving} onClick={() => void change('delete')}>Delete submission</button>
+            </>
+          )}
         </div>
         {notice && <p role="status">{notice}</p>}
         {statusError && <p className="error" role="alert">{statusError}</p>}
@@ -96,7 +115,23 @@ function SubmissionDetails({ submission, onStatusChange }: {
   );
 }
 
-export default function SupportInbox() {
+function Pagination({ page, setPage, hasNext, loading }: {
+  page: number;
+  setPage: (page: number) => void;
+  hasNext: boolean;
+  loading: boolean;
+}) {
+  if (page === 0 && !hasNext) return null;
+  return (
+    <div className="support-inbox__pagination">
+      <button type="button" className="button secondary small" disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>Page {page + 1}</span>
+      <button type="button" className="button secondary small" disabled={loading || !hasNext} onClick={() => setPage(page + 1)}>Next</button>
+    </div>
+  );
+}
+
+function SubmissionList({ trash, setNotice }: { trash: boolean; setNotice: (notice: string) => void }) {
   const id = useId();
   const [kind, setKind] = useState<SupportKind | ''>('');
   const [status, setStatus] = useState<SupportStatus | ''>('');
@@ -111,10 +146,11 @@ export default function SupportInbox() {
     const controller = new AbortController();
     async function load() {
       try {
-        let query = adminSupabase.from('support_submissions').select('*');
+        const submissions = adminSupabase.from('support_submissions').select('*');
+        let query = trash ? submissions.not('trashed_at', 'is', null) : submissions.is('trashed_at', null);
         if (kind) query = query.eq('kind', kind);
         if (status) query = query.eq('status', status);
-        const { data, error } = await query.order('created_at', { ascending: false }).order('id', { ascending: false })
+        const { data, error } = await query.order(trash ? 'trashed_at' : 'created_at', { ascending: false }).order('id', { ascending: false })
           .range(page * PER_PAGE, (page + 1) * PER_PAGE).abortSignal(controller.signal);
         if (!controller.signal.aborted) setResult({ key, rows: data ?? [], error: Boolean(error) });
       } catch {
@@ -123,11 +159,10 @@ export default function SupportInbox() {
     }
     void load();
     return () => controller.abort();
-  }, [key, kind, status, page]);
+  }, [key, kind, status, page, trash]);
 
   return (
-    <section className="support-inbox stack" aria-labelledby="support-inbox-title">
-      <h2 id="support-inbox-title">Support inbox</h2>
+    <>
       <div className="support-inbox__filters">
         <div className="support-field">
           <label htmlFor={`${id}-type`}>Type</label>
@@ -146,7 +181,8 @@ export default function SupportInbox() {
             setPage(0);
           }}>
             <option value="">All statuses</option>
-            {Object.entries(SUPPORT_STATUSES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(SUPPORT_STATUSES).filter(([value]) => trash || value !== 'resolved')
+              .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <button className="button secondary small" type="button" disabled={loading} onClick={() => {
@@ -156,26 +192,101 @@ export default function SupportInbox() {
       </div>
       {loading && <p role="status">Loading submissions…</p>}
       {!loading && (result.error ? (
-        <p role="alert">Couldn’t load the support inbox. Try refreshing.</p>
-      ) : rows.length === 0 && <p role="status" className="muted">No submissions match these filters.</p>)}
+        <p role="alert">Couldn’t load the submissions. Try refreshing.</p>
+      ) : rows.length === 0 && <p role="status" className="muted">{trash && !kind && !status ? 'The recycle bin is empty.' : 'No submissions match these filters.'}</p>)}
       {rows.slice(0, PER_PAGE).map((entry) => (
-        <SubmissionDetails key={entry.id} submission={entry} onStatusChange={(next) => {
-          if (status && status !== next) setRequest((current) => current + 1);
+        <SubmissionDetails key={entry.id} submission={entry} onChange={(action) => {
+          if (action === 'delete' || action === 'resolved' || action === 'restore') {
+            setNotice(action === 'restore' ? 'Submission restored to the inbox.' : action === 'resolved'
+              ? 'Submission resolved and moved to the recycle bin.' : 'Submission moved to the recycle bin.');
+            if (page > 0 && rows.length === 1) setPage((current) => current - 1);
+            setRequest((current) => current + 1);
+          } else if (status && status !== action) setRequest((current) => current + 1);
           else setResult((current) => current && {
             ...current,
-            rows: current.rows.map((row) => row.id === entry.id ? { ...row, status: next } : row),
+            rows: current.rows.map((row) => row.id === entry.id ? { ...row, status: action } : row),
           });
         }} />
       ))}
-      {(page > 0 || rows.length > PER_PAGE) && (
-        <div className="support-inbox__pagination">
-          <button type="button" className="button secondary small" disabled={loading || !page}
-            onClick={() => setPage((current) => current - 1)}>Previous</button>
-          <span>Page {page + 1}</span>
-          <button type="button" className="button secondary small" disabled={loading || rows.length <= PER_PAGE}
-            onClick={() => setPage((current) => current + 1)}>Next</button>
-        </div>
-      )}
+      <Pagination page={page} setPage={setPage} hasNext={rows.length > PER_PAGE} loading={loading} />
+    </>
+  );
+}
+
+type AuditEvent = {
+  id: number;
+  action: keyof typeof SUPPORT_ACTIVITY_LABELS;
+  label: string;
+  target_id: string;
+  actor_email: string | null;
+  created_at: string;
+};
+
+function SupportAudit() {
+  const [page, setPage] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ page: number; attempt: number; rows: AuditEvent[]; error: boolean }>();
+  const loading = result?.page !== page || result?.attempt !== attempt;
+  const rows = loading ? [] : result.rows;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const { data, error } = await adminSupabase.rpc('admin_list_support_audit', { p_offset: page * PER_PAGE }).abortSignal(controller.signal);
+        if (!controller.signal.aborted) setResult({ page, attempt, rows: data ?? [], error: Boolean(error) });
+      } catch {
+        if (!controller.signal.aborted) setResult({ page, attempt, rows: [], error: true });
+      }
+    })();
+    return () => controller.abort();
+  }, [page, attempt]);
+
+  return (
+    <>
+      <button type="button" className="button secondary small" disabled={loading} onClick={() => setAttempt((current) => current + 1)}>Refresh audit</button>
+      {loading && <p role="status">Loading audit…</p>}
+      {!loading && (result.error ? <p role="alert">Couldn’t load the audit. Try refreshing.</p>
+        : rows.length === 0 && <p className="muted">No support changes recorded yet.</p>)}
+      <ul className="admin-activity support-audit">
+        {rows.slice(0, PER_PAGE).map((event) => (
+          <li key={event.id}>
+            <div>
+              <strong>{event.label}</strong>
+              <p>{SUPPORT_ACTIVITY_LABELS[event.action]}</p>
+              <small className="muted support-reference">Reference {event.target_id}</small>
+            </div>
+            <div className="muted">
+              <time dateTime={event.created_at}>{DATES.format(new Date(event.created_at))}</time>
+              <p>{event.actor_email ?? 'Former admin'}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Pagination page={page} setPage={setPage} hasNext={rows.length > PER_PAGE} loading={loading} />
+    </>
+  );
+}
+
+const SUPPORT_VIEWS = { inbox: 'Inbox', trash: 'Recycle bin', audit: 'Audit' } as const;
+
+export default function SupportInbox() {
+  const [view, setView] = useState<keyof typeof SUPPORT_VIEWS>('inbox');
+  const [notice, setNotice] = useState('');
+
+  return (
+    <section className="support-inbox stack" aria-labelledby="support-inbox-title">
+      <h2 id="support-inbox-title">Support inbox</h2>
+      <div className="support-inbox__views" role="group" aria-label="Support views">
+        {Object.entries(SUPPORT_VIEWS).map(([value, label]) => (
+          <button key={value} type="button" className="button secondary small" aria-pressed={view === value} onClick={() => {
+            setView(value as keyof typeof SUPPORT_VIEWS);
+            setNotice('');
+          }}>{label}</button>
+        ))}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      {view === 'audit' ? <SupportAudit /> : <SubmissionList key={view} trash={view === 'trash'} setNotice={setNotice} />}
     </section>
   );
 }

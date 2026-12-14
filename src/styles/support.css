@@ -150,6 +150,7 @@
   margin-block: 10px;
 }
 
+.support-inbox__views,
 .support-inbox__filters,
 .support-inbox__pagination,
 .support-entry__actions {
@@ -157,6 +158,11 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 10px;
+}
+
+.support-inbox__views button[aria-pressed='true'] {
+  background: var(--sage);
+  border-color: var(--accent-dark);
 }
 
 .support-inbox select {

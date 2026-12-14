@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ADMIN_PATH } from '../../app/paths';
 import SupportInbox from '../../features/support/SupportInbox';
+import { SUPPORT_ACTIVITY_LABELS } from '../../features/support/support';
 import { adminSupabase } from '../../lib/adminSupabase';
 import Icon, { type IconName } from '../../ui/Icon';
 import AdminDirectory from './AdminDirectory';
@@ -18,6 +19,7 @@ const ACTIVITY_LABELS = {
   test_couple_created: 'Test couple created',
   display_name_updated: 'Display name updated',
   couple_renamed: 'Home renamed',
+  ...SUPPORT_ACTIVITY_LABELS,
 };
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -76,7 +78,7 @@ function AdminOverview() {
       {overview && (
         <section className="admin-panel stack" aria-labelledby="admin-activity-title">
           <h3 id="admin-activity-title">Recent admin activity</h3>
-          {overview.activity.length === 0 && <p className="muted">No account or couple changes yet.</p>}
+          {overview.activity.length === 0 && <p className="muted">No admin changes recorded yet.</p>}
           {overview.activity.length > 0 && <ul className="admin-activity">
             {overview.activity.map((event) => (
               <li key={event.id}>
