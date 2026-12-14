@@ -14,6 +14,7 @@
 
 ### Changed
 
+- The landing footer links to the release archive, and the chat preview uses readable colors in both modes.
 - Switching between light and dark mode reveals the destination theme as the ripple crosses the page.
 - The landing page uses a sage backdrop in light mode and a forest backdrop in dark mode. The framed house preview uses the same shaded grass in both modes. The theme follows your device until you pick one.
 - Oak & Sky brings warm cream, moss green, and oak to the website, with ivory panels and slate-blue controls in the home.

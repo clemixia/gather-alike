@@ -745,8 +745,7 @@
   font: inherit;
   color: var(--ink);
   cursor: pointer;
-  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease,
-    background 160ms ease;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .feature-tab:hover {
@@ -773,12 +772,6 @@
   display: grid;
   place-items: center;
   border-radius: 13px;
-  background: var(--sage);
-  color: var(--accent-dark);
-  transition: background 160ms ease, color 160ms ease;
-}
-
-.feature-tab[aria-selected='true'] .feature-tab__icon {
   background: var(--sage);
   color: var(--accent-dark);
 }
@@ -894,7 +887,8 @@
   line-height: 1.4;
   max-width: 82%;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card);
+  color: var(--ink);
 }
 
 .chat-bubble--them {
@@ -974,7 +968,7 @@
   background: var(--sage);
   color: var(--accent-dark);
   font-weight: 800;
-  transition: transform 220ms ease, background 220ms ease;
+  transition: transform 220ms ease;
 }
 
 .faq-item.is-open .faq-trigger__mark {
@@ -1051,35 +1045,35 @@
 
 .landing-footer {
   border-top: 1px solid var(--border);
-  padding: 30px 0 calc(42px + env(safe-area-inset-bottom, 0px));
+  padding: 22px 0 calc(22px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
 }
 
 .landing-footer__inner {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px 24px;
   align-items: center;
   justify-content: space-between;
 }
 
-.landing-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-}
-
 .landing-footer a {
-  color: var(--muted);
-  font-weight: 700;
-  font-size: 0.93rem;
+  min-height: 44px;
 }
 
-.landing-footer a:hover {
+.landing-footer__release {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--accent-dark);
+  font-size: 0.9rem;
+  font-weight: 750;
 }
 
-.landing-footer small {
-  color: var(--muted);
+.landing-footer a:focus-visible {
+  outline: 2px solid var(--slate);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
 @media (forced-colors: active) {

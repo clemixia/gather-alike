@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { RELEASE_NOTES_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { isSupabaseConfigured } from '../../lib/env';
 import Icon, { type IconName } from '../../ui/Icon';
@@ -458,12 +459,10 @@ export default function LandingPage() {
             Our Tiny Home
           </Link>
 
-          <nav aria-label="Footer">
-            <a href="#how">How it works</a>
-            <a href="#features">What's inside</a>
-            <a href="#faq">Questions</a>
-            {!loading && !session && <AuthLink>Log in</AuthLink>}
-          </nav>
+          <Link className="landing-footer__release" to={RELEASE_NOTES_PATH}>
+            Release notes
+            <Icon name="arrowRight" size={16} />
+          </Link>
         </div>
       </footer>
     </div>
