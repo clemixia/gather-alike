@@ -221,6 +221,32 @@
   padding: 7px 8px 0;
 }
 
+.hud-sidebar__theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.hud-sidebar.is-collapsed .hud-sidebar__theme {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.hud-sidebar.is-collapsed .hud-sidebar__theme-label {
+  display: none;
+}
+
+.hud-sidebar.is-collapsed .hud-sidebar__theme .theme-switch {
+  flex-direction: column;
+  padding: 2px;
+}
+
 .version-mark--hud {
   --version-text: var(--muted);
   justify-content: space-between;

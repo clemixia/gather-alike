@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getTheme, setTheme, subscribeTheme } from '../lib/theme';
 import Icon from './Icon';
+import '../styles/theme-switch.css';
 
 export default function ThemeSwitch() {
   const theme = useSyncExternalStore(subscribeTheme, getTheme);

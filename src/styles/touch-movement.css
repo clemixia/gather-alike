@@ -103,6 +103,19 @@
     - var(--hud-room-light-height) - var(--hud-room-gap) - 10px));
 }
 
+@media (max-height: 520px) {
+  .hud-home--tablet .hud-sidebar__panel {
+    grid-template-rows: repeat(3, max-content);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .hud-home--tablet .hud-sidebar__content {
+    overflow: visible;
+  }
+}
+
 @media (max-width: 1024px) {
   .hud-home--tablet .call-panel--fullscreen {
     max-height: calc(100dvh - var(--call-stage-top) - var(--hud-room-bottom));
