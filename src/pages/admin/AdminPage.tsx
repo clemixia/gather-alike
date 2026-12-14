@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ADMIN_LOGIN_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
-import SupportInbox from '../../features/support/SupportInbox';
 import { adminSupabase } from '../../lib/adminSupabase';
 import ThemeSwitch from '../../ui/ThemeSwitch';
+import AdminDashboard from './AdminDashboard';
 import '../../styles/auth.css';
+import '../../styles/admin.css';
 
 type Access = 'checking' | 'allowed' | 'denied' | 'unavailable';
 
-function AdminAccess({ email }: { email: string | null }) {
+function AdminAccess() {
   const [access, setAccess] = useState<Access>('checking');
   const [attempt, setAttempt] = useState(0);
 
@@ -51,13 +52,7 @@ function AdminAccess({ email }: { email: string | null }) {
     return <p role="status">This account doesn’t have superadmin access.</p>;
   }
 
-  return (
-    <>
-      <p role="status">Superadmin access is active.</p>
-      {email && <p className="muted">Signed in as {email}</p>}
-      <SupportInbox />
-    </>
-  );
+  return <AdminDashboard />;
 }
 
 export default function AdminPage() {
@@ -81,21 +76,24 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="page auth-recovery">
-      <section className="card stack support-admin" aria-labelledby="admin-title">
-        <ThemeSwitch />
-        <h1 id="admin-title">Superadmin</h1>
-        {loading ? <p role="status">Checking sign-in…</p> : (
-          <>
-            <AdminAccess key={userId} email={email} />
-            <button type="button" className="button secondary" disabled={signingOut} onClick={() => void logOut()}>
-              {signingOut ? 'Logging out…' : 'Log out of superadmin'}
-            </button>
-            {signOutError && <p role="alert">We couldn’t log out. Please try again.</p>}
-          </>
-        )}
-        <Link to="/">Back to Our Tiny Home</Link>
-      </section>
+    <main className="admin-page" aria-labelledby="admin-title">
+      <header className="admin-header">
+        <div>
+          <Link className="admin-brand" to="/">
+            <img src="/assets/logo/logo.png" alt="" width={26} height={26} /> Our Tiny Home
+          </Link>
+          <h1 id="admin-title">Superadmin dashboard</h1>
+          {email && <p className="muted admin-email">{email}</p>}
+        </div>
+        <div className="admin-header__actions">
+          <ThemeSwitch />
+          {userId && <button type="button" className="button secondary small" disabled={signingOut} onClick={() => void logOut()}>
+            {signingOut ? 'Logging out…' : 'Log out of superadmin'}
+          </button>}
+        </div>
+      </header>
+      {signOutError && <p role="alert">We couldn’t log out. Please try again.</p>}
+      {loading ? <p role="status">Checking sign-in…</p> : <AdminAccess key={userId} />}
     </main>
   );
 }

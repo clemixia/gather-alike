@@ -144,10 +144,6 @@
   overflow-wrap: anywhere;
 }
 
-.support-admin {
-  width: min(100%, 870px);
-}
-
 .support-inbox {
   border-block: 1px solid var(--border);
   padding-block: 20px;
