@@ -29,6 +29,8 @@ To revoke a role grant, run `delete from public.superadmins where user_id = 'USE
 
 The public submission endpoint allows five attempts per hour per client IP. It stores a keyed hash for rate limiting. Screenshots are limited to 2 MB and can be opened by superadmins through short-lived links. Help requests require an email address for replies. Problem reports accept an optional email and include the app version and browser.
 
+To test Feedback, Help, and Report a problem locally, set `VITE_SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for the same project in your ignored `.env` or `.env.local`. Run `npm run dev`, then open `http://localhost:5173`. Your submissions go to that Supabase project's support inbox.
+
 ## Set up the superadmin dashboard
 
 1. Run the [admin dashboard migration](supabase/migrations/20261214020000_admin_dashboard.sql) in the deployment's Supabase project after the superadmin and support inbox migrations.

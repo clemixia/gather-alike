@@ -1,29 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
+import { readJsonBody, sendJson } from '../server/http.js';
 
 const TEST_EMAIL = /^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.test$/i;
 const AUTH_OPTIONS = { persistSession: false, autoRefreshToken: false };
 const MAX_BODY_BYTES = 4096;
-
-function sendJson(response, status, body) {
-  response.statusCode = status;
-  response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(JSON.stringify(body));
-}
-
-async function readBody(request) {
-  // Vercel provides a parsed body. The Vite dev server passes the Node request stream.
-  if (request.body !== undefined) return request.body;
-
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    bytes += chunk.length;
-    if (bytes > MAX_BODY_BYTES) return undefined;
-    chunks.push(chunk);
-  }
-
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-}
 
 export async function handleAdminTestAccount(request, response, env) {
   response.setHeader('Cache-Control', 'no-store');
@@ -57,7 +37,7 @@ export async function handleAdminTestAccount(request, response, env) {
 
     let body;
     try {
-      body = await readBody(request);
+      body = await readJsonBody(request, MAX_BODY_BYTES);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       return sendJson(response, 400, { error: 'Send a valid JSON request.' });

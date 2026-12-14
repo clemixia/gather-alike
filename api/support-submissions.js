@@ -1,10 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
+import { readJsonBody, sendJson } from '../server/http.js';
 
 const BUCKET = 'support-attachments';
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_BASE64_LENGTH = 4 * Math.ceil(MAX_IMAGE_BYTES / 3);
+const MAX_BODY_BYTES = MAX_BASE64_LENGTH + 64 * 1024;
 const KINDS = { feedback: 'Feedback', help: 'Help request', report: 'Problem report' };
 const UUID_V4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -69,10 +71,10 @@ function readSubmission(body, headers) {
   };
 }
 
-async function notifySupport(record) {
-  const key = process.env.SUPPORT_RESEND_API_KEY;
-  const from = process.env.SUPPORT_EMAIL_FROM;
-  const to = process.env.SUPPORT_EMAIL_TO;
+async function notifySupport(record, env) {
+  const key = env.SUPPORT_RESEND_API_KEY;
+  const from = env.SUPPORT_EMAIL_FROM;
+  const to = env.SUPPORT_EMAIL_TO;
   if (!key || !from || !to) return;
 
   try {
@@ -91,51 +93,52 @@ async function notifySupport(record) {
   }
 }
 
-export default async function handler(request, response) {
+export async function handleSupportSubmission(request, response, env) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST');
-    return response.status(405).json({ error: 'Use POST to send a submission.' });
+    return sendJson(response, 405, { error: 'Use POST to send a submission.' });
   }
 
   if (request.headers['sec-fetch-site'] === 'cross-site') {
-    return response.status(403).json({ error: 'Submit this form from Our Tiny Home.' });
+    return sendJson(response, 403, { error: 'Submit this form from Our Tiny Home.' });
   }
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
-    return response.status(415).json({ error: 'Send the form as JSON.' });
+    return sendJson(response, 415, { error: 'Send the form as JSON.' });
   }
 
-  const project = process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!project || !key) return response.status(503).json({ error: 'The support inbox is unavailable right now.' });
+  const project = env.VITE_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!project || !key) return sendJson(response, 503, { error: 'The support inbox is unavailable right now.' });
 
   let submission;
   try {
-    const body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
+    if (body === undefined) return sendJson(response, 413, { error: 'Attach a PNG, JPEG, or WebP image up to 2 MB.' });
     submission = readSubmission(body, request.headers);
   } catch (error) {
     const message = error instanceof SyntaxError ? 'The form couldn’t be read. Please try again.' : error.message;
-    return response.status(400).json({ error: message });
+    return sendJson(response, 400, { error: message });
   }
 
   const { record, image } = submission;
   try {
     const db = createClient(project, key, { auth: { persistSession: false, autoRefreshToken: false } });
     // Vercel supplies this header at its ingress. Other deployments use the socket address.
-    const forwarded = process.env.VERCEL ? request.headers['x-vercel-forwarded-for']?.split(',')[0].trim() : null;
+    const forwarded = env.VERCEL ? request.headers['x-vercel-forwarded-for']?.split(',')[0].trim() : null;
     const address = forwarded && isIP(forwarded) ? forwarded : request.socket?.remoteAddress;
     const clientKey = createHmac('sha256', key).update(`support-rate:${address ?? 'unknown'}`).digest('hex');
     const table = db.from('support_submissions');
     const existing = await table.select('id').eq('id', record.id).maybeSingle();
     if (existing.error) throw existing.error;
-    if (existing.data) return response.status(200).json({ id: record.id });
+    if (existing.data) return sendJson(response, 200, { id: record.id });
 
     const rate = await db.rpc('reserve_support_attempt', { p_client_key: clientKey });
     if (rate.error) throw rate.error;
     if (rate.data !== true) {
       const retryAfter = 3600 - Math.floor((Date.now() % 3_600_000) / 1000);
       response.setHeader('Retry-After', retryAfter);
-      return response.status(429).json({ error: 'Too many submissions. Please try again later.' });
+      return sendJson(response, 429, { error: 'Too many submissions. Please try again later.' });
     }
 
     if (image) {
@@ -151,14 +154,18 @@ export default async function handler(request, response) {
       if (record.attachment_path && /^2[23][\dA-Z]{3}$/.test(error.code)) {
         await db.storage.from(BUCKET).remove([record.attachment_path]);
       }
-      if (error.code === '23505') return response.status(200).json({ id: record.id });
+      if (error.code === '23505') return sendJson(response, 200, { id: record.id });
       throw error;
     }
 
-    await notifySupport(record);
-    return response.status(201).json({ id: record.id });
+    await notifySupport(record, env);
+    return sendJson(response, 201, { id: record.id });
   } catch (error) {
     console.error('Support submission failed', error.code ?? error.name ?? 'unknown');
-    return response.status(503).json({ error: 'We couldn’t send your submission. Please try again.' });
+    return sendJson(response, 503, { error: 'We couldn’t send your submission. Please try again.' });
   }
+}
+
+export default function handler(request, response) {
+  return handleSupportSubmission(request, response, process.env);
 }

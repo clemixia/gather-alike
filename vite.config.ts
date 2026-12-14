@@ -7,6 +7,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { handleAdminTestAccount } from './api/admin-test-account.js';
+import { handleSupportSubmission } from './api/support-submissions.js';
 import { APP_PAGE_PATHS, HELP_PATH, RELEASE_NOTES_PATH } from './src/app/paths.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -36,16 +37,22 @@ function sendNotFound(response: ServerResponse) {
   response.end(readFileSync(resolve(root, 'public/404.html')));
 }
 
-function localTestAccounts(): Plugin {
+function localApi(): Plugin {
+  const routes = new Map([
+    ['/api/admin-test-account', handleAdminTestAccount],
+    ['/api/support-submissions', handleSupportSubmission],
+  ]);
   return {
-    name: 'local-test-accounts',
+    name: 'local-api',
     configureServer(server) {
       const env = loadEnv(server.config.mode, server.config.envDir, [
         'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
+        'SUPPORT_RESEND_API_KEY', 'SUPPORT_EMAIL_FROM', 'SUPPORT_EMAIL_TO',
       ]);
       server.middlewares.use((request, response, next) => {
-        if (request.url?.split('?')[0] !== '/api/admin-test-account') return next();
-        void handleAdminTestAccount(request, response, env);
+        const handler = routes.get(request.url?.split('?')[0] ?? '');
+        if (!handler) return next();
+        void handler(request, response, env);
       });
     },
   };
@@ -115,7 +122,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
-    localTestAccounts(),
+    localApi(),
     sitePages(),
     VitePWA({
       registerType: 'autoUpdate',
