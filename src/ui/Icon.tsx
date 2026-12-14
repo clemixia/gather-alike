@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 export type IconName =
   | 'home'
+  | 'sun'
+  | 'moon'
   | 'map'
   | 'heart'
   | 'lock'
@@ -62,6 +64,13 @@ export type IconName =
 
 /** Line art on a 24×24 grid, drawn with the stroke so it inherits `color`. */
 const SHAPES: Record<IconName, ReactNode> = {
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2m0 15v2M2.5 12h2m15 0h2M5.3 5.3l1.4 1.4m10.6 10.6 1.4 1.4m0-13.4-1.4 1.4M6.7 17.3l-1.4 1.4" />
+    </>
+  ),
+  moon: <path d="M20.6 14.1a8.7 8.7 0 0 1-10.7-10.7A8.7 8.7 0 1 0 20.6 14.1Z" />,
   home: (
     <>
       <path d="M3.4 10.9 12 4l8.6 6.9" />

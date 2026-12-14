@@ -1,5 +1,52 @@
 # React + TypeScript + Vite
 
+## Set up the first superadmin
+
+Use the Supabase project configured for the deployment you want to administer. If preview and production share a Supabase project, an account grant applies to both deployments once they include the admin page.
+
+1. In Supabase, open **SQL Editor → New query**, paste the [superadmin migration](supabase/migrations/20261214000000_superadmins.sql), and run it.
+2. In **Authentication → Users**, copy the **User UID** of the account you want to grant access to. You can use your current Google account or create a dedicated staff account under **Add user**.
+3. Run the following in **SQL Editor**, replacing `YOUR_USER_UID` with the UID you copied.
+
+   ```sql
+   insert into public.superadmins (user_id)
+   values ('YOUR_USER_UID')
+   on conflict (user_id) do nothing;
+   ```
+
+4. Open `/admin/login` on the deployed app and choose **Continue with Google** or enter your email and password. The page should show **Superadmin access is active**. Use `/login` for the player session. Both sessions can stay signed in on the same browser, even when they use the same account.
+
+Google uses the existing `/auth/callback` redirect for the web app and the existing native redirect for iOS and Android.
+
+To revoke a role grant, run `delete from public.superadmins where user_id = 'USER_UID';` in SQL Editor. The database helper `public.is_superadmin()` checks the caller’s current grant. Use it in database policies for future staff tools.
+
+## Set up feedback and the support inbox
+
+1. In the Supabase project used by the deployment, run the [support inbox migration](supabase/migrations/20261214010000_support_inbox.sql) in **SQL Editor** after the superadmin migration. It creates the submissions table and private `support-attachments` bucket.
+2. In **Vercel → Settings → Environment Variables**, set `SUPABASE_SERVICE_ROLE_KEY` for the deployment environment using the Supabase server key from the same project. Keep the variable server-only. The submission endpoint uses it to save requests and upload screenshots.
+3. Optionally set `SUPPORT_RESEND_API_KEY`, `SUPPORT_EMAIL_FROM` (a verified Resend sender), and `SUPPORT_EMAIL_TO` (the inbox you monitor). Email notifications contain the submission reference. Submissions appear in the superadmin inbox even if email delivery fails.
+4. Redeploy the branch after adding environment variables. Follow **Feedback** in the landing footer to `/feedback` and send a submission, then sign in at `/admin/login` and open **Support inbox**. Check that you can open the submission and change its status. Help requests and problem reports appear in the same inbox.
+
+The public submission endpoint allows five attempts per hour per client IP. It stores a keyed hash for rate limiting. Screenshots are limited to 2 MB and can be opened by superadmins through short-lived links. Help requests require an email address for replies. Problem reports accept an optional email and include the app version and browser.
+
+To test Feedback, Help, and Report a problem locally, set `VITE_SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for the same project in your ignored `.env` or `.env.local`. Run `npm run dev`, then open `http://localhost:5173`. Your submissions go to that Supabase project's support inbox.
+
+## Set up the superadmin dashboard
+
+1. Run the [admin dashboard migration](supabase/migrations/20261214020000_admin_dashboard.sql) in the deployment's Supabase project after the superadmin and support inbox migrations.
+2. Use the same server-only `SUPABASE_SERVICE_ROLE_KEY` as the support endpoint. For local test account creation, put the key in your ignored `.env` or `.env.local` and run `npm run dev`. Open `http://localhost:5173/admin` once the dev server is ready.
+3. Open `/admin` to view the account roster, couples, support inbox, and recent account and couple changes. The roster lets you edit a display name, and the couples view lets you rename a home.
+4. In **Accounts → Create test account**, use a reserved email such as `alex@example.test` and a strong test password. The tool confirms the synthetic account through Supabase Auth. Sign in on `/login` with the resulting test credentials.
+5. In **Couples → Create test couple**, enter the emails of two confirmed, unpaired accounts created through the test account tool. Both accounts can then enter the new home through `/home`.
+
+## Manage resolved submissions and test accounts
+
+1. Run the [recycle bin and test account deletion migration](supabase/migrations/20261214030000_admin_recycle_bin.sql) after the admin dashboard migration.
+2. In **Support inbox**, set a submission to **Resolved** or choose **Delete submission** to move it to **Recycle bin** in the dashboard sidebar. Use **Restore to inbox** to bring it back. Restoring a resolved submission reopens it as **In review**. The sidebar's **Audit** page shows the submission reference, action, staff email, and time for each change.
+3. In **Accounts**, expand a test account and choose **Delete test account**. This permanently removes its login, profile, sent messages, invitations it created, and home membership. It uses the same server credentials as test account creation.
+4. Run the [permanent support deletion migration](supabase/migrations/20261214040000_support_permanent_delete.sql) after the recycle bin migration. In the sidebar's **Recycle bin**, choose **Permanently delete** and confirm. The submission and screenshot are removed, and **Audit** keeps the history and records the permanent deletion. This uses the same server-side Supabase key as feedback. If deletion is interrupted, use **Retry permanent delete** to complete it.
+5. Run the [test-account audit migration](supabase/migrations/20261214050000_test_account_audit.sql) after the permanent support deletion migration. **Audit** includes previously recorded test-account creations and new dashboard deletions. Each deletion keeps the test account name, reference, staff member, and timestamp after the account is removed.
+
 ## Supabase setup for shared room lights
 
 1. Open the Supabase project the app already uses and go to **SQL Editor → New query**.

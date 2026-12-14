@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../features/auth/hooks/useAuth';
+import { useSiteAuth } from '../../features/auth/hooks/useSiteAuth';
 import { RELEASE_NOTES_PATH } from '../../app/paths';
 import { releases } from '../../lib/releaseNotes';
 import Icon from '../../ui/Icon';
@@ -18,7 +18,7 @@ function releaseDate(date: string | undefined) {
 }
 
 export default function ReleaseNotesPage() {
-  const { session, loading } = useAuth();
+  const auth = useSiteAuth();
   const { version } = useParams();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
@@ -49,7 +49,7 @@ export default function ReleaseNotesPage() {
 
   return (
     <div className="landing release-notes">
-      <SiteHeader signedIn={Boolean(session)} loading={loading} />
+      <SiteHeader {...auth} />
 
       <main className="landing-shell release-notes__main">
         <div className="release-notes__toolbar">

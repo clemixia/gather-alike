@@ -11,6 +11,17 @@ const { garden, playground } = house.property;
 const livingRoom = house.rooms.find((room) => room.id === 'living')!.bounds;
 const livingRoomY = livingRoom.y + livingRoom.height / 2;
 
+const grassDecor = [
+  { tile: 1, x: 92, y: 38 }, { tile: 3, x: 153, y: 102 },
+  { tile: 2, x: 111, y: 199 }, { tile: 1, x: 137, y: 223 },
+  { tile: 5, x: 85, y: 323 }, { tile: 2, x: 163, y: 394 },
+  { tile: 1, x: 104, y: 475 }, { tile: 4, x: 363, y: 610 },
+  { tile: 2, x: 753, y: 26 }, { tile: 1, x: 793, y: 108 },
+  { tile: 6, x: 726, y: 166 }, { tile: 1, x: 769, y: 259 },
+  { tile: 2, x: 802, y: 288 }, { tile: 3, x: 749, y: 367 },
+  { tile: 1, x: 716, y: 487 }, { tile: 5, x: 799, y: 552 },
+] as const;
+
 // Sample furniture leaves the middle of the living room clear for the two avatars.
 const furniture = [
   { type: 'sharebed', x: 270, y: 151, width: 90 },
@@ -65,6 +76,10 @@ export default function HousePreview() {
       role="img"
       aria-label="A furnished preview of Our Tiny Home. Two characters meet in the living room and their call connects."
     >
+      {grassDecor.map(({ tile, x, y }) => (
+        <img key={x} className="hero-room__grass" src={`/assets/grass/${tile}.png`} alt=""
+          style={rectangle(x, y, 18, 18)} />
+      ))}
       <span
         className="hero-room__path"
         style={rectangle(FRONT_DOOR.x - FRONT_DOOR.span / 2, house.height, FRONT_DOOR.span, view.y + view.height - house.height)}

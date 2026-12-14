@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { AvatarConfig } from '../../../game/types';
 import Icon from '../../../ui/Icon';
+import { HOME_PALETTES, type HomePalette } from '../../../lib/homePalette';
 import '../../../styles/avatar-customizer.css';
 
 interface Props {
   initial: AvatarConfig;
   onSave: (config: AvatarConfig) => Promise<boolean> | boolean;
+  palette: HomePalette;
+  onPaletteChange: (palette: HomePalette) => void;
   onClose: () => void;
 }
 
@@ -14,7 +17,8 @@ const CHARACTERS = [
   { id: 'girl', label: 'Girl', image: '/assets/characters/girl/Idle/rotations/south.png' },
 ] as const;
 
-export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
+export default function AvatarCustomizer({ initial, onSave, palette, onPaletteChange, onClose }: Props) {
+  const [section, setSection] = useState<'character' | 'theme'>('character');
   const [name, setName] = useState(initial.name);
   const [look, setLook] = useState(initial.look);
   const [saving, setSaving] = useState(false);
@@ -60,15 +64,24 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
     >
-      <form className="avatar-customizer__form" onSubmit={handleSave}>
-        <header className="avatar-customizer__header">
-          <span className="avatar-customizer__icon"><Icon name="sparkles" size={20} /></span>
-          <h2 id={titleId}>Customize</h2>
-          <button className="floating-panel__close" type="button" onClick={onClose} disabled={saving} aria-label="Close customize">
-            <Icon name="close" size={16} />
-          </button>
-        </header>
+      <header className="avatar-customizer__header">
+        <span className="avatar-customizer__icon"><Icon name="sparkles" size={20} /></span>
+        <h2 id={titleId}>Customize</h2>
+        <button className="floating-panel__close" type="button" onClick={onClose} disabled={saving} aria-label="Close customize">
+          <Icon name="close" size={16} />
+        </button>
+      </header>
 
+      <div className="avatar-customizer__sections" role="group" aria-label="Customize options">
+        <button type="button" aria-pressed={section === 'character'} disabled={saving} onClick={() => setSection('character')}>
+          Character
+        </button>
+        <button type="button" aria-pressed={section === 'theme'} disabled={saving} onClick={() => setSection('theme')}>
+          Home theme
+        </button>
+      </div>
+
+      <form className="avatar-customizer__form" onSubmit={handleSave} hidden={section !== 'character'}>
         <div className="avatar-customizer__stage">
           <img key={selected.id} src={selected.image} alt={`${selected.label} character preview`} width="116" height="116" />
         </div>
@@ -104,6 +117,29 @@ export default function AvatarCustomizer({ initial, onSave, onClose }: Props) {
           </button>
         </div>
       </form>
+
+      {section === 'theme' && (
+        <div className="avatar-customizer__fields">
+          <p className="avatar-customizer__hint">Choose a color theme for your home’s menus and controls on this device.</p>
+          <div className="home-palette-options" role="group" aria-label="Home color palettes">
+            {HOME_PALETTES.map((option) => (
+              <button
+                key={option.id}
+                className="home-palette-options__choice"
+                type="button"
+                aria-pressed={option.id === palette}
+                onClick={() => onPaletteChange(option.id)}
+              >
+                <span className="home-palette-options__swatches" aria-hidden="true">
+                  {option.swatches.map((color) => <span key={color} style={{ backgroundColor: color }} />)}
+                </span>
+                <span>{option.name}</span>
+                {option.id === palette && <Icon name="check" size={16} className="home-palette-options__check" />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </dialog>
   );
 }

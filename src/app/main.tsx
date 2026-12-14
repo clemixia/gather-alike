@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { RELEASE_NOTES_PATH } from './paths';
+import { initializeTheme } from '../lib/theme';
 import '../styles/global.css';
+
+initializeTheme();
 
 if ('serviceWorker' in navigator) {
   registerSW({

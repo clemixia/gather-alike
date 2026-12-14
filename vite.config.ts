@@ -3,10 +3,13 @@ import { readFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { APP_PAGE_PATHS, RELEASE_NOTES_PATH } from './src/app/paths.ts';
+import { handleAdminSupportPurge } from './api/admin-support-purge.js';
+import { handleAdminTestAccount } from './api/admin-test-account.js';
+import { handleSupportSubmission } from './api/support-submissions.js';
+import { APP_PAGE_PATHS, HELP_PATH, RELEASE_NOTES_PATH } from './src/app/paths.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf-8')) as { version: string };
@@ -15,7 +18,7 @@ const versionPaths = [...changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)]
   .map(([, version]) => RELEASE_NOTES_PATH + '/' + version);
 const pagePaths = new Set([...APP_PAGE_PATHS, ...versionPaths]);
 const siteUrl = 'https://gather-alike.vercel.app';
-const publicPaths = ['/', RELEASE_NOTES_PATH, ...versionPaths];
+const publicPaths = ['/', HELP_PATH, RELEASE_NOTES_PATH, ...versionPaths];
 const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n' +
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   publicPaths.map((path) => '  <url><loc>' + siteUrl + path + '</loc></url>').join('\n') + '\n</urlset>\n';
@@ -33,6 +36,28 @@ function isPageRequest(pathname: string) {
 function sendNotFound(response: ServerResponse) {
   response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
   response.end(readFileSync(resolve(root, 'public/404.html')));
+}
+
+function localApi(): Plugin {
+  const routes = new Map([
+    ['/api/admin-support-purge', handleAdminSupportPurge],
+    ['/api/admin-test-account', handleAdminTestAccount],
+    ['/api/support-submissions', handleSupportSubmission],
+  ]);
+  return {
+    name: 'local-api',
+    configureServer(server) {
+      const env = loadEnv(server.config.mode, server.config.envDir, [
+        'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
+        'SUPPORT_RESEND_API_KEY', 'SUPPORT_EMAIL_FROM', 'SUPPORT_EMAIL_TO',
+      ]);
+      server.middlewares.use((request, response, next) => {
+        const handler = routes.get(request.url?.split('?')[0] ?? '');
+        if (!handler) return next();
+        void handler(request, response, env);
+      });
+    },
+  };
 }
 
 function sitePages(): Plugin {
@@ -99,6 +124,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    localApi(),
     sitePages(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -110,8 +136,8 @@ export default defineConfig({
         description: 'A private cozy 2D home for two people.',
         lang: 'en',
         categories: ['games', 'social'],
-        theme_color: '#fff7f8',
-        background_color: '#fff7f8',
+        theme_color: '#f7f1e4',
+        background_color: '#f7f1e4',
         display: 'standalone',
         start_url: '/',
         scope: '/',

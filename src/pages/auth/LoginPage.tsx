@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
-import { FORGOT_PASSWORD_PATH } from '../../app/paths';
+import { ADMIN_LOGIN_PATH, FORGOT_PASSWORD_PATH } from '../../app/paths';
 import { nativeApp, NATIVE_AUTH_REDIRECT, openNativeLogin } from '../../lib/nativeApp';
 import { isSupabaseConfigured } from '../../lib/env';
+import { clearAdminGoogleFlow } from '../../lib/adminGoogleFlow';
 import { friendlyError } from '../../lib/errors';
 import { clearPasswordLoginFailures, getPasswordLoginRetryAt, recordPasswordLoginFailure } from '../../lib/passwordLoginLimit';
 import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
 import GoogleMark from '../../features/auth/components/GoogleMark';
 import Icon from '../../ui/Icon';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
 import '../../styles/auth.css';
@@ -122,6 +124,7 @@ export default function LoginPage() {
 
   async function handleGoogleLogin() {
     if (!supabase) return;
+    clearAdminGoogleFlow();
 
     setBusy(true);
     setError(null);
@@ -162,10 +165,13 @@ export default function LoginPage() {
     <div className="auth">
       <main className="auth__panel">
         <div className="auth__form-wrap">
-          <Link className="auth__back" to="/">
-            <Icon name="arrowLeft" size={17} />
-            Back home
-          </Link>
+          <div className="auth__toolbar">
+            <Link className="auth__back" to="/">
+              <Icon name="arrowLeft" size={17} />
+              Back home
+            </Link>
+            <ThemeSwitch />
+          </div>
 
           <div className="auth__brand">
             <img className="auth__logo" src="/assets/logo/logo.png" alt="" width={44} height={44} />
@@ -294,6 +300,13 @@ export default function LoginPage() {
               </span>
             ) : <span>After this you will name your home and invite your partner with a private code.</span>}
           </p>
+
+          {mode === 'signin' && (
+            <Link className="button secondary auth__staff-login" to={ADMIN_LOGIN_PATH}>
+              <Icon name="lock" size={18} />
+              Superadmin login
+            </Link>
+          )}
         </div>
         <footer className="auth__footer"><VersionMark /></footer>
       </main>

@@ -1,4 +1,5 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom';
 import LandingPage from '../pages/landing/LandingPage';
 import LoginPage from '../pages/auth/LoginPage';
 import AuthCallbackPage from '../pages/auth/AuthCallbackPage';
@@ -10,7 +11,11 @@ import ReleaseNotesPage from '../pages/releases/ReleaseNotesPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from '../pages/auth/ResetPasswordPage';
-import { AUTH_CALLBACK_PATH, FORGOT_PASSWORD_PATH, RELEASE_NOTES_PATH, RESET_PASSWORD_PATH } from './paths';
+import SupportPage from '../pages/support/SupportPage';
+import { ADMIN_LOGIN_PATH, ADMIN_PATH, AUTH_CALLBACK_PATH, FEEDBACK_PATH, FORGOT_PASSWORD_PATH, HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH, RESET_PASSWORD_PATH } from './paths';
+
+const AdminPage = lazy(() => import('../pages/admin/AdminPage'));
+const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 
 export default function App() {
   return (
@@ -22,6 +27,17 @@ export default function App() {
         <Route path={RESET_PASSWORD_PATH} element={<ResetPasswordPage />} />
         <Route path={`${RELEASE_NOTES_PATH}/:version?`} element={<ReleaseNotesPage />} />
         <Route path={AUTH_CALLBACK_PATH} element={<AuthCallbackPage />} />
+        <Route path={FEEDBACK_PATH} element={<SupportPage key="feedback" kind="feedback" />} />
+        <Route path={HELP_PATH} element={<SupportPage key="help" kind="help" />} />
+        <Route path={REPORT_PROBLEM_PATH} element={<SupportPage key="report" kind="report" />} />
+        <Route path={ADMIN_PATH} element={(
+          <Suspense fallback={<main className="page"><p role="status">Loading…</p></main>}>
+            <Outlet />
+          </Suspense>
+        )}>
+          <Route index element={<AdminPage />} />
+          <Route path={ADMIN_LOGIN_PATH} element={<AdminLoginPage />} />
+        </Route>
         
         {/* Couple Onboarding */}
         <Route path="/couple/setup" element={<CoupleSetupPage />} />

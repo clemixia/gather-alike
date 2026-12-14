@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../features/auth/hooks/useAuth';
-import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { ADMIN_PATH, FEEDBACK_PATH, HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
+import { useSiteAuth } from '../../features/auth/hooks/useSiteAuth';
 import { isSupabaseConfigured } from '../../lib/env';
-import { RELEASE_NOTES_PATH } from '../../app/paths';
-import { releases } from '../../lib/releaseNotes';
 import Icon, { type IconName } from '../../ui/Icon';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
@@ -136,18 +134,21 @@ const FEATURES: Feature[] = [
 
 const STEPS = [
   {
+    icon: 'home',
     title: 'Make your home',
     body: 'Sign up with your email and give the place a name. A cozy house with six rooms is waiting.',
   },
   {
-    title: 'Invite your person',
+    icon: 'key',
+    title: 'Invite your partner',
     body: 'Share the private code you get. It lasts seven days and works exactly once, for exactly one person.',
   },
   {
+    icon: 'sofa',
     title: 'Move in together',
     body: 'Pick your look, arrange the furniture, and start living in it. Nobody else can ever walk in.',
   },
-];
+] as const;
 
 const FAQ = [
   {
@@ -172,47 +173,12 @@ const FAQ = [
   },
 ];
 
-/** Drifting hearts: left offset in %, icon size in px, and animation timing. */
-const HEARTS = [
-  { left: 6, size: 18, delay: 0, duration: 11 },
-  { left: 22, size: 13, delay: 1.9, duration: 13.5 },
-  { left: 38, size: 22, delay: 3.6, duration: 10 },
-  { left: 54, size: 15, delay: 5.4, duration: 12.5 },
-  { left: 71, size: 19, delay: 7.1, duration: 11.5 },
-  { left: 88, size: 14, delay: 8.8, duration: 13 },
-];
-
 export default function LandingPage() {
-  const { session, loading } = useAuth();
+  const auth = useSiteAuth();
   const configured = isSupabaseConfigured();
-  const reducedMotion = useReducedMotion();
-
-  const heroRef = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [activeFeature, setActiveFeature] = useState(FEATURES[0]!.id);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-
-  // Drift the hero blobs as the page scrolls.
-  useEffect(() => {
-    if (reducedMotion) return;
-
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        heroRef.current?.style.setProperty('--hero-scroll', String(Math.min(window.scrollY, 700)));
-      });
-    };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, [reducedMotion]);
-
   if (!configured) {
     return (
       <main className="page">
@@ -250,9 +216,13 @@ export default function LandingPage() {
     tabRefs.current[next]?.focus();
   }
 
-  const primaryCta = session ? (
-    <Link className="button large accent-glow" to="/home">
-      Enter our home
+  const entry = auth.signedIn ? { path: '/home', label: 'Enter our home' }
+    : auth.adminSignedIn ? { path: ADMIN_PATH, label: 'Enter dashboard' } : null;
+  const primaryCta = auth.loading ? (
+    <button className="button large" type="button" disabled>Checking…</button>
+  ) : entry ? (
+    <Link className="button large accent-glow" to={entry.path}>
+      {entry.label}
       <Icon name="arrowRight" size={19} />
     </Link>
   ) : (
@@ -264,7 +234,7 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
-      <SiteHeader signedIn={Boolean(session)} loading={loading}>
+      <SiteHeader {...auth}>
         <nav className="landing-nav__links" aria-label="Sections">
           <a href="#how">How it works</a>
           <a href="#features">What's inside</a>
@@ -273,75 +243,37 @@ export default function LandingPage() {
       </SiteHeader>
 
       <main>
-        <section className="landing-hero" ref={heroRef}>
-          <span className="hero-blob hero-blob--pink" aria-hidden="true" />
-          <span className="hero-blob hero-blob--butter" aria-hidden="true" />
-
-          <div className="floating-hearts" aria-hidden="true">
-            {HEARTS.map((heart) => (
-              <span
-                key={heart.left}
-                style={{
-                  left: `${heart.left}%`,
-                  animationDelay: `${heart.delay}s`,
-                  animationDuration: `${heart.duration}s`,
-                }}
-              >
-                <Icon name="heart" size={heart.size} filled />
-              </span>
-            ))}
-          </div>
-
+        <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-shell landing-hero__grid">
-            <div>
-              {releases[0] && (
-                <div className="landing-hero__release">
-                  <Link className="landing-release" to={RELEASE_NOTES_PATH}>
-                    <span className="landing-release__version">v{releases[0].version}</span>
-                    <span>See what’s new</span>
-                    <Icon name="arrowRight" size={16} />
-                  </Link>
-                </div>
-              )}
-              <span className="eyebrow">
-                <Icon name="heart" size={15} filled />
-                Built for two, and only two
-              </span>
+            <div className="landing-hero__copy">
+              <VersionMark releaseLabel="See what’s new" />
+              <p className="section-kicker">A shared pixel-art home</p>
 
-              <h1>
-                A tiny home,
-                <br />
-                <em>just for the two of you</em>
-              </h1>
+              <h1 id="landing-title">Come home to <em>each other.</em></h1>
 
               <p className="lede">
-                Wander around a cozy little house together. Rearrange the furniture, leave notes on
-                the counter, and when you stand close, your voices find each other on their own.
+                Decorate a little house together, leave a note for later, or talk when you meet in the same room.
+                There’s a place for both of you.
               </p>
 
               <div className="hero-actions">
                 {primaryCta}
                 <DownloadAppButton />
-                {!session && (
-                  <div className="hero-actions__login">
-                    <AuthLink>I already have a home</AuthLink>
-                  </div>
-                )}
               </div>
 
-              <div className="hero-pills">
-                <span className="pill">
-                  <Icon name="lock" size={16} />
-                  Private to your couple
-                </span>
-                <span className="pill">
-                  <Icon name="phone" size={16} />
-                  Proximity voice &amp; video
-                </span>
-              </div>
+              <ul className="hero-pills" aria-label="Home features">
+                <li><Icon name="lock" size={17} /> Invite-only for two</li>
+                <li><Icon name="phone" size={17} /> Proximity voice &amp; video</li>
+              </ul>
             </div>
 
-            <HousePreview />
+            <figure className="landing-hero__preview">
+              <figcaption className="landing-hero__preview-label">
+                <Icon name="map" size={17} />
+                House preview
+              </figcaption>
+              <HousePreview />
+            </figure>
           </div>
         </section>
 
@@ -349,11 +281,8 @@ export default function LandingPage() {
           <div className="landing-shell">
             <Reveal className="section-head">
               <span className="section-kicker">How it works</span>
-              <h2>Three small steps and you are moved in</h2>
-              <p>
-                It takes about a minute. One of you sets the place up, the other walks in with a
-                code.
-              </p>
+              <h2>From invite to move-in</h2>
+              <p>One of you makes the home. The other joins with a private code.</p>
             </Reveal>
 
             <ol className="steps">
@@ -361,7 +290,7 @@ export default function LandingPage() {
                 <li key={step.title}>
                   <Reveal delay={i * 110}>
                     <div className="step-card">
-                      <div className="step-card__num">{i + 1}</div>
+                      <div className="step-card__icon"><Icon name={step.icon} size={22} /></div>
                       <h3>{step.title}</h3>
                       <p>{step.body}</p>
                     </div>
@@ -376,8 +305,7 @@ export default function LandingPage() {
           <div className="landing-shell">
             <Reveal className="section-head">
               <span className="section-kicker">What's inside</span>
-              <h2>Everything you need to feel a bit closer</h2>
-              <p>Pick one and have a look around. Use the arrow keys if you prefer.</p>
+              <h2>Make the space yours</h2>
             </Reveal>
 
             <Reveal className="feature-layout">
@@ -456,10 +384,10 @@ export default function LandingPage() {
         </section>
 
         <section className="landing-section landing-section--tint" id="faq">
-          <div className="landing-shell">
+          <div className="landing-shell landing-faq">
             <Reveal className="section-head">
               <span className="section-kicker">Questions</span>
-              <h2>The things people ask first</h2>
+              <h2>Before you move in</h2>
             </Reveal>
 
             <Reveal className="faq">
@@ -494,31 +422,20 @@ export default function LandingPage() {
           <div className="landing-shell">
             <Reveal>
               <div className="cta-card">
-                <div className="floating-hearts" aria-hidden="true">
-                  {HEARTS.slice(0, 4).map((heart, i) => (
-                    <span
-                      key={heart.left}
-                      style={{ left: `${14 + i * 24}%`, animationDelay: `${i * 2.2}s` }}
-                    >
-                      <Icon name="heart" size={heart.size + 4} filled />
-                    </span>
-                  ))}
-                </div>
+                <h2>Make a place for the two of you</h2>
 
-                <h2>Your home is one click away</h2>
-                <p>
-                  Set it up tonight, send them the code, and have somewhere to meet tomorrow.
-                </p>
 
                 <div className="hero-actions">
-                  {session ? (
-                    <Link className="button secondary large" to="/home">
-                      Enter our home
+                  {auth.loading ? (
+                    <button className="button large" type="button" disabled>Checking…</button>
+                  ) : entry ? (
+                    <Link className="button large" to={entry.path}>
+                      {entry.label}
                       <Icon name="arrowRight" size={19} />
                     </Link>
                   ) : (
                     <>
-                      <AuthLink className="button secondary large" signup>
+                      <AuthLink className="button large" signup>
                         Create our home
                         <Icon name="arrowRight" size={19} />
                       </AuthLink>
@@ -547,18 +464,14 @@ export default function LandingPage() {
             Our Tiny Home
           </Link>
 
-          <nav aria-label="Footer">
-            <a href="#how">How it works</a>
-            <a href="#features">What's inside</a>
-            <a href="#faq">Questions</a>
-            {!loading && !session && <AuthLink>Log in</AuthLink>}
+          <nav className="landing-footer__links" aria-label="Support and releases">
+            <Link className="landing-footer__link" to={FEEDBACK_PATH}>Feedback</Link>
+            <Link className="landing-footer__link" to={HELP_PATH}>Help</Link>
+            <Link className="landing-footer__link" to={REPORT_PROBLEM_PATH}>Report a problem</Link>
+            <Link className="landing-footer__link" to={RELEASE_NOTES_PATH}>
+              Release notes <Icon name="arrowRight" size={16} />
+            </Link>
           </nav>
-
-          <small className="footer-sign">
-            Made for two
-            <Icon name="heart" size={14} filled />
-          </small>
-          <VersionMark />
         </div>
       </footer>
     </div>

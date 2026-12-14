@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../../../lib/supabase';
 
-export function useAuth() {
+export function useAuth(client = supabase) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(Boolean(supabase));
+  const [loading, setLoading] = useState(Boolean(client));
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!client) return;
 
     let mounted = true;
 
-    supabase.auth
+    client.auth
       .getSession()
       .then(({ data }) => {
         if (!mounted) return;
@@ -26,7 +26,7 @@ export function useAuth() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    } = client.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       setLoading(false);
     });
@@ -35,12 +35,12 @@ export function useAuth() {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [client]);
 
   const signOut = useCallback(async (scope: 'global' | 'local' = 'global') => {
-    if (!supabase) return;
-    return supabase.auth.signOut({ scope });
-  }, []);
+    if (!client) return;
+    return client.auth.signOut({ scope });
+  }, [client]);
 
   return {
     session,
