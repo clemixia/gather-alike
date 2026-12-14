@@ -5,7 +5,13 @@ import '../../styles/support.css';
 
 const PER_PAGE = 20;
 const DATES = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-type SubmissionAction = SupportStatus | 'delete' | 'restore';
+type SubmissionAction = SupportStatus | 'delete' | 'restore' | 'purge';
+const INBOX_NOTICES = {
+  delete: 'Submission moved to the recycle bin.',
+  resolved: 'Submission resolved and moved to the recycle bin.',
+  restore: 'Submission restored to the inbox.',
+  purge: 'Submission permanently deleted. Its audit history was kept.',
+};
 
 function SubmissionDetails({ submission, onChange }: {
   submission: SupportSubmission;
@@ -18,13 +24,32 @@ function SubmissionDetails({ submission, onChange }: {
   const [imageError, setImageError] = useState('');
   const [notice, setNotice] = useState('');
   const [statusError, setStatusError] = useState('');
+  const [purgePending, setPurgePending] = useState(Boolean(submission.purge_started_at));
 
   async function change(action: SubmissionAction) {
+    if (saving) return;
+    if (action === 'purge' && !purgePending && !window.confirm(
+      'Permanently delete this submission and its screenshot? The audit history will be kept.',
+    )) return;
+
     setSaving(true);
     setNotice('');
     setStatusError('');
     try {
-      if (action === 'delete' || action === 'restore') {
+      if (action === 'purge') {
+        const { data: { session } } = await adminSupabase.auth.getSession();
+        if (!session) throw new Error('Sign in again as a superadmin.');
+        const response = await fetch('/api/admin-support-purge', {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: submission.id }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.id !== submission.id) {
+          if (result?.purgePending === true) setPurgePending(true);
+          throw new Error(typeof result?.error === 'string' ? result.error : 'Couldn’t permanently delete the submission.');
+        }
+      } else if (action === 'delete' || action === 'restore') {
         const { error } = await adminSupabase.rpc('admin_move_support_submission', { p_id: submission.id, p_action: action });
         if (error) throw error;
       } else {
@@ -34,8 +59,8 @@ function SubmissionDetails({ submission, onChange }: {
         if (action !== 'resolved') setNotice('Status saved.');
       }
       onChange(action);
-    } catch {
-      setStatusError('Couldn’t update the submission. Please try again.');
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Couldn’t update the submission. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -76,7 +101,7 @@ function SubmissionDetails({ submission, onChange }: {
         {submission.steps && <div><strong>Steps to reproduce</strong><p className="support-message">{submission.steps}</p></div>}
         {submission.app_version && <p className="muted">App v{submission.app_version}</p>}
         {submission.browser && <p className="muted">{submission.browser}</p>}
-        {submission.attachment_path && (
+        {submission.attachment_path && !purgePending && (
           <div className="stack support-attachment">
             <button type="button" className="button secondary small" onClick={() => void viewImage()} disabled={imageLoading}>
               {imageLoading ? 'Opening…' : imageUrl ? 'Reload screenshot' : 'View screenshot'}
@@ -90,9 +115,14 @@ function SubmissionDetails({ submission, onChange }: {
         )}
         <div className="support-entry__actions">
           {submission.trashed_at ? (
-            <button type="button" className="button secondary small" disabled={saving} onClick={() => void change('restore')}>
-              Restore to inbox
-            </button>
+            <>
+              {!purgePending && <button type="button" className="button secondary small" disabled={saving} onClick={() => void change('restore')}>
+                Restore to inbox
+              </button>}
+              <button type="button" className="button danger small" disabled={saving} onClick={() => void change('purge')}>
+                {purgePending ? 'Retry permanent delete' : 'Permanently delete'}
+              </button>
+            </>
           ) : (
             <>
               <div className="support-field">
@@ -107,6 +137,7 @@ function SubmissionDetails({ submission, onChange }: {
             </>
           )}
         </div>
+        {purgePending && <p className="muted">Permanent deletion started. Retry to finish removing this submission.</p>}
         {notice && <p role="status">{notice}</p>}
         {statusError && <p className="error" role="alert">{statusError}</p>}
         <small className="muted support-reference">Reference {submission.id}</small>
@@ -196,9 +227,8 @@ function SubmissionList({ trash, setNotice }: { trash: boolean; setNotice: (noti
       ) : rows.length === 0 && <p role="status" className="muted">{trash && !kind && !status ? 'The recycle bin is empty.' : 'No submissions match these filters.'}</p>)}
       {rows.slice(0, PER_PAGE).map((entry) => (
         <SubmissionDetails key={entry.id} submission={entry} onChange={(action) => {
-          if (action === 'delete' || action === 'resolved' || action === 'restore') {
-            setNotice(action === 'restore' ? 'Submission restored to the inbox.' : action === 'resolved'
-              ? 'Submission resolved and moved to the recycle bin.' : 'Submission moved to the recycle bin.');
+          if (action === 'delete' || action === 'resolved' || action === 'restore' || action === 'purge') {
+            setNotice(INBOX_NOTICES[action]);
             if (page > 0 && rows.length === 1) setPage((current) => current - 1);
             setRequest((current) => current + 1);
           } else if (status && status !== action) setRequest((current) => current + 1);

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { handleAdminSupportPurge } from './api/admin-support-purge.js';
 import { handleAdminTestAccount } from './api/admin-test-account.js';
 import { handleSupportSubmission } from './api/support-submissions.js';
 import { APP_PAGE_PATHS, HELP_PATH, RELEASE_NOTES_PATH } from './src/app/paths.ts';
@@ -39,6 +40,7 @@ function sendNotFound(response: ServerResponse) {
 
 function localApi(): Plugin {
   const routes = new Map([
+    ['/api/admin-support-purge', handleAdminSupportPurge],
     ['/api/admin-test-account', handleAdminTestAccount],
     ['/api/support-submissions', handleSupportSubmission],
   ]);

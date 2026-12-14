@@ -20,6 +20,7 @@ export const SUPPORT_ACTIVITY_LABELS = {
   support_restored: 'Restored to inbox',
   support_in_review: 'Marked in review',
   support_reopened: 'Marked new',
+  support_purged: 'Permanently deleted',
 } as const;
 
 export type SupportKind = keyof typeof SUPPORT_KINDS;
@@ -40,4 +41,5 @@ export type SupportSubmission = {
   attachment_path: string | null;
   created_at: string;
   trashed_at: string | null;
+  purge_started_at: string | null;
 };
