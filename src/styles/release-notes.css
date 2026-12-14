@@ -288,7 +288,6 @@ html:has(.release-notes) {
 }
 
 .release-notes a:focus-visible,
-.landing-release:focus-visible,
 .version-mark__identity:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;

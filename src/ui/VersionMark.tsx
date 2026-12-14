@@ -8,7 +8,7 @@ import Icon from './Icon';
 
 const VERSION_CHECK_INTERVAL = 60_000;
 
-export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }) {
+export default function VersionMark({ tone = 'page', releaseLabel }: { tone?: 'hud' | 'page'; releaseLabel?: string }) {
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
   const [updateStatus, setUpdateStatus] = useState<'idle' | 'updating' | 'error'>('idle');
   const [installedAndroidVersion, setInstalledAndroidVersion] = useState<number | null>(null);
@@ -66,6 +66,7 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
   const updateLabel = availableVersion === APP_VERSION
     ? 'Install the latest app update'
     : `Update app to ${availableVersion}`;
+  const releaseAction = releaseLabel ? `${releaseLabel} in` : 'Release notes for';
 
   async function handleUpdate() {
     setUpdateStatus('updating');
@@ -82,12 +83,12 @@ export default function VersionMark({ tone = 'page' }: { tone?: 'hud' | 'page' }
         className="version-mark__identity"
         to={`${RELEASE_NOTES_PATH}/${APP_VERSION.slice(1)}`}
         title={APP_BUILD_LABEL}
-        aria-label={`Release notes for ${APP_VERSION}, build ${APP_BUILD_CODE}${tone === 'hud' ? ' (opens in a new tab)' : ''}`}
+        aria-label={`${releaseAction} ${APP_VERSION}, build ${APP_BUILD_CODE}${tone === 'hud' ? ' (opens in a new tab)' : ''}`}
         target={tone === 'hud' ? '_blank' : undefined}
         rel={tone === 'hud' ? 'noopener' : undefined}
       >
         <span className="version-mark__number">{APP_VERSION}</span>
-        <span className="version-mark__build">Build {APP_BUILD_CODE}</span>
+        {releaseLabel ? <span>{releaseLabel}</span> : <span className="version-mark__build">Build {APP_BUILD_CODE}</span>}
       </Link>
       {androidUpdate && (
         <a className="version-mark__update" href={androidUpdate.downloadUrl}

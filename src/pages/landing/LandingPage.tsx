@@ -2,8 +2,6 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { isSupabaseConfigured } from '../../lib/env';
-import { RELEASE_NOTES_PATH } from '../../app/paths';
-import { releases } from '../../lib/releaseNotes';
 import Icon, { type IconName } from '../../ui/Icon';
 import Reveal from '../../ui/Reveal';
 import VersionMark from '../../ui/VersionMark';
@@ -274,18 +272,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {releases[0] && (
-          <div className="landing-news">
-            <div className="landing-shell">
-              <Link className="landing-release" to={RELEASE_NOTES_PATH}>
-                <span className="landing-release__version">v{releases[0].version}</span>
-                <span>See what’s new</span>
-                <Icon name="arrowRight" size={16} />
-              </Link>
-            </div>
-          </div>
-        )}
-
         <section className="landing-section landing-section--tint" id="how">
           <div className="landing-shell">
             <Reveal className="section-head">
@@ -478,7 +464,7 @@ export default function LandingPage() {
             {!loading && !session && <AuthLink>Log in</AuthLink>}
           </nav>
 
-          <VersionMark />
+          <VersionMark releaseLabel="See what’s new" />
         </div>
       </footer>
     </div>

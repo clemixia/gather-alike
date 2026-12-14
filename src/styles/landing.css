@@ -260,42 +260,6 @@
   font-weight: 700;
 }
 
-.landing-news {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--sand);
-}
-
-.landing-release {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 4px 11px 4px 4px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--accent-dark);
-  box-shadow: 0 4px 12px rgba(var(--shadow-rgb), 0.07);
-  font-size: 0.87rem;
-  font-weight: 800;
-}
-
-.landing-release:hover {
-  border-color: var(--sage-border);
-  background: var(--sage);
-  text-decoration: none;
-}
-
-.landing-release__version {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
-  white-space: nowrap;
-}
-
 .landing-hero h1 {
   font-family: var(--display-font);
   font-size: clamp(3rem, 5.45vw, 5.15rem);
@@ -1081,6 +1045,33 @@
 
 .landing-footer a:hover {
   color: var(--accent-dark);
+}
+
+.landing-footer .version-mark .version-mark__identity {
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent-dark);
+  font-size: 0.87rem;
+  font-weight: 800;
+}
+
+.landing-footer .version-mark .version-mark__identity:hover {
+  border-color: var(--sage-border);
+  background: var(--sage);
+  text-decoration: none;
+}
+
+.landing-footer .version-mark__number {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  white-space: nowrap;
 }
 
 .landing-footer small {
