@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { FORGOT_PASSWORD_PATH, HELP_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import SupportForm from '../../features/support/SupportForm';
+import type { SupportKind } from '../../features/support/support';
 import SiteHeader from '../landing/SiteHeader';
 
 const HELP_TOPICS = [
@@ -23,9 +25,22 @@ const HELP_TOPICS = [
   },
 ];
 
-export default function SupportPage({ kind }: { kind: 'help' | 'report' }) {
+const PAGE_COPY = {
+  feedback: { title: 'Share feedback', description: 'Tell us what’s working and what you’d like us to improve.', formLabel: 'Feedback form' },
+  help: { title: 'Help', description: 'Find an answer or contact us for help with your home.', formLabel: 'Contact support' },
+  report: { title: 'Report a problem', description: 'Tell us what went wrong so we can look into it.', formLabel: 'Problem report form' },
+};
+
+export default function SupportPage({ kind }: { kind: SupportKind }) {
   const { session, loading } = useAuth();
   const help = kind === 'help';
+  const { title, description, formLabel } = PAGE_COPY[kind];
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    heading.current?.focus({ preventScroll: true });
+  }, [kind]);
 
   return (
     <div className="landing support-page">
@@ -33,10 +48,10 @@ export default function SupportPage({ kind }: { kind: 'help' | 'report' }) {
       <main className="landing-shell support-page__main">
         <div className="support-page__heading stack">
           <Link to="/">Back to Our Tiny Home</Link>
-          <h1>{help ? 'Help' : 'Report a problem'}</h1>
-          <p className="muted">{help ? 'Find an answer or contact us for help with your home.' : 'Tell us what went wrong so we can look into it.'}</p>
+          <h1 ref={heading} tabIndex={-1}>{title}</h1>
+          <p className="muted">{description}</p>
         </div>
-        <div className={help ? 'support-page__grid' : 'support-page__report'}>
+        <div className={help ? 'support-page__grid' : 'support-page__form'}>
           {help && (
             <section className="support-surface stack" aria-labelledby="help-topics-title">
               <h2 id="help-topics-title">Common questions</h2>
@@ -49,10 +64,10 @@ export default function SupportPage({ kind }: { kind: 'help' | 'report' }) {
               <Link to={REPORT_PROBLEM_PATH}>Report a problem</Link>
             </section>
           )}
-          <section className="support-surface stack" aria-label={help ? 'Contact support' : 'Problem report form'}>
+          <section className="support-surface stack" aria-label={formLabel}>
             {help && <h2>Contact support</h2>}
             <SupportForm kind={kind} />
-            {!help && <Link to={HELP_PATH}>Visit Help</Link>}
+            {kind === 'report' && <Link to={HELP_PATH}>Visit Help</Link>}
           </section>
         </div>
       </main>

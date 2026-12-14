@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
-import SupportForm from '../../features/support/SupportForm';
+import { FEEDBACK_PATH, HELP_PATH, RELEASE_NOTES_PATH, REPORT_PROBLEM_PATH } from '../../app/paths';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { isSupabaseConfigured } from '../../lib/env';
 import Icon, { type IconName } from '../../ui/Icon';
@@ -180,13 +179,6 @@ export default function LandingPage() {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [activeFeature, setActiveFeature] = useState(FEATURES[0]!.id);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const feedbackHeading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    if (feedbackOpen) feedbackHeading.current?.focus();
-  }, [feedbackOpen]);
-
   if (!configured) {
     return (
       <main className="page">
@@ -467,22 +459,13 @@ export default function LandingPage() {
           </Link>
 
           <nav className="landing-footer__links" aria-label="Support and releases">
-            <button type="button" className="landing-footer__link" aria-expanded={feedbackOpen}
-              aria-controls="footer-feedback" onClick={() => setFeedbackOpen((open) => !open)}>
-              Feedback
-            </button>
+            <Link className="landing-footer__link" to={FEEDBACK_PATH}>Feedback</Link>
             <Link className="landing-footer__link" to={HELP_PATH}>Help</Link>
             <Link className="landing-footer__link" to={REPORT_PROBLEM_PATH}>Report a problem</Link>
             <Link className="landing-footer__link" to={RELEASE_NOTES_PATH}>
               Release notes <Icon name="arrowRight" size={16} />
             </Link>
           </nav>
-        </div>
-        <div className="landing-shell" id="footer-feedback" hidden={!feedbackOpen}>
-          <section className="support-surface landing-footer__feedback stack" aria-labelledby="footer-feedback-title">
-            <h2 id="footer-feedback-title" ref={feedbackHeading} tabIndex={-1}>Share feedback</h2>
-            <SupportForm kind="feedback" />
-          </section>
         </div>
       </footer>
     </div>
