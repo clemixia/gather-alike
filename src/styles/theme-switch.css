@@ -43,7 +43,6 @@
   width: var(--theme-button-width);
   height: var(--theme-button-height);
   place-items: center;
-  overflow: hidden;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -65,14 +64,23 @@
   outline-offset: -2px;
 }
 
-.theme-switch__ripple {
-  position: absolute;
-  width: 90px;
-  height: 90px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--slate-rgb), 0.48), rgba(var(--slate-rgb), 0.22) 57%, transparent 73%);
-  opacity: 0;
+.theme-ripple {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.theme-ripple > span {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side,
+    rgba(var(--slate-rgb), 0.06) 78%,
+    rgba(var(--slate-rgb), 0.23) 88%,
+    rgba(var(--slate-rgb), 0.54) 95%,
+    transparent 100%);
 }
 
 .theme-switch .icon {
@@ -88,11 +96,11 @@
   .theme-switch::before,
   .theme-switch .icon { transition: none; }
   .theme-switch button:active .icon { transform: none; }
-  .theme-switch__ripple { visibility: hidden; }
+  .theme-ripple { display: none; }
 }
 
 @media (forced-colors: active) {
   .theme-switch::before,
-  .theme-switch__ripple { visibility: hidden; }
+  .theme-ripple { display: none; }
   .theme-switch button[aria-pressed='true'] { border-color: Highlight; }
 }

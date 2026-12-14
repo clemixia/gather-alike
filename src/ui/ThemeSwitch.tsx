@@ -8,24 +8,44 @@ const options = [
   { value: 'dark', label: 'Dark mode', icon: 'moon' },
 ] as const;
 
-function selectTheme(theme: Theme, event: MouseEvent<HTMLButtonElement>) {
-  const button = event.currentTarget;
-  const ripple = button.querySelector<HTMLElement>('.theme-switch__ripple');
+let activeRipple: Animation | undefined;
 
-  if (ripple?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const bounds = button.getBoundingClientRect();
-    const x = event.detail ? event.clientX - bounds.left : bounds.width / 2;
-    const y = event.detail ? event.clientY - bounds.top : bounds.height / 2;
-    ripple.style.left = `${x}px`;
-    ripple.style.top = `${y}px`;
-    ripple.getAnimations().forEach((animation) => animation.cancel());
-    ripple.animate([
-      { transform: 'translate(-50%, -50%) scale(0.12)', opacity: 1 },
-      { transform: 'translate(-50%, -50%) scale(1)', opacity: 0 },
-    ], { duration: 420, easing: 'cubic-bezier(0.2, 0.65, 0.3, 1)' });
+function selectTheme(theme: Theme, event: MouseEvent<HTMLButtonElement>) {
+  setTheme(theme);
+
+  activeRipple?.cancel();
+  if (!Element.prototype.animate || window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return;
+
+  const bounds = event.currentTarget.getBoundingClientRect();
+  const x = event.detail ? event.clientX : bounds.left + bounds.width / 2;
+  const y = event.detail ? event.clientY : bounds.top + bounds.height / 2;
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const size = 112;
+  const scale = (radius * 2 * 1.2) / size;
+
+  const layer = document.createElement('div');
+  layer.className = 'theme-ripple';
+  layer.setAttribute('aria-hidden', 'true');
+  const wave = document.createElement('span');
+  wave.style.left = `${x}px`;
+  wave.style.top = `${y}px`;
+  wave.style.width = `${size}px`;
+  layer.append(wave);
+  document.body.append(layer);
+
+  const animation = wave.animate([
+    { transform: 'translate(-50%, -50%) scale(0.15)', opacity: 1 },
+    { opacity: 0.9, offset: 0.65 },
+    { transform: `translate(-50%, -50%) scale(${scale})`, opacity: 0 },
+  ], { duration: 820, easing: 'cubic-bezier(0.33, 0.12, 0.44, 1)' });
+  activeRipple = animation;
+
+  function removeRipple() {
+    layer.remove();
+    if (activeRipple === animation) activeRipple = undefined;
   }
 
-  setTheme(theme);
+  void animation.finished.then(removeRipple, removeRipple);
 }
 
 export default function ThemeSwitch() {
@@ -36,7 +56,6 @@ export default function ThemeSwitch() {
       {options.map(({ value, label, icon }) => (
         <button key={value} type="button" aria-label={label} title={label} aria-pressed={theme === value}
           onClick={(event) => selectTheme(value, event)}>
-          <span className="theme-switch__ripple" aria-hidden="true" />
           <Icon name={icon} size={17} />
         </button>
       ))}
