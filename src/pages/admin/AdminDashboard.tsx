@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ADMIN_PATH } from '../../app/paths';
-import SupportInbox from '../../features/support/SupportInbox';
+import SupportInbox, { SupportAudit } from '../../features/support/SupportInbox';
 import { SUPPORT_ACTIVITY_LABELS } from '../../features/support/support';
 import { adminSupabase } from '../../lib/adminSupabase';
 import Icon, { type IconName } from '../../ui/Icon';
@@ -12,6 +12,8 @@ const VIEWS = [
   { id: 'accounts', label: 'Accounts', icon: 'key' },
   { id: 'couples', label: 'Couples', icon: 'heart' },
   { id: 'support', label: 'Support inbox', icon: 'message' },
+  { id: 'recycle-bin', label: 'Recycle bin', icon: 'trash' },
+  { id: 'audit', label: 'Audit', icon: 'checkDouble' },
 ] as const;
 
 const ACTIVITY_LABELS = {
@@ -110,7 +112,10 @@ export default function AdminDashboard() {
       <div className="admin-content">
         {view === 'overview' && <AdminOverview />}
         {(view === 'accounts' || view === 'couples') && <AdminDirectory key={JSON.stringify([view, search])} kind={view} initialSearch={search} />}
-        {view === 'support' && <div className="admin-panel"><SupportInbox /></div>}
+        {(view === 'support' || view === 'recycle-bin') && (
+          <div className="admin-panel"><SupportInbox key={view} trash={view === 'recycle-bin'} /></div>
+        )}
+        {view === 'audit' && <div className="admin-panel"><SupportAudit /></div>}
       </div>
     </div>
   );

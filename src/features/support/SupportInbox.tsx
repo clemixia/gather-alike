@@ -252,7 +252,7 @@ type AuditEvent = {
   created_at: string;
 };
 
-function SupportAudit() {
+export function SupportAudit() {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ page: number; attempt: number; rows: AuditEvent[]; error: boolean }>();
@@ -273,7 +273,8 @@ function SupportAudit() {
   }, [page, attempt]);
 
   return (
-    <>
+    <section className="support-inbox stack" aria-labelledby="support-audit-title">
+      <h2 id="support-audit-title">Audit</h2>
       <button type="button" className="button secondary small" disabled={loading} onClick={() => setAttempt((current) => current + 1)}>Refresh audit</button>
       {loading && <p role="status">Loading audit…</p>}
       {!loading && (result.error ? <p role="alert">Couldn’t load the audit. Try refreshing.</p>
@@ -294,29 +295,18 @@ function SupportAudit() {
         ))}
       </ul>
       <Pagination page={page} setPage={setPage} hasNext={rows.length > PER_PAGE} loading={loading} />
-    </>
+    </section>
   );
 }
 
-const SUPPORT_VIEWS = { inbox: 'Inbox', trash: 'Recycle bin', audit: 'Audit' } as const;
-
-export default function SupportInbox() {
-  const [view, setView] = useState<keyof typeof SUPPORT_VIEWS>('inbox');
+export default function SupportInbox({ trash }: { trash: boolean }) {
   const [notice, setNotice] = useState('');
 
   return (
     <section className="support-inbox stack" aria-labelledby="support-inbox-title">
-      <h2 id="support-inbox-title">Support inbox</h2>
-      <div className="support-inbox__views" role="group" aria-label="Support views">
-        {Object.entries(SUPPORT_VIEWS).map(([value, label]) => (
-          <button key={value} type="button" className="button secondary small" aria-pressed={view === value} onClick={() => {
-            setView(value as keyof typeof SUPPORT_VIEWS);
-            setNotice('');
-          }}>{label}</button>
-        ))}
-      </div>
+      <h2 id="support-inbox-title">{trash ? 'Recycle bin' : 'Support inbox'}</h2>
       {notice && <p role="status">{notice}</p>}
-      {view === 'audit' ? <SupportAudit /> : <SubmissionList key={view} trash={view === 'trash'} setNotice={setNotice} />}
+      <SubmissionList trash={trash} setNotice={setNotice} />
     </section>
   );
 }
