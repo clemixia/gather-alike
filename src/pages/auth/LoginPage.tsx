@@ -9,6 +9,7 @@ import { clearPasswordLoginFailures, getPasswordLoginRetryAt, recordPasswordLogi
 import { useAuthCooldown } from '../../features/auth/hooks/useAuthCooldown';
 import GoogleMark from '../../features/auth/components/GoogleMark';
 import Icon from '../../ui/Icon';
+import ThemeSwitch from '../../ui/ThemeSwitch';
 import VersionMark from '../../ui/VersionMark';
 import WalkingSprite from '../../ui/WalkingSprite';
 import '../../styles/auth.css';
@@ -162,10 +163,13 @@ export default function LoginPage() {
     <div className="auth">
       <main className="auth__panel">
         <div className="auth__form-wrap">
-          <Link className="auth__back" to="/">
-            <Icon name="arrowLeft" size={17} />
-            Back home
-          </Link>
+          <div className="auth__toolbar">
+            <Link className="auth__back" to="/">
+              <Icon name="arrowLeft" size={17} />
+              Back home
+            </Link>
+            <ThemeSwitch />
+          </div>
 
           <div className="auth__brand">
             <img className="auth__logo" src="/assets/logo/logo.png" alt="" width={44} height={44} />

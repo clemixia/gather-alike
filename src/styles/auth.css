@@ -285,6 +285,14 @@
   margin-top: 16px;
 }
 
+.auth__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
 .auth__back {
   display: inline-flex;
   align-items: center;
@@ -292,7 +300,6 @@
   font-weight: 700;
   font-size: 0.93rem;
   color: var(--muted);
-  margin-bottom: 26px;
 }
 
 .auth__back:hover {
