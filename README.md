@@ -32,7 +32,7 @@ The public submission endpoint allows five attempts per hour per client IP. It s
 ## Set up the superadmin dashboard
 
 1. Run the [admin dashboard migration](supabase/migrations/20261214020000_admin_dashboard.sql) in the deployment's Supabase project after the superadmin and support inbox migrations.
-2. Use the same server-only `SUPABASE_SERVICE_ROLE_KEY` as the support endpoint. For local test account creation, use `vercel dev` with your local environment loaded so `/api/admin-test-account` is available.
+2. Use the same server-only `SUPABASE_SERVICE_ROLE_KEY` as the support endpoint. For local test account creation, put the key in your ignored `.env` or `.env.local` and run `npm run dev`. Open `http://localhost:5173/admin` once the dev server is ready.
 3. Open `/admin` to view the account roster, couples, support inbox, and recent account and couple changes. The roster lets you edit a display name, and the couples view lets you rename a home.
 4. In **Accounts → Create test account**, use a reserved email such as `alex@example.test` and a strong test password. The tool confirms the synthetic account through Supabase Auth. Sign in on `/login` with the resulting test credentials.
 5. In **Couples → Create test couple**, enter the emails of two confirmed, unpaired accounts created through the test account tool. Both accounts can then enter the new home through `/home`.

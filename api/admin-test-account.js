@@ -2,47 +2,77 @@ import { createClient } from '@supabase/supabase-js';
 
 const TEST_EMAIL = /^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.test$/i;
 const AUTH_OPTIONS = { persistSession: false, autoRefreshToken: false };
+const MAX_BODY_BYTES = 4096;
 
-export default async function handler(request, response) {
+function sendJson(response, status, body) {
+  response.statusCode = status;
+  response.setHeader('Content-Type', 'application/json; charset=utf-8');
+  response.end(JSON.stringify(body));
+}
+
+async function readBody(request) {
+  // Vercel provides a parsed body. The Vite dev server passes the Node request stream.
+  if (request.body !== undefined) return request.body;
+
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) return undefined;
+    chunks.push(chunk);
+  }
+
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+export async function handleAdminTestAccount(request, response, env) {
   response.setHeader('Cache-Control', 'no-store');
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST');
-    return response.status(405).json({ error: 'Use POST to create a test account.' });
+    return sendJson(response, 405, { error: 'Use POST to create a test account.' });
   }
 
   const authorization = request.headers.authorization;
   if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
-    return response.status(401).json({ error: 'Sign in as a superadmin.' });
+    return sendJson(response, 401, { error: 'Sign in as a superadmin.' });
   }
 
-  const url = process.env.VITE_SUPABASE_URL;
-  const publicKey = process.env.VITE_SUPABASE_ANON_KEY;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = env.VITE_SUPABASE_URL;
+  const publicKey = env.VITE_SUPABASE_ANON_KEY;
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !publicKey || !serviceKey) {
-    return response.status(503).json({ error: 'Test account creation needs the server-side Supabase key.' });
+    return sendJson(response, 503, { error: 'Test account creation needs the server-side Supabase key.' });
   }
 
   try {
     const token = authorization.slice(7);
     const caller = createClient(url, publicKey, { auth: AUTH_OPTIONS, global: { headers: { Authorization: authorization } } });
     const { data: { user }, error: identityError } = await caller.auth.getUser(token);
-    if (identityError || !user) return response.status(401).json({ error: 'Sign in again as a superadmin.' });
+    if (identityError || !user) return sendJson(response, 401, { error: 'Sign in again as a superadmin.' });
     const { data: actorId, error: roleError } = await caller.rpc('admin_test_account_actor');
-    if (roleError?.code === '42501') return response.status(403).json({ error: 'Superadmin access is required.' });
-    if (roleError?.code === 'PGRST202') return response.status(503).json({ error: 'Run the admin dashboard migration before creating test accounts.' });
-    if (roleError) return response.status(503).json({ error: 'Superadmin access could not be verified.' });
-    if (actorId !== user.id) return response.status(403).json({ error: 'Superadmin access is required.' });
+    if (roleError?.code === '42501') return sendJson(response, 403, { error: 'Superadmin access is required.' });
+    if (roleError?.code === 'PGRST202') return sendJson(response, 503, { error: 'Run the admin dashboard migration before creating test accounts.' });
+    if (roleError) return sendJson(response, 503, { error: 'Superadmin access could not be verified.' });
+    if (actorId !== user.id) return sendJson(response, 403, { error: 'Superadmin access is required.' });
 
-    const body = request.body;
+    let body;
+    try {
+      body = await readBody(request);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return sendJson(response, 400, { error: 'Send a valid JSON request.' });
+    }
+    if (body === undefined) return sendJson(response, 413, { error: 'The test account request is too large.' });
+
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = body?.password;
-    if (!name || name.length > 80) return response.status(400).json({ error: 'Enter a display name of up to 80 characters.' });
+    if (!name || name.length > 80) return sendJson(response, 400, { error: 'Enter a display name of up to 80 characters.' });
     if (email.length > 254 || !TEST_EMAIL.test(email)) {
-      return response.status(400).json({ error: 'Use a reserved .test email, such as alex@example.test.' });
+      return sendJson(response, 400, { error: 'Use a reserved .test email, such as alex@example.test.' });
     }
     if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password) > 72) {
-      return response.status(400).json({ error: 'Use a password with at least 12 characters and at most 72 bytes.' });
+      return sendJson(response, 400, { error: 'Use a password with at least 12 characters and at most 72 bytes.' });
     }
 
     const service = createClient(url, serviceKey, { auth: AUTH_OPTIONS });
@@ -54,14 +84,18 @@ export default async function handler(request, response) {
       app_metadata: { tiny_home_test_account: true, test_created_by: user.id },
     });
     if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
-      return response.status(409).json({ error: 'An account already uses this email. Check the Accounts list.' });
+      return sendJson(response, 409, { error: 'An account already uses this email. Check the Accounts list.' });
     }
     if (error?.code === 'weak_password') {
-      return response.status(400).json({ error: 'Choose a stronger password or use Generate password.' });
+      return sendJson(response, 400, { error: 'Choose a stronger password or use Generate password.' });
     }
-    if (error || !data.user) return response.status(503).json({ error: 'Couldn’t create the test account. Check that the dashboard migration is installed before retrying.' });
-    return response.status(201).json({ id: data.user.id, email });
+    if (error || !data.user) return sendJson(response, 503, { error: 'Couldn’t create the test account. Check that the dashboard migration is installed before retrying.' });
+    return sendJson(response, 201, { id: data.user.id, email });
   } catch {
-    return response.status(503).json({ error: 'Couldn’t create the test account. Please try again.' });
+    return sendJson(response, 503, { error: 'Couldn’t create the test account. Please try again.' });
   }
+}
+
+export default function handler(request, response) {
+  return handleAdminTestAccount(request, response, process.env);
 }

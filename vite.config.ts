@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { handleAdminTestAccount } from './api/admin-test-account.js';
 import { APP_PAGE_PATHS, HELP_PATH, RELEASE_NOTES_PATH } from './src/app/paths.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,21 @@ function isPageRequest(pathname: string) {
 function sendNotFound(response: ServerResponse) {
   response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
   response.end(readFileSync(resolve(root, 'public/404.html')));
+}
+
+function localTestAccounts(): Plugin {
+  return {
+    name: 'local-test-accounts',
+    configureServer(server) {
+      const env = loadEnv(server.config.mode, server.config.envDir, [
+        'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
+      ]);
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split('?')[0] !== '/api/admin-test-account') return next();
+        void handleAdminTestAccount(request, response, env);
+      });
+    },
+  };
 }
 
 function sitePages(): Plugin {
@@ -99,6 +115,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    localTestAccounts(),
     sitePages(),
     VitePWA({
       registerType: 'autoUpdate',
