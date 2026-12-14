@@ -45,6 +45,7 @@ To test Feedback, Help, and Report a problem locally, set `VITE_SUPABASE_URL` an
 2. In **Support inbox**, set a submission to **Resolved** or choose **Delete submission** to move it to **Recycle bin** in the dashboard sidebar. Use **Restore to inbox** to bring it back. Restoring a resolved submission reopens it as **In review**. The sidebar's **Audit** page shows the submission reference, action, staff email, and time for each change.
 3. In **Accounts**, expand a test account and choose **Delete test account**. This permanently removes its login, profile, sent messages, invitations it created, and home membership. It uses the same server credentials as test account creation.
 4. Run the [permanent support deletion migration](supabase/migrations/20261214040000_support_permanent_delete.sql) after the recycle bin migration. In the sidebar's **Recycle bin**, choose **Permanently delete** and confirm. The submission and screenshot are removed, and **Audit** keeps the history and records the permanent deletion. This uses the same server-side Supabase key as feedback. If deletion is interrupted, use **Retry permanent delete** to complete it.
+5. Run the [test-account audit migration](supabase/migrations/20261214050000_test_account_audit.sql) after the permanent support deletion migration. **Audit** includes previously recorded test-account creations and new dashboard deletions. Each deletion keeps the test account name, reference, staff member, and timestamp after the account is removed.
 
 ## Supabase setup for shared room lights
 

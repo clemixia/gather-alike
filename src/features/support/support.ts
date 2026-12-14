@@ -14,13 +14,15 @@ export const SUPPORT_STATUSES = {
   resolved: 'Resolved',
 } as const;
 
-export const SUPPORT_ACTIVITY_LABELS = {
+export const AUDIT_ACTIVITY_LABELS = {
   support_resolved: 'Resolved and moved to recycle bin',
   support_deleted: 'Moved to recycle bin',
   support_restored: 'Restored to inbox',
   support_in_review: 'Marked in review',
   support_reopened: 'Marked new',
   support_purged: 'Permanently deleted',
+  test_account_created: 'Test account created',
+  test_account_deleted: 'Test account deleted',
 } as const;
 
 export type SupportKind = keyof typeof SUPPORT_KINDS;

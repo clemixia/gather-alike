@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ADMIN_PATH } from '../../app/paths';
-import SupportInbox, { SupportAudit } from '../../features/support/SupportInbox';
-import { SUPPORT_ACTIVITY_LABELS } from '../../features/support/support';
+import SupportInbox, { AdminAudit } from '../../features/support/SupportInbox';
+import { AUDIT_ACTIVITY_LABELS } from '../../features/support/support';
 import { adminSupabase } from '../../lib/adminSupabase';
 import Icon, { type IconName } from '../../ui/Icon';
 import AdminDirectory from './AdminDirectory';
@@ -17,11 +17,10 @@ const VIEWS = [
 ] as const;
 
 const ACTIVITY_LABELS = {
-  test_account_created: 'Test account created',
   test_couple_created: 'Test couple created',
   display_name_updated: 'Display name updated',
   couple_renamed: 'Home renamed',
-  ...SUPPORT_ACTIVITY_LABELS,
+  ...AUDIT_ACTIVITY_LABELS,
 };
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -115,7 +114,7 @@ export default function AdminDashboard() {
         {(view === 'support' || view === 'recycle-bin') && (
           <div className="admin-panel"><SupportInbox key={view} trash={view === 'recycle-bin'} /></div>
         )}
-        {view === 'audit' && <div className="admin-panel"><SupportAudit /></div>}
+        {view === 'audit' && <div className="admin-panel"><AdminAudit /></div>}
       </div>
     </div>
   );

@@ -9,9 +9,10 @@ const USER_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 async function deleteTestAccount(body, caller, service, response) {
   const id = body?.id;
   if (typeof id !== 'string' || !USER_ID.test(id)) return sendJson(response, 400, { error: 'Select a valid test account.' });
-  const { data: canDelete, error: checkError } = await caller.rpc('admin_check_test_account_delete', { p_user_id: id });
+  const { data: canDelete, error: checkError } = await caller.rpc('admin_prepare_test_account_delete', { p_user_id: id });
   if (checkError?.code === '42501') return sendJson(response, 403, { error: checkError.message });
-  if (checkError?.code === 'PGRST202') return sendJson(response, 503, { error: 'Run the recycle bin and test account deletion migration first.' });
+  if (checkError?.code === '55000') return sendJson(response, 409, { error: checkError.message });
+  if (checkError?.code === 'PGRST202') return sendJson(response, 503, { error: 'Run the test-account audit migration before deleting test accounts.' });
   if (checkError) return sendJson(response, 503, { error: 'Couldn’t verify that this test account can be deleted.' });
   if (!canDelete) return sendJson(response, 200, { id });
 

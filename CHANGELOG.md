@@ -4,6 +4,7 @@
 
 ### Added
 
+- The superadmin Audit page includes test-account creation and deletion, with account references retained after deletion.
 - Superadmins can permanently delete submissions and screenshots from the support recycle bin while retaining their audit history.
 - The support inbox has a recycle bin and audit history. Resolved submissions move to the bin automatically, and superadmins can delete test accounts.
 - The superadmin dashboard shows accounts, couples, support requests, and recent admin changes. Staff can edit display names, rename homes, and provision test accounts and couples.

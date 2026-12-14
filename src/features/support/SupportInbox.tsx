@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { adminSupabase } from '../../lib/adminSupabase';
-import { SUPPORT_ACTIVITY_LABELS, SUPPORT_BUCKET, SUPPORT_KINDS, SUPPORT_STATUSES, type SupportKind, type SupportStatus, type SupportSubmission } from './support';
+import { AUDIT_ACTIVITY_LABELS, SUPPORT_BUCKET, SUPPORT_KINDS, SUPPORT_STATUSES, type SupportKind, type SupportStatus, type SupportSubmission } from './support';
 import '../../styles/support.css';
 
 const PER_PAGE = 20;
@@ -245,14 +245,14 @@ function SubmissionList({ trash, setNotice }: { trash: boolean; setNotice: (noti
 
 type AuditEvent = {
   id: number;
-  action: keyof typeof SUPPORT_ACTIVITY_LABELS;
+  action: keyof typeof AUDIT_ACTIVITY_LABELS;
   label: string;
   target_id: string;
   actor_email: string | null;
   created_at: string;
 };
 
-export function SupportAudit() {
+export function AdminAudit() {
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ page: number; attempt: number; rows: AuditEvent[]; error: boolean }>();
@@ -273,18 +273,18 @@ export function SupportAudit() {
   }, [page, attempt]);
 
   return (
-    <section className="support-inbox stack" aria-labelledby="support-audit-title">
-      <h2 id="support-audit-title">Audit</h2>
+    <section className="support-inbox stack" aria-labelledby="admin-audit-title">
+      <h2 id="admin-audit-title">Audit</h2>
       <button type="button" className="button secondary small" disabled={loading} onClick={() => setAttempt((current) => current + 1)}>Refresh audit</button>
       {loading && <p role="status">Loading audit…</p>}
       {!loading && (result.error ? <p role="alert">Couldn’t load the audit. Try refreshing.</p>
-        : rows.length === 0 && <p className="muted">No support changes recorded yet.</p>)}
+        : rows.length === 0 && <p className="muted">No audit entries yet.</p>)}
       <ul className="admin-activity support-audit">
         {rows.slice(0, PER_PAGE).map((event) => (
           <li key={event.id}>
             <div>
               <strong>{event.label}</strong>
-              <p>{SUPPORT_ACTIVITY_LABELS[event.action]}</p>
+              <p>{AUDIT_ACTIVITY_LABELS[event.action]}</p>
               <small className="muted support-reference">Reference {event.target_id}</small>
             </div>
             <div className="muted">
